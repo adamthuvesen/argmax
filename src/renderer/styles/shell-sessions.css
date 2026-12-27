@@ -849,7 +849,7 @@
   width: min(100%, var(--launcher-measure, 780px));
 }
 
-/* Same breakpoint as the composer chip fold (chat-composer-chips.css), keyed
+/* Same breakpoint as the usage chip fold (chat-tools.css), keyed
    on the launcher's own width rather than the window's. */
 @container (max-width: 720px) {
   .launcher-surface h1 {

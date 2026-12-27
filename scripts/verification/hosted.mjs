@@ -215,6 +215,9 @@ esac
   if (ui) {
     const path = "/" + crypto.randomUUID();
     let refreshes = 0;
+    const stage = process.argv.find((arg) => arg.startsWith("--stage="))?.slice(8) ?? "returned";
+    const follow = stage === "following" || process.argv.includes("--follow");
+    assert.ok(["preview", "recovery", "saved", "following", "review", "returned"].includes(stage));
     const bridge = await startCloudFixture(async (req, res) => {
       if (
         req.url !== path ||
@@ -231,8 +234,10 @@ esac
         const input = JSON.parse(body);
         if (input.kind === "refresh") {
           userId = ++refreshes === 1 ? 43 : 42;
-          run.status = "FINISHED";
-          run.git = { branches: [{ repoUrl: "github.com/" + repository, branch }] };
+          if (!follow || refreshes > 2) {
+            run.status = "FINISHED";
+            run.git = { branches: [{ repoUrl: "github.com/" + repository, branch }] };
+          }
         }
         if (input.kind === "return") await writeFile(join(root, "offline"), "");
         res.end(JSON.stringify(await invoke(input)));
@@ -244,8 +249,6 @@ esac
       const endpoint = "http://127.0.0.1:" + bridge.address().port + path;
       const theme = process.argv.includes("--light") ? "light" : "dark";
       const narrow = process.argv.includes("--narrow");
-      const stage = process.argv.find((arg) => arg.startsWith("--stage="))?.slice(8) ?? "returned";
-      assert.ok(["preview", "recovery", "saved", "review", "returned"].includes(stage));
       const name = ["hosted", theme, narrow ? "narrow" : "wide", stage].join("-");
       const { stdout } = await runChecked(
         process.execPath,
@@ -258,7 +261,7 @@ esac
           "scratch/" + name + ".png",
           "--eval",
           'import("/scripts/verification/hosted-ui.jsx").then(m=>m.drive(...' +
-            JSON.stringify([endpoint, head, stage, brief]) +
+            JSON.stringify([endpoint, head, stage, brief, follow]) +
             "))",
         ],
         { timeoutMs: 120000 },
@@ -267,6 +270,14 @@ esac
       assert.equal(captured.stage, stage);
       if (narrow) assert.equal(captured.width, 390);
       assert.equal(creates, stage === "preview" ? 0 : 1);
+      assert.equal(
+        refreshes,
+        ["preview", "recovery", "saved"].includes(stage)
+          ? 0
+          : follow && stage !== "following"
+            ? 3
+            : 2,
+      );
       if (stage === "returned")
         assert.equal(await git(checkout, "rev-parse", "refs/heads/argmax/hosted/" + head), head);
       assert.equal(await git(checkout, "rev-parse", "HEAD"), base);

@@ -48,8 +48,11 @@ fixture. Double submission, a lost receipt, a changed account and offline
 return all run against the same synthetic task. The driver checks the
 dirty checkout, request count and dialog width. It writes
 `scratch/hosted-<theme>-<width>-<stage>.png`. Use `--stage=preview`,
-`--stage=recovery`, `--stage=saved` or `--stage=review` to stop earlier. The default
-`returned` stage exercises the whole flow.
+`--stage=recovery`, `--stage=saved`, `--stage=following` or `--stage=review`
+to stop earlier. The default `returned` stage exercises the whole flow.
+Add `--follow` to wait for a 30-second status check in the focused
+dialog. The fixture asserts one extra refresh, one create in total and
+the saved launcher status before and after review.
 
 Each command starts a fresh process. The fixture disconnects after accepting a create, replays part of a stream, expires the cursor, then checks the real Git diff, branch drift, account changes and cancellation. It uses a disposable home, a loopback server with a fixed dummy key and local Git repositories. A verification build refuses live hosted requests. The fixture then removes the API port, blocks Git transport and reopens the reviewed diff. It checks branch creation, replay, conflicting branches and an unborn branch in a linked worktree.
 

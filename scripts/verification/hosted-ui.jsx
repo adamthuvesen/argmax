@@ -5,7 +5,7 @@ import { createRoot } from "react-dom/client";
 import { LaunchSurface } from "../../src/renderer/components/LaunchSurface";
 import { demoSnapshot } from "../../src/renderer/demoSnapshot";
 
-export async function drive(endpoint, head, stage, brief) {
+export async function drive(endpoint, head, stage, brief, follow) {
   const project = { ...demoSnapshot.projects[0], id: "project-1" };
   const container = document.createElement("main");
   container.className = "app-shell";
@@ -33,8 +33,8 @@ export async function drive(endpoint, head, stage, brief) {
       <div className="work-scroll launcher-scroll">{launch}</div>
     </section>,
   );
-  async function until(probe) {
-    const deadline = performance.now() + 20000;
+  async function until(probe, timeout = 20000) {
+    const deadline = performance.now() + timeout;
     while (performance.now() < deadline) {
       const found = probe();
       if (found) return found;
@@ -91,6 +91,7 @@ export async function drive(endpoint, head, stage, brief) {
   await click("Close dialog");
   if (!editor.textContent.includes(brief)) throw new Error("Lost draft");
   const history = await button("Cloud tasks");
+  await until(() => history.innerText.includes("Check delivery"));
   const box = history.getBoundingClientRect();
   if (box.left < 0 || box.right > window.innerWidth || !box.width || !box.height)
     throw new Error("Cannot reach the saved task list");
@@ -100,11 +101,23 @@ export async function drive(endpoint, head, stage, brief) {
   await click("Refresh");
   await see("Verify the selected Cloud Agents account");
   await click("Refresh");
+  if (follow) {
+    const check = await until(() => document.querySelector(".hosted-follow input"));
+    check.click();
+    await until(() => check.checked);
+    if (stage === "following") return capture();
+    await until(
+      () => document.querySelector('[role="status"].hosted-state')?.innerText === "Finished",
+      50000,
+    );
+  }
   await click("Review cursor/result");
   await see("+returned change");
   if (stage === "review") return capture();
   await click("Close dialog");
-  await click("Cloud tasks");
+  const saved = await button("Cloud tasks");
+  await until(() => saved.innerText.includes("Saved diff"));
+  saved.click();
   await click("Open saved diff");
   await click("Create local branch");
   await see("argmax/hosted/" + head);

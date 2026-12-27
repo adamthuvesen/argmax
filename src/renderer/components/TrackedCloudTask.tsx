@@ -1,8 +1,8 @@
 import { ExternalLink, X } from "lucide-react";
-import { useEffect, useRef, useState, type JSX } from "react";
+import { useEffect, useEffectEvent, useRef, useState, type JSX } from "react";
 import { createPortal } from "react-dom";
 import { errorMessage } from "../../shared/error.js";
-import type { CloudHostedInput, CloudHostedResult, CloudLaunchInput } from "../../shared/types.js";
+import type { CloudHostedInput, CloudLaunchInput } from "../../shared/types.js";
 import { cloudActions, systemActions } from "../data/bridgeActions.js";
 import { useBridgeQuery } from "../data/useBridgeQuery.js";
 import { useDismissOnOutsideOrEscape } from "../hooks/useDismissOnOutsideOrEscape.js";
@@ -12,21 +12,13 @@ import {
   hostedHistory,
   hostedKey,
   hostedStatuses,
+  readHostedTask,
+  received,
   reserveTask,
   type HostedRun,
   type HostedSource,
 } from "../lib/hostedTasks.js";
 import { WebLink } from "./WebLink.js";
-
-function received(result: CloudHostedResult, id: string): HostedRun {
-  if (
-    result.kind !== "run" ||
-    result.run.operationId !== id ||
-    result.run.environmentId !== "cursor-cloud"
-  )
-    throw new Error("Unexpected task receipt. Refresh this task to verify it.");
-  return result.run;
-}
 
 type Action = Exclude<CloudHostedInput, { kind: "account" | "start" | "lookup" }>;
 type Preview = { userId: string; launch: CloudLaunchInput };
@@ -47,12 +39,13 @@ export function TrackedCloudTask({
   const [id, setId] = useState<string | undefined>(tasks?.[0]);
   const [run, setRun] = useState<HostedRun | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [working, setWorking] = useState(false);
+  const [operation, setOperation] = useState<Action["kind"] | "start" | null>(null);
+  const working = operation !== null;
   const lock = useRef(false);
   const [copyState, copy] = useCopyToClipboard();
   const panel = useRef<HTMLDivElement>(null);
   const close = () => {
-    if (!lock.current) onClose();
+    if (!lock.current || operation === "refresh") onClose();
   };
   useDismissOnOutsideOrEscape(panel, true, close, undefined, { trapFocus: true });
   useRestoreFocus(true);
@@ -98,8 +91,7 @@ export function TrackedCloudTask({
   const lookup = useBridgeQuery({
     key: ["cloud.receipt", key, id],
     enabled: !!id && !run && !working,
-    read: async (api) =>
-      received(await api.cloud.hosted({ kind: "lookup", operationId: id! }), id!),
+    read: (api) => readHostedTask(api.cloud, "lookup", id!),
     onData: setRun,
   });
 
@@ -113,7 +105,7 @@ export function TrackedCloudTask({
     const api = cloudActions();
     if (!api || !tasks || busy || lock.current || id || !preview.data) return;
     lock.current = true;
-    setWorking(true);
+    setOperation("start");
     setError(null);
     let reserved: string | undefined;
     try {
@@ -143,26 +135,29 @@ export function TrackedCloudTask({
       // even when there is no reply to render.
       if (reserved) setId(reserved);
       lock.current = false;
-      setWorking(false);
+      setOperation(null);
     }
   };
   const act = async (input: Action, confirmation?: string) => {
     const api = cloudActions();
     if (!api || lock.current || busy || input.operationId !== id) return;
     lock.current = true;
-    setWorking(true);
+    setOperation(input.kind);
     setError(null);
     try {
       if (confirmation && !(await systemActions()?.confirm(confirmation))) return;
       if (!lookup.isCurrent()) return;
-      const next = received(await api.hosted(input), input.operationId);
+      const next =
+        input.kind === "refresh"
+          ? await readHostedTask(api, "refresh", input.operationId)
+          : received(await api.hosted(input), input.operationId);
       if (lookup.isCurrent()) setRun(next);
     } catch (cause) {
       setRun((current) => current && { ...current, live: null, review: null });
       setError(errorMessage(cause) || "Could not verify the task. Refresh to check its status.");
     } finally {
       lock.current = false;
-      setWorking(false);
+      setOperation(null);
     }
   };
   const launch = preview.data?.launch;
@@ -219,7 +214,12 @@ export function TrackedCloudTask({
             </div>
             {summary ? <p id="tracked-summary">{summary}</p> : null}
           </div>
-          <button type="button" aria-label="Close dialog" disabled={working} onClick={close}>
+          <button
+            type="button"
+            aria-label="Close dialog"
+            disabled={working && operation !== "refresh"}
+            onClick={close}
+          >
             <X size={16} aria-hidden="true" />
           </button>
         </header>
@@ -279,6 +279,13 @@ export function TrackedCloudTask({
                 <Row name="Run" value={run?.runId} code />
               </dl>
             </details>
+          ) : null}
+          {active && id ? (
+            <FollowRun
+              key={id}
+              busy={busy}
+              check={() => void act({ kind: "refresh", operationId: id })}
+            />
           ) : null}
           {localBranch ? (
             <div className="hosted-local">
@@ -448,4 +455,43 @@ function Row({ name, value, code }: { name: string; value?: string | null; code?
       </dd>
     </div>
   ) : null;
+}
+
+// Only mounted for a live, active run. An offline receipt never opts in.
+function FollowRun({ busy, check }: { busy: boolean; check: () => void }) {
+  const [remaining, setRemaining] = useState(0);
+  const tick = useEffectEvent(() => {
+    if (busy || !remaining) return;
+    if (document.hidden || !navigator.onLine || !document.hasFocus()) {
+      setRemaining(0);
+      return;
+    }
+    setRemaining(remaining - 1);
+    check();
+  });
+  useEffect(() => {
+    if (!remaining) return;
+    const stop = () => setRemaining(0);
+    // Re-arm only after a read has settled. A manual check restarts the delay.
+    const timer = busy ? undefined : window.setTimeout(tick, 30_000);
+    window.addEventListener("blur", stop);
+    window.addEventListener("offline", stop);
+    document.addEventListener("visibilitychange", stop);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("blur", stop);
+      window.removeEventListener("offline", stop);
+      document.removeEventListener("visibilitychange", stop);
+    };
+  }, [remaining, busy]);
+  return (
+    <label className="hosted-follow">
+      <input
+        type="checkbox"
+        checked={remaining > 0}
+        onChange={(event) => setRemaining(event.target.checked ? 10 : 0)}
+      />
+      Check every 30s while focused · {remaining ? remaining + " left" : "up to 10 times"}
+    </label>
+  );
 }

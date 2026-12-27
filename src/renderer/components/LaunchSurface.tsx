@@ -6,7 +6,6 @@ import {
   FolderGit2,
   FolderTree,
   GitBranch,
-  History,
   MessageCircle,
   Monitor,
   MoreHorizontal,
@@ -111,7 +110,8 @@ import {
 import { LaunchFolderPicker } from "./LaunchFolderPicker.js";
 import { useLaunchFolder } from "../hooks/useLaunchFolder.js";
 import { isRemoteEnvironment } from "../../shared/remoteProtocol.js";
-import { hostedHistory, hostedKey } from "../lib/hostedTasks.js";
+import { hostedKey } from "../lib/hostedTasks.js";
+import { HostedTaskButton } from "./HostedTaskButton.js";
 import { CloudTaskDialog } from "./CloudTaskDialog.js";
 import { ProjectCheckDialog } from "./ProjectCheckDialog.js";
 import { ConnectionDialog } from "./ConnectionDialog.js";
@@ -307,15 +307,6 @@ export function LaunchSurface({
   const launchFolder = useLaunchFolder(chatMode ? null : project);
   const activeProject = chatMode ? null : launchFolder.project;
   const selectedFolderId = launchFolder.projectFolderId;
-  const hostedProject = !chatMode && !cloudDraft ? project?.id : undefined;
-  const showHostedTasks = useMemo(
-    () =>
-      hostedProject &&
-      !isRemoteEnvironment() &&
-      hostedHistory(hostedKey({ projectId: hostedProject, projectFolderId: selectedFolderId }))
-        ?.length,
-    [hostedProject, selectedFolderId],
-  );
   const selectedFolderIsPrimary = launchFolder.folder?.isPrimary;
   const updateLaunchProject = launchFolder.updateProject;
   const canUseGit = launchFolder.isGit;
@@ -1994,13 +1985,14 @@ ${launchFolder.folder.rootPath}${showFolderPicker ? "\nRight-click to choose a f
                   {cloudMode ? "Cloud" : "Local"}
                 </button>
               ) : null}
-              {showHostedTasks && project ? (
-                <button
-                  type="button"
-                  className="composer-context-chip"
-                  aria-label="Cloud tasks"
-                  title="Reopen Cursor Cloud tasks for this folder"
-                  onClick={() =>
+              {!chatMode && !cloudDraft && project && !isRemoteEnvironment() ? (
+                <HostedTaskButton
+                  storageKey={hostedKey({
+                    projectId: project.id,
+                    projectFolderId: selectedFolderId,
+                  })}
+                  cloudMode={cloudMode}
+                  onOpen={() =>
                     setCloudDraft({
                       projectId: project.id,
                       projectFolderId: selectedFolderId,
@@ -2008,9 +2000,7 @@ ${launchFolder.folder.rootPath}${showFolderPicker ? "\nRight-click to choose a f
                       brief: "",
                     })
                   }
-                >
-                  <History size={14} aria-hidden="true" /> {cloudMode ? "Tasks" : "Cloud tasks"}
-                </button>
+                />
               ) : null}
               {/* Auto is the resting mode and carries no flags, so it stays unlabelled.
                 The chip appears only for a scratch Chat. */}

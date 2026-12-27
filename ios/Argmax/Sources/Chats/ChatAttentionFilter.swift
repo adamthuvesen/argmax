@@ -58,9 +58,7 @@ struct ChatAttentionFilter: View {
         .accessibilityIdentifier("needs-you")
         .accessibilityHint(focused ? "Show all chats" : "Show only chats waiting for your response")
         .screenGutter()
-        // Align with the first section heading and clear the reconnect strip
-        // without moving the rows when the connection changes.
-        .padding(.top, Spacing.section)
+        .padding(.top, Spacing.row)
         .padding(.bottom, focused ? Spacing.row : Spacing.tight)
     }
 }

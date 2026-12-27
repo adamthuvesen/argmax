@@ -184,14 +184,14 @@ private func isInPlay(_ workspace: WorkspaceSummary) -> Bool {
 /// `unreadWorkspaceIDs` comes from shared host read stamps and nil means "not
 /// tracked yet", which reads every row as unread — the same default the
 /// renderer's optional parameter has.
-func computeWorkspaceReasons(
+private func computeWorkspaceReasons(
     workspaces: [WorkspaceSummary],
+    working: Set<String>,
     sessions: [SessionSummary],
     now: Date,
     unreadWorkspaceIDs: Set<String>? = nil
 ) -> [String: [PriorityReason]] {
     let loudest = loudestSessions(sessions)
-    let working = workingWorkspaceIDs(sessions)
     var result: [String: [PriorityReason]] = [:]
 
     for workspace in workspaces where isInPlay(workspace) {
@@ -238,18 +238,7 @@ func computeWorkspaceReasons(
 
 /// Fresh, undismissed attention per workspace — the strongest reason a row
 /// can wear as its own state.
-func computeWorkspaceAttention(
-    workspaces: [WorkspaceSummary],
-    sessions: [SessionSummary],
-    now: Date,
-    unreadWorkspaceIDs: Set<String>? = nil
-) -> [String: AttentionState] {
-    let reasons = computeWorkspaceReasons(
-        workspaces: workspaces,
-        sessions: sessions,
-        now: now,
-        unreadWorkspaceIDs: unreadWorkspaceIDs
-    )
+private func computeWorkspaceAttention(_ reasons: [String: [PriorityReason]]) -> [String: AttentionState] {
     var result: [String: AttentionState] = [:]
     for (workspaceID, workspaceReasons) in reasons {
         guard let top = workspaceReasons.first(where: { $0.kind.attention != nil }),
@@ -265,20 +254,11 @@ func computeWorkspaceAttention(
 ///
 /// Sorting is working rows first, then by the strength of the strongest
 /// reason, then by last message descending, then by id so the order is total.
-func computePriorityEntries(
+private func computePriorityEntries(
     workspaces: [WorkspaceSummary],
-    sessions: [SessionSummary],
-    now: Date,
-    unreadWorkspaceIDs: Set<String>? = nil
+    working: Set<String>,
+    reasonsByWorkspace: [String: [PriorityReason]]
 ) -> [PriorityEntry] {
-    let reasonsByWorkspace = computeWorkspaceReasons(
-        workspaces: workspaces,
-        sessions: sessions,
-        now: now,
-        unreadWorkspaceIDs: unreadWorkspaceIDs
-    )
-    let working = workingWorkspaceIDs(sessions)
-
     var entries: [PriorityEntry] = []
     for workspace in workspaces {
         // A pin is a standing placement, so it wins over both a reason and a
@@ -459,8 +439,11 @@ func groupChatRows(
     }
     let hidden = hiddenMultitaskWorkspaceIDs(snapshot.sessions)
     let working = workingWorkspaceIDs(snapshot.sessions)
-    let attention = computeWorkspaceAttention(
+    // Badges and Priority use the same snapshot. Compute the running
+    // parents and live reasons once, even when the list is folded.
+    let reasons = computeWorkspaceReasons(
         workspaces: snapshot.workspaces,
+        working: working,
         sessions: snapshot.sessions,
         now: now,
         unreadWorkspaceIDs: unreadWorkspaceIDs
@@ -475,6 +458,7 @@ func groupChatRows(
             && sessionByWorkspace[workspace.id] != nil
     }
 
+    let attention = computeWorkspaceAttention(reasons)
     var rowsByID: [String: ChatRow] = [:]
     var rows: [ChatRow] = []
     for workspace in visible {
@@ -494,9 +478,8 @@ func groupChatRows(
     // Side chats are conversational by nature and never escalate into triage.
     let priority = computePriorityEntries(
         workspaces: visible.filter { $0.kind == .git },
-        sessions: snapshot.sessions,
-        now: now,
-        unreadWorkspaceIDs: unreadWorkspaceIDs
+        working: working,
+        reasonsByWorkspace: reasons
     ).compactMap { rowsByID[$0.workspace.id] }
 
     let promoted = Set(priority.map(\.id))

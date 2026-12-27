@@ -28,9 +28,6 @@ struct ChatListView: View {
     /// opened. The list owns the path and the sheet, so it owns both intents.
     @StateObject private var navigator = ChatNavigator()
     @EnvironmentObject private var rowActions: ChatRowActionCenter
-    /// The one-time row settle. False for exactly one frame after the first
-    /// rows arrive.
-    @State private var settled = false
     @State private var showingDecisions = false
     /// Stable session ids connect each visible row to the transcript it
     /// opens. The system owns the animation and its interactive reversal.
@@ -38,8 +35,6 @@ struct ChatListView: View {
     /// The sections folded shut, by id, comma-joined. Per phone, like the
     /// appearance settings: a fold is how this reader skims this list.
     @AppStorage(collapsedChatSectionsKey) private var collapsedSectionIDs = ""
-
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// The Priority section ages rows out thirty minutes after their last
     /// message, and the times on the right go stale at about the same rate.
@@ -58,21 +53,7 @@ struct ChatListView: View {
                     }
                 }
                 .screenHeaderBar { header }
-                // Over the rows rather than above them: the chats on screen
-                // are still the right chats, and moving them all down 28pt
-                // is the one thing that makes a wobbly connection worse.
-                if case .reconnecting = store.connection, placeholder == nil {
-                    ReconnectingStrip()
-                        .padding(.top, Spacing.headerHeight + Spacing.snug)
-                        .transition(.opacity)
-                }
             }
-            // On the strip, not on the stack. A connection change is a
-            // 28pt fade at the top of one screen; applied to the
-            // `NavigationStack` — where this was — it ran a transaction
-            // across every pushed screen as well, which is the shape of
-            // problem that ends with a stack losing the screen it was on.
-            .animation(.easeOut(duration: 0.2), value: store.connection)
             .overlay(alignment: .bottomTrailing) { newChatButton }
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: ChatRow.self) { row in
@@ -153,68 +134,24 @@ struct ChatListView: View {
         // well as watched.
         .task { openTappedNotification() }
         .task { await openReviewFromLaunch() }
-        .task {
-            guard !reduceMotion else {
-                settled = true
-                return
-            }
-            // One frame at rest, then the stagger runs. Set during the same
-            // pass that first draws the rows it does nothing.
-            try? await Task.sleep(for: .milliseconds(60))
-            withAnimation(nil) { settled = true }
-        }
     }
 
     // MARK: - Header
 
-    /// Green while the socket is up, amber while it is not, rose when the
-    /// pairing has been refused — the web header's dot, colour for colour.
-    private var connectionTint: Color {
-        if store.connection == .unauthorized { return Theme.rose }
-        if store.loadFailure != nil { return Theme.amber }
-        switch store.connection {
-        case .live: return Theme.sage
-        case .connecting, .reconnecting: return Theme.amber
-        case .unauthorized: return Theme.rose
-        }
-    }
-
     private var header: some View {
-        VStack(spacing: 0) {
-            ScreenHeader(title: "", trailing: {
-                HStack(spacing: Spacing.tight) {
-                    HeaderGlyphButton(systemName: "chart.bar", label: "Insights", tint: Theme.ink, weight: .semibold, filled: true) {
-                        path.append(InsightsRoute.root)
-                    }
-                    HeaderGlyphButton(systemName: "ellipsis", label: "Settings", tint: Theme.ink, weight: .semibold, filled: true) {
-                        path.append(SettingsRoute.root)
-                    }
-                }
-            }, center: {
-                // The Mac this phone is a remote for, as the web header put it:
-                // what you are looking at, then whether the line to it is up.
-                VStack(spacing: 2) {
-                    Text("Remote")
-                        .typeStyle(.headline)
-                        .foregroundStyle(Theme.ink)
-                    HStack(spacing: 5) {
-                        Circle()
-                            .fill(connectionTint)
-                            .frame(width: 6, height: 6)
-                        Image(systemName: "laptopcomputer")
-                            .typeSymbol(.caption, weight: .medium)
-                        Text(MacName.from(host: store.client.socketURL.host()))
-                            .typeStyle(.caption)
-                    }
-                    .foregroundStyle(Theme.muted)
-                    .animation(.easeOut(duration: 0.2), value: store.connection)
-                }
-                .accessibilityElement(children: .combine)
-            })
-        }
+        ChatListHeader(
+            host: MacName.from(host: store.client.socketURL.host()),
+            connection: store.connection,
+            saved: store.isCachedSnapshot,
+            failed: store.loadFailure != nil,
+            insights: { path.append(InsightsRoute.root) },
+            settings: { path.append(SettingsRoute.root) }
+        )
     }
 
     // MARK: - New chat
+
+    private let newChatDiameter: CGFloat = 56
 
     /// The one primary action on this screen, where a thumb rests. Inverse of
     /// the ground — cream on dark, near-black on light — rather than the
@@ -228,7 +165,7 @@ struct ChatListView: View {
             Image(systemName: "square.and.pencil")
                 .typeSymbol(size: 22, weight: .medium)
                 .foregroundStyle(Theme.ground)
-                .frame(width: 56, height: 56)
+                .frame(width: newChatDiameter, height: newChatDiameter)
                 .background(Theme.ink, in: Circle())
                 .shadow(color: .black.opacity(0.18), radius: 12, y: 4)
         }
@@ -264,15 +201,14 @@ struct ChatListView: View {
                 }
             } else {
                 arcsSection
-                section("Pinned", id: "pinned", rows: store.sections.pinned, from: 0)
-                section("Priority", id: "priority", rows: store.sections.priority, from: store.sections.pinned.count)
+                section("Pinned", id: "pinned", rows: store.sections.pinned)
+                section("Priority", id: "priority", rows: store.sections.priority)
                 ForEach(store.dateGroups) { group in
-                    section(group.label, id: group.id, rows: group.rows, from: store.sections.pinned.count + store.sections.priority.count)
+                    section(group.label, id: group.id, rows: group.rows)
                 }
             }
-            // The last row needs somewhere to end, and the home indicator is
-            // not it.
-            Color.clear.frame(height: Spacing.section).plainRow()
+            // Let the last row clear the floating New chat button.
+            Color.clear.frame(height: newChatDiameter + 2 * Spacing.snug).plainRow()
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
@@ -314,21 +250,12 @@ struct ChatListView: View {
     /// that no longer described what was on screen. The heading is content,
     /// so it scrolls with the content.
     @ViewBuilder
-    private func section(_ label: String, id: String, rows: [ChatRow], from offset: Int) -> some View {
+    private func section(_ label: String, id: String, rows: [ChatRow]) -> some View {
         if !rows.isEmpty {
             Group {
                 heading(label, id: id, count: rows.count)
-                ForEach(Array((isCollapsed(id) ? [] : rows).enumerated()), id: \.element.id) { index, row in
-                    ChatListRow(
-                        row: row,
-                        now: store.now,
-                        settled: settled,
-                        // Capped, because a hundred rows at 40ms is four
-                        // seconds of a list assembling itself.
-                        stagger: min(offset + index, 10)
-                    ) {
-                        path.append(row)
-                    }
+                ForEach(isCollapsed(id) ? [] : rows) { row in
+                    ChatListRow(row: row, now: store.now) { path.append(row) }
                     .chatRowActions(
                         row,
                         center: rowActions,
@@ -536,10 +463,6 @@ func toggleCollapsedChatSection(_ id: String, in stored: String) -> String {
     return ids.sorted().joined(separator: ",")
 }
 
-/// Not the system header: the row subtitles' size and weight, the count the
-/// web list carried, and its own air above and below. Tapping it folds the
-/// section. There is no chevron: the count stays, so a shut section still
-/// says what it holds.
 private struct SectionHeading: View {
     let label: String
     let count: Int
@@ -547,19 +470,27 @@ private struct SectionHeading: View {
     let toggle: () -> Void
 
     var body: some View {
-        Text("\(label) · \(count)")
-            .typeSectionHeading()
-            .textCase(nil)
-            .frame(maxWidth: .infinity, alignment: .leading)
+        Button(action: toggle) {
+            HStack(spacing: Spacing.snug) {
+                Text(label)
+                    .typeStyle(.subheadline, weight: .semibold, ink: Theme.ink)
+                Text(count, format: .number)
+                    .typeStyle(.footnote, ink: Theme.mutedStrong)
+                Spacer(minLength: 0)
+                Image(systemName: collapsed ? "chevron.forward" : "chevron.down")
+                    .typeSymbol(.caption, weight: .semibold)
+                    .foregroundStyle(Theme.mutedStrong)
+                    .accessibilityHidden(true)
+            }
             .screenGutter()
-            .padding(.top, Spacing.section)
-            .padding(.bottom, Spacing.snug)
+            .frame(minHeight: 44)
             .contentShape(.rect)
-            .onTapGesture(perform: toggle)
-            .accessibilityLabel("\(label), \(count)")
-            .accessibilityValue(collapsed ? "Collapsed" : "Expanded")
-            .accessibilityAddTraits(.isButton)
-            .accessibilityAction { toggle() }
+        }
+        .buttonStyle(RowPress())
+        .accessibilityLabel("\(label), \(count)")
+        .accessibilityValue(collapsed ? "Collapsed" : "Expanded")
+        .accessibilityAddTraits(.isHeader)
+        .padding(.top, Spacing.snug)
     }
 }
 
@@ -568,7 +499,7 @@ private struct SectionHeading: View {
 /// What a row says about itself in the trailing column, or nothing.
 ///
 /// Attention comes from `ChatSections`, which has already dropped the reasons
-/// that were dismissed or have aged out — so a chip here means the claim is
+/// that were dismissed or have aged out — so a label here means the claim is
 /// live, not merely that it once was.
 enum ChatRowAttention: Hashable {
     case needsYou
@@ -611,8 +542,6 @@ struct ChatListRow: View {
     let row: ChatRow
     /// The store's clock, so every row on screen ages against one instant.
     let now: Date
-    var settled = true
-    var stagger = 0
     let open: () -> Void
 
     /// Settings → Appearance controls the leading glyph, keeping running
@@ -623,58 +552,74 @@ struct ChatListRow: View {
     /// rather than a view modifier — so this row resolves the face itself.
     @Environment(\.typeScale) private var typeScale
 
+    @Environment(\.dynamicTypeSize) private var typeSize
     @ScaledMetric(relativeTo: .body) private var titleLineHeight: CGFloat = 22
 
     var body: some View {
         Button(action: open) {
-            HStack(alignment: .top, spacing: 0) {
+            HStack(alignment: .top, spacing: Spacing.row) {
                 let glyph = ChatRowGlyph(row: row, chatIcons: chatIcons, providerMarks: providerMarks)
                 if glyph != .empty {
                     ChatRowGlyphView(glyph: glyph, size: 16)
-                        .frame(width: 16, height: titleLineHeight)
-                        .padding(.trailing, Spacing.snug)
+                        .frame(width: Spacing.gutter, height: titleLineHeight)
                 }
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(row.workspace.taskLabel)
-                        .typeRowTitle()
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                    HStack(spacing: Spacing.snug - Spacing.hair) {
+                VStack(alignment: .leading, spacing: Spacing.tight) {
+                    HStack(alignment: .firstTextBaseline, spacing: Spacing.snug) {
+                        Text(row.workspace.taskLabel)
+                            .typeRowTitle()
+                            .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
+                        if !typeSize.isAccessibilitySize {
+                            Spacer(minLength: 0)
+                            elapsed
+                        }
+                    }
+                    HStack(spacing: Spacing.snug) {
                         subtitle
                         if let arcName = row.arcName {
                             Image(systemName: "point.3.connected.trianglepath.dotted")
                                 .typeSymbol(.caption2, weight: .medium)
-                                .foregroundStyle(Theme.muted)
+                                .foregroundStyle(Theme.mutedStrong)
                                 .accessibilityLabel("Part of arc \(arcName)")
+                        }
+                        if !typeSize.isAccessibilitySize {
+                            Spacer(minLength: 0)
+                            attention
+                        }
+                    }
+                    if typeSize.isAccessibilitySize {
+                        HStack(spacing: Spacing.row) {
+                            elapsed
+                            attention
                         }
                     }
                 }
-                Spacer(minLength: Spacing.row)
-                VStack(alignment: .trailing, spacing: Spacing.tight) {
-                    Text(compactElapsed(since: lastActivity, now: now))
-                        .typeStyle(.caption2)
-                        .foregroundStyle(Theme.muted)
-                        .monospacedDigit()
-                        // "2h" is a glance, not a sentence; VoiceOver gets
-                        // the sentence.
-                        .accessibilityLabel(spokenElapsed)
-                    if let attention = ChatRowAttention(row.attention) {
-                        AttentionCapsule(label: attention.label, color: attention.color)
-                            .transition(.opacity)
-                    }
-                }
-                .layoutPriority(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .multilineTextAlignment(.leading)
             .padding(.vertical, Spacing.row)
             .screenGutter()
             .contentShape(.rect)
         }
         .buttonStyle(RowPress())
-        .animation(.easeOut(duration: 0.15), value: row.attention)
-        // The list settles in once, on first load, 40ms apart.
-        .opacity(settled ? 1 : 0)
-        .offset(y: settled ? 0 : 8)
-        .animation(.easeOut(duration: 0.24).delay(Double(stagger) * 0.04), value: settled)
+    }
+
+    private var elapsed: some View {
+        Text(compactElapsed(since: lastActivity, now: now))
+            .typeStyle(.caption, ink: Theme.mutedStrong)
+            .monospacedDigit()
+            .fixedSize()
+            .accessibilityLabel(spokenElapsed)
+    }
+
+    @ViewBuilder private var attention: some View {
+        if let state = ChatRowAttention(row.attention) {
+            HStack(spacing: Spacing.tight) {
+                Circle().fill(state.color).frame(width: 6, height: 6).accessibilityHidden(true)
+                Text(state.label)
+                    .typeStyle(.caption, weight: .semibold, ink: Theme.mutedStrong)
+            }
+            .layoutPriority(1)
+        }
     }
 
     /// Project · branch, as one string so the tail truncates the branch
@@ -691,8 +636,8 @@ struct ChatListRow: View {
             text = text + Text(separator) + Text(row.workspace.branch).font(typeScale.font(.caption, mono: true))
         }
         return text
-            .typeSubtitle(ink: Theme.muted)
-            .lineLimit(1)
+            .typeSubtitle(ink: Theme.mutedStrong)
+            .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
             .truncationMode(.tail)
     }
 

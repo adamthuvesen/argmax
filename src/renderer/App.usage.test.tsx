@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App.js";
 import { setCachedUsageRemaining, setCachedUsageSummary } from "./lib/ledgerPageState.js";
 import { resetLedgerPrefetchForTests } from "./lib/ledgerPrefetch.js";
@@ -49,6 +49,9 @@ async function openUsage(): Promise<void> {
   render(<App />);
   await screen.findByRole("button", { name: "Build dashboard" });
   crossToUsage();
+  // The first visit mounts both Usage and Activity behind lazy boundaries.
+  // Let their imports settle before looking for the rendered heading.
+  await act(async () => vi.dynamicImportSettled());
   await screen.findByRole("heading", { name: "Usage" });
 }
 
@@ -68,7 +71,8 @@ describe("App usage", () => {
     // The chats are still a click away; the Hacking row is the current page.
     expect(screen.getByRole("button", { name: "Build dashboard" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Hacking" })).toHaveAttribute("aria-current", "page");
-    expect(await screen.findByText("Aug 4 to Sep 2")).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Activity" })).not.toBeInTheDocument();
+    expect(await within(usagePage()).findByText("Aug 4 to Sep 2")).toBeInTheDocument();
 
     const usageSwitch = within(usagePage()).getByRole("radiogroup", { name: "Hacking view" });
     fireEvent.click(within(usageSwitch).getByRole("radio", { name: "Activity" }));

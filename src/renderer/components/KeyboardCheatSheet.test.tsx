@@ -1,5 +1,8 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { resetBackgroundSendShortcut, writeBackgroundSendShortcut } from "../lib/backgroundSend.js";
+import { KEYBOARD_BINDINGS } from "../lib/keyboardBindings.js";
+import { formatChord } from "../lib/shortcutChord.js";
 import { KeyboardCheatSheet } from "./KeyboardCheatSheet.js";
 
 describe("KeyboardCheatSheet", () => {
@@ -44,37 +47,37 @@ describe("KeyboardCheatSheet", () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it("traps Tab inside the dialog — Tab from the close button wraps back to itself", () => {
-    const onClose = vi.fn();
-    // Background button outside the dialog. Without a trap, Tab from the
-    // dialog's close button would escape to here.
-    const background = document.createElement("button");
-    background.textContent = "Background";
-    document.body.appendChild(background);
+  it("keeps the shortcut list keyboard reachable and wraps focus at both ends", () => {
+    render(<KeyboardCheatSheet open={true} onClose={vi.fn()} />);
+    const close = screen.getByRole("button", { name: "Close" });
+    const list = screen.getByRole("region", { name: "Shortcut list" });
+    expect(list).toHaveAttribute("tabindex", "0");
+    expect(close).toHaveFocus();
+    expect(fireEvent.keyDown(close, { key: "Tab" })).toBe(true);
+    list.focus();
+    expect(fireEvent.keyDown(list, { key: "Tab" })).toBe(false);
+    expect(close).toHaveFocus();
+    expect(fireEvent.keyDown(close, { key: "Tab", shiftKey: true })).toBe(false);
+    expect(list).toHaveFocus();
+  });
+
+  it("pairs each command with its key in menu order and updates the custom shortcut", () => {
+    render(<KeyboardCheatSheet open={true} onClose={vi.fn()} />);
+    const list = within(screen.getByRole("region", { name: "Shortcut list" }));
+    const labels = list.getAllByRole("term");
+    const keys = list.getAllByRole("definition");
+    expect(labels).toHaveLength(KEYBOARD_BINDINGS.length + 1);
+    expect(keys).toHaveLength(labels.length);
+    KEYBOARD_BINDINGS.forEach(({ label, accelerator }, index) => {
+      expect(labels[index]).toHaveTextContent(label);
+      expect(keys[index]).toHaveTextContent(accelerator);
+    });
+    expect(labels.at(-1)).toHaveTextContent("Start the new chat in the background");
     try {
-      render(<KeyboardCheatSheet open={true} onClose={onClose} />);
-      const close = screen.getByRole("button", { name: "Close" });
-      expect(close).toHaveFocus();
-
-      // Tab forward: the dialog has only one focusable (the close button),
-      // so the trap should wrap back to the first focusable — itself.
-      const event = new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true });
-      document.dispatchEvent(event);
-      expect(event.defaultPrevented).toBe(true);
-      expect(close).toHaveFocus();
-
-      // Shift+Tab from the first focusable also wraps to the last (itself).
-      const shiftEvent = new KeyboardEvent("keydown", {
-        key: "Tab",
-        shiftKey: true,
-        bubbles: true,
-        cancelable: true,
-      });
-      document.dispatchEvent(shiftEvent);
-      expect(shiftEvent.defaultPrevented).toBe(true);
-      expect(close).toHaveFocus();
+      act(() => writeBackgroundSendShortcut("Alt+Shift+Enter"));
+      expect(keys.at(-1)).toHaveTextContent(formatChord("Alt+Shift+Enter"));
     } finally {
-      document.body.removeChild(background);
+      act(() => resetBackgroundSendShortcut());
     }
   });
 

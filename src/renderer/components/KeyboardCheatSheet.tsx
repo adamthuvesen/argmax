@@ -1,3 +1,4 @@
+import { X } from "lucide-react";
 import { useEffect, useRef, type JSX } from "react";
 import { useBackgroundSendShortcut } from "../hooks/useBackgroundSendShortcut.js";
 import { KEYBOARD_BINDINGS } from "../lib/keyboardBindings.js";
@@ -42,25 +43,30 @@ export function KeyboardCheatSheet({
         <header className="cheat-sheet-header">
           <h2>Keyboard shortcuts</h2>
           <button ref={closeButtonRef} type="button" aria-label="Close" onClick={onClose}>
-            ×
+            <X size={16} aria-hidden="true" />
           </button>
         </header>
-        <dl className="cheat-sheet-list">
-          {KEYBOARD_BINDINGS.map((binding) => (
-            <div className="cheat-sheet-row" key={binding.accelerator}>
+        <div className="cheat-sheet-scroll" tabIndex={0} role="region" aria-label="Shortcut list">
+          <dl className="cheat-sheet-list">
+            {KEYBOARD_BINDINGS.map((binding) => (
+              <div className="cheat-sheet-row" key={binding.accelerator}>
+                <dt>{binding.label}</dt>
+                <dd>
+                  <kbd>{binding.accelerator}</kbd>
+                </dd>
+              </div>
+            ))}
+            <div className="cheat-sheet-row">
               <dt>
-                <kbd>{binding.accelerator}</kbd>
+                Start the new chat in the background
+                <small>Settings → General</small>
               </dt>
-              <dd>{binding.label}</dd>
+              <dd>
+                <kbd>{formatChord(backgroundSend)}</kbd>
+              </dd>
             </div>
-          ))}
-          <div className="cheat-sheet-row">
-            <dt>
-              <kbd>{formatChord(backgroundSend)}</kbd>
-            </dt>
-            <dd>Start the new chat in the background (Settings → General)</dd>
-          </div>
-        </dl>
+          </dl>
+        </div>
       </div>
     </div>
   );

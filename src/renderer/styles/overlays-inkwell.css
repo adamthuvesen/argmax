@@ -407,70 +407,134 @@
   inset: 0;
   display: grid;
   place-items: center;
-  background: rgba(20, 24, 32, 0.32);
+  background: var(--modal-backdrop);
   z-index: 80;
 }
 
 .cheat-sheet {
-  width: min(520px, 92vw);
-  background: var(--panel);
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  width: min(920px, 94vw);
+  max-height: 92vh;
+  background: var(--popover);
   border-radius: var(--radius-dialog);
   border: 1px solid var(--line);
   box-shadow: var(--shadow-popover);
-  padding: 20px 24px 18px;
 }
 
 .cheat-sheet-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin: 0 0 var(--space-3);
+  padding: var(--space-4) var(--space-6);
+  border-bottom: 1px solid var(--line);
 }
 
 .cheat-sheet-header h2 {
   margin: 0;
-  font-size: var(--text-md-plus);
+  color: var(--text);
+  font-family: var(--font-display, ui-serif, Georgia, serif);
+  font-size: var(--text-display);
+  font-weight: var(--weight-prose);
+  line-height: 1.2;
+  letter-spacing: -0.025em;
 }
 
 .cheat-sheet-header button {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  flex: none;
   background: transparent;
   border: 0;
-  font-size: var(--text-xl);
-  color: var(--muted);
+  border-radius: var(--radius-control);
+  color: var(--muted-strong);
   cursor: pointer;
 }
 
+.cheat-sheet-header button:hover {
+  background: var(--overlay-med);
+  color: var(--text);
+}
+
+.cheat-sheet-scroll {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-radius: 0 0 var(--radius-dialog) var(--radius-dialog);
+  padding: var(--space-3) var(--space-6) var(--space-4);
+}
+
+.cheat-sheet-header button:focus-visible,
+.cheat-sheet-scroll:focus-visible {
+  outline: 2px solid var(--accent-deep);
+  outline-offset: -2px;
+}
+
+/* Balance the whole list before scrolling it. Constraining the multi-column
+   element itself would push later shortcuts into off-screen columns. */
 .cheat-sheet-list {
   margin: 0;
-  padding: 0;
-  display: grid;
-  gap: var(--space-2);
+  columns: 21em 2;
+  column-gap: var(--space-8);
+  column-rule: 1px solid var(--line);
+  font-size: var(--text-base);
 }
 
 .cheat-sheet-row {
-  display: grid;
-  grid-template-columns: 130px 1fr;
-  align-items: baseline;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  padding-block: var(--space-1_5);
+  break-inside: avoid;
+  color: var(--text);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
 }
 
 .cheat-sheet-row dt {
-  margin: 0;
+  flex: 1 1 8em;
+}
+
+.cheat-sheet-row small {
+  display: block;
+  font-size: var(--text-sm);
+  color: var(--muted-strong);
 }
 
 .cheat-sheet-row dd {
   margin: 0;
-  color: var(--text);
-  font-size: var(--text-base);
+  max-width: 100%;
 }
 
 .cheat-sheet kbd {
   display: inline-block;
-  padding: 2px 8px;
+  padding: 2px var(--space-2);
   border-radius: var(--radius-control);
-  background: var(--panel-sunken);
+  background: var(--overlay-soft);
   border: 1px solid var(--line);
   font-family: inherit;
+  font-weight: var(--weight-medium);
   font-size: var(--text-sm);
+}
+
+@media (max-width: 480px) {
+  .cheat-sheet-header,
+  .cheat-sheet-scroll {
+    padding-inline: var(--space-4);
+  }
+}
+
+@media (max-height: 680px) {
+  .cheat-sheet-header {
+    padding-block: var(--space-3);
+  }
+
+  .cheat-sheet-row {
+    padding-block: var(--space-1);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -127,4 +127,6 @@ A dismissal survives repair and later polling. Pinning an unverified PR confirms
 
 Primary selection takes a user pin first, then open worked PRs, then other worked PRs, by the latest meaningful session activity. Refresh timestamps never select a PR. Priority placement uses the aggregate instead, because an open PR is outstanding work even when the primary has merged.
 
+A URL can create a PR row before GitHub returns a head SHA. The first lookup still runs if the row and the request share a timestamp. A successful concurrent lookup with a head SHA can satisfy that request.
+
 Failed reads keep cached state and expose the error. Merged state cannot regress. Closed PRs stay eligible for refresh, so a reopening can be observed.

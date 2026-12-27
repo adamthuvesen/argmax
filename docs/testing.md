@@ -143,6 +143,58 @@ Advisories can appear without a lockfile change, so limiting the PR audit to
 dependency updates lets an unrelated merge discover a new advisory only after
 it lands.
 
+#### CI timing baseline at 79fbba42
+
+The 30 CI runs ending at [main #256](https://github.com/adamthuvesen/argmax/actions/runs/52123532228)
+included 16 successes, four PR failures, one main failure and nine cancelled
+main pushes (two with no jobs). Main uses cancel-in-progress per ref. Count
+those outcomes separately so early exits cannot improve the success timings.
+
+Seconds below are median / nearest-rank p90 / maximum. The first wait runs
+from creation to the first job start. Execution spans that start through the
+workflow update at completion, including inter-job waits. Total includes both.
+Group successful jobs by gate set before comparing changes. The full group
+combines three main pushes and one PR with the same gates. One docs PR took
+115 seconds overall. The sample spans a Rust cache change and is too small to
+estimate a stable tail.
+
+| Gates | Runs | First wait | Execution | Total |
+|---|---:|---:|---:|---:|
+| All 17 | 4 | 27.5 / 219 / 219 | 591.5 / 635 / 635 | 632.5 / 812 / 812 |
+| 16 without iOS | 5 | 8 / 9 / 9 | 742 / 895 / 895 | 748 / 903 / 903 |
+| 14 without Rust or iOS | 6 | 8 / 10 / 10 | 305 / 701 / 701 | 314 / 709 / 709 |
+
+In every full run iOS finished last before fan-in. In the latest one,
+[520 XCTest cases](https://github.com/adamthuvesen/argmax/actions/runs/52123532228/job/161175420738)
+took 34.5 s inside a 253 s test invocation after a 237 s build.
+[Rust unit](https://github.com/adamthuvesen/argmax/actions/runs/52123532228/job/161175420959)
+restored a cache but still took 432 s, including 172 s for app tests and
+82 s for store tests. Integration took 221 s. In JS-only runs the last
+job before fan-in was renderer verification. [One waited 546 s](https://github.com/adamthuvesen/argmax/actions/runs/52108457441)
+after static checks before a 59 s renderer job. Always inspect job start
+and end timestamps in addition to workflow duration.
+
+**Store fixture experiment.** Five alternating runs per side on a shared
+four-CPU Linux container at the revision above, test debug symbols disabled.
+Run the compiled `argmax-store` library test binary with the filters below.
+Time each invocation including initialization. No test selection changed
+between paired runs. Local timings include CPU contention and cannot predict
+hosted wall time.
+
+| Filter | Median seconds before (range) | Median seconds after (range) |
+|---|---:|---:|
+| `dashboard::tests:: --test-threads=1` (12 tests) | 28.35 (27.12–31.29) | 4.09 (2.89–5.28) |
+| `native_claude_agent_history_links_continuations_without_hiding_them` | 32.01 (18.54–49.49) | 5.64 (4.67–10.41) |
+
+The first comparison isolates copying an empty migrated database instead
+of applying all migrations for each in-memory fixture. The second holds
+that change fixed and reuses the persisted followup identity for filler
+events. The last row still exercises identity lookup after 2,000 inserts.
+Dropping one slot from the history query failed the length assertion at
+1,999 instead of 2,000. The full store suite passed 245 tests, including
+the added isolation check. File-backed startup and migration tests still
+build from scratch.
+
 ## TypeScript Tests
 
 - **Framework:** Vitest with Testing Library. Config in [vitest.config.ts](../vitest.config.ts) and setup in [src/test/setup.ts](../src/test/setup.ts).

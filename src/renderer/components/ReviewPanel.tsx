@@ -4,6 +4,8 @@ import {
   GitBranch,
   ShieldQuestion,
   ChevronDown,
+  ChevronLeft,
+  PanelLeft,
   ChevronRight,
   Copy,
   Folder,
@@ -74,7 +76,7 @@ import {
 } from "./ReviewSideChat.js";
 import type { ReviewTab } from "../lib/reviewTabs.js";
 import { getBrowserTabs, subscribeBrowserTabs } from "../lib/browserPanel.js";
-import { summarizeChangedFiles } from "../lib/changedFiles.js";
+import { buildChangesTree, changedPaths, summarizeChangedFiles } from "../lib/changedFiles.js";
 import { readBoundedNumberPreference } from "../lib/uiPreferences.js";
 import { parseUnifiedDiff } from "../lib/diff.js";
 import { ChangeCount } from "./ChangeCount.js";
@@ -595,6 +597,12 @@ function ReviewPanelPane({
     readStoredLeftColumnWidth(),
   );
   const [panelWidth, setPanelWidth] = useState(0);
+  const treeId = useId();
+  const [hiddenTrees, setHiddenTrees] = useState({ changes: false, files: false });
+  const treeMode = isChanges ? "changes" : "files";
+  const treeVisible = !hiddenTrees[treeMode];
+  // Below 500px the two columns leave barely a filename's width for code.
+  const stacked = isFileSurface && panelWidth > 0 && panelWidth < 500;
   const [cursor, setCursor] = useState<EditorCursor | null>(null);
   const [collapsedDiffPath, setCollapsedDiffPath] = useState<string | null>(null);
   const [copyPathState, copyPath] = useCopyToClipboard();
@@ -736,10 +744,24 @@ function ReviewPanelPane({
     dragCleanupRef.current = cleanup;
   };
 
-  const summaryStrip =
-    isChanges && !projectFolderChanges?.selection && review.files.length > 0
-      ? `${review.files.length} file${review.files.length === 1 ? "" : "s"} · +${totals.additions} −${totals.deletions}`
-      : null;
+  // Only sequence a single checkout. Linked folders own independent
+  // selections and a different base, so never step across that boundary.
+  const singleSource =
+    isChanges && !projectFolderChanges?.selection && !projectFolderChanges?.groups.length;
+  const roots = useMemo(
+    () => (singleSource ? buildChangesTree(review.files) : undefined),
+    [singleSource, review.files],
+  );
+  const paths = useMemo(() => (roots ? changedPaths(roots) : []), [roots]);
+  const fileIndex = selectedFile ? paths.indexOf(selectedFile.path) : -1;
+  const previousFile = fileIndex > 0 ? paths[fileIndex - 1] : null;
+  const nextFile = fileIndex >= 0 ? paths[fileIndex + 1] : null;
+  useEffect(() => {
+    if (!singleSource || !treeVisible || !selectedFile?.path) return;
+    panelRef.current
+      ?.querySelector('.changes-tree-file[aria-selected="true"]')
+      ?.scrollIntoView?.({ block: "nearest" });
+  }, [singleSource, treeVisible, selectedFile?.path, stacked]);
   const expandedFilePath =
     selectedFile && collapsedDiffPath !== selectedFile.path ? selectedFile.path : null;
   const sourceLabel = review.workspaceFiles.rootPath?.split("/").filter(Boolean).pop() ?? "Files";
@@ -853,7 +875,62 @@ function ReviewPanelPane({
           </div>
         </div>
       ) : null}
+      {isFileSurface ? (
+        <div className="review-navigator">
+          <button
+            type="button"
+            className="review-tree-toggle"
+            aria-expanded={treeVisible}
+            aria-controls={treeId}
+            title={treeVisible ? "Hide file list" : "Show file list"}
+            onClick={() =>
+              setHiddenTrees((hidden) => ({ ...hidden, [treeMode]: !hidden[treeMode] }))
+            }
+          >
+            <PanelLeft size={15} aria-hidden="true" />
+            <span>{isChanges ? "Changed files" : "File explorer"}</span>
+          </button>
+          {singleSource && review.files.length > 0 ? (
+            <span className="review-branch-count" aria-label="Total changes" role="group">
+              {fileIndex < 0 || paths.length === 1 ? (
+                <span>
+                  {paths.length} {paths.length === 1 ? "file" : "files"}
+                </span>
+              ) : null}
+              <ChangeCount additions={totals.additions} deletions={totals.deletions} />
+            </span>
+          ) : null}
+          {fileIndex >= 0 && review.files.length > 1 ? (
+            <div className="review-stepper">
+              <button
+                type="button"
+                className="small-icon"
+                disabled={!previousFile}
+                aria-label="Previous changed file"
+                title={previousFile ?? undefined}
+                onClick={() => previousFile && toggleChangedFile(previousFile)}
+              >
+                <ChevronLeft size={15} aria-hidden="true" />
+              </button>
+              <span aria-live="polite">
+                {fileIndex + 1} of {review.files.length}
+              </span>
+              <button
+                type="button"
+                className="small-icon"
+                disabled={!nextFile}
+                aria-label="Next changed file"
+                title={nextFile ?? undefined}
+                onClick={() => nextFile && toggleChangedFile(nextFile)}
+              >
+                <ChevronRight size={15} aria-hidden="true" />
+              </button>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
       <div
+        data-stacked={stacked ? "true" : undefined}
         className={
           isChanges
             ? "review-body review-body-changes"
@@ -999,7 +1076,10 @@ function ReviewPanelPane({
             <div
               className="review-list-col"
               data-testid="review-list-col"
-              style={{ width: effectiveLeftColumnWidth }}
+              id={treeId}
+              hidden={!treeVisible}
+              data-empty={singleSource && paths.length === 0 ? "true" : undefined}
+              style={stacked ? undefined : { width: effectiveLeftColumnWidth }}
             >
               {isChanges ? (
                 <>
@@ -1039,6 +1119,7 @@ function ReviewPanelPane({
                     </details>
                   ) : (
                     <ChangesTree
+                      roots={roots}
                       files={review.files}
                       selectedPath={
                         projectFolderChanges?.selection ? null : review.selectedFilePath
@@ -1061,6 +1142,7 @@ function ReviewPanelPane({
             </div>
             <div
               className="review-resize-handle"
+              hidden={!treeVisible || stacked}
               role="separator"
               aria-orientation="vertical"
               aria-label={isChanges ? "Resize changed files width" : "Resize file list width"}
@@ -1205,12 +1287,6 @@ function ReviewPanelPane({
           </div>
         )}
       </div>
-      {summaryStrip ? (
-        <footer className="review-footer" aria-hidden="true">
-          <span className="review-footer-mark">└─</span>
-          <span className="review-footer-text">{summaryStrip}</span>
-        </footer>
-      ) : null}
       {mode !== "files" ? null : (
         <footer className="review-status-bar" aria-label="File status">
           <span className="review-status-path" title={files.selectedPath ?? sourceLabel}>

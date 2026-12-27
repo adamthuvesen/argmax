@@ -99,6 +99,10 @@ describe("ReviewPanel changes layout", () => {
       },
       review: { listChangedFiles: vi.fn().mockResolvedValue(review.files), loadDiff },
     } as unknown as ArgmaxApi;
+    review.files = [
+      ...review.files,
+      { path: "src/b.ts", status: "added", additions: 3, deletions: 0, staged: false },
+    ];
     function PanelWithFolderChanges() {
       const projectFolderChanges = useProjectFolderChanges(review.projectChanges, true);
       return <ReviewPanel review={{ ...review, projectFolderChanges }} />;
@@ -111,6 +115,8 @@ describe("ReviewPanel changes layout", () => {
         ).findByTitle("src/a.ts"),
       );
       await screen.findByText("other repository");
+      expect(screen.queryByLabelText("Next changed file")).not.toBeInTheDocument();
+      expect(screen.queryByLabelText("Total changes")).not.toBeInTheDocument();
       expect(loadDiff).toHaveBeenCalledWith(
         { kind: "projectFolder", id: "other" },
         "src/a.ts",
@@ -263,6 +269,33 @@ describe("ReviewPanel changes layout", () => {
     setReviewMode(changes, "changes");
     rerender(<ReviewPanel review={changes} />);
     expect(screen.queryByLabelText("File status")).not.toBeInTheDocument();
+  });
+
+  it("stacks a narrow tree and keeps file navigation available when hidden", () => {
+    const width = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(384);
+    try {
+      const review = reviewStub();
+      review.files = [
+        { path: "README.md", status: "added", additions: 1, deletions: 0, staged: false },
+        { path: "src/b.ts", status: "added", additions: 3, deletions: 0, staged: false },
+        ...review.files,
+      ];
+      render(<ReviewPanel review={review} />);
+      expect(screen.getByTestId("review-body")).toHaveAttribute("data-stacked", "true");
+      expect(screen.queryByRole("separator", { name: "Resize changed files width" })).toBeNull();
+      const toggle = screen.getByRole("button", { name: "Changed files" });
+      fireEvent.click(toggle);
+      expect(toggle).toHaveAttribute("aria-expanded", "false");
+      expect(screen.getByTestId("review-list-col")).not.toBeVisible();
+      expect(screen.getByText("1 of 3")).toBeVisible();
+      expect(screen.getByRole("button", { name: "Previous changed file" })).toBeDisabled();
+      fireEvent.click(screen.getByRole("button", { name: "Next changed file" }));
+      expect(review.openFile).toHaveBeenCalledWith("src/b.ts");
+      fireEvent.click(toggle);
+      expect(screen.getByRole("tree", { name: "Changed files" })).toBeVisible();
+    } finally {
+      width.mockRestore();
+    }
   });
 
   it("falls back to the workspace file count when nothing is open", () => {

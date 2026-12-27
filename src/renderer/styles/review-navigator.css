@@ -1,0 +1,123 @@
+/* The same controls remain available while the tree is folded, including
+   when a narrow dock uses its full width for the preview. */
+.review-navigator {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex: none;
+  min-width: 0;
+  padding: var(--space-1_5) var(--space-2);
+  border-bottom: 1px solid var(--line);
+  background: var(--review-sidebar);
+  color: var(--label-ink);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}
+.review-tree-toggle,
+.review-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  white-space: nowrap;
+}
+.review-tree-toggle {
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-1_5) var(--space-2);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-heading);
+}
+.review-tree-toggle span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.review-tree-toggle svg {
+  flex: none;
+}
+.review-tree-toggle[aria-expanded="true"] svg {
+  color: var(--accent-deep);
+}
+.review-tree-toggle:hover {
+  background: var(--row-hover);
+}
+.review-stepper {
+  margin-left: auto;
+}
+.review-stepper .small-icon {
+  width: 26px;
+  height: 26px;
+}
+.review-stepper .small-icon:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.review-branch-count {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  white-space: nowrap;
+}
+.review-branch-count .change-count {
+  font-family: var(--font-ui);
+  font-size: var(--text-xs);
+}
+.review-body > .review-list-col[hidden],
+.review-body > .review-resize-handle[hidden] {
+  display: none;
+}
+.review-body[data-stacked="true"] {
+  flex-direction: column;
+}
+.review-body[data-stacked="true"] > .review-list-col {
+  flex: 0 1 auto;
+  width: 100%;
+  min-width: 0;
+  height: clamp(84px, 30%, 162px);
+  max-height: 40%;
+  border-right: none;
+  border-bottom: 1px solid var(--line);
+}
+.review-body[data-stacked="true"] > .review-list-col[data-empty="true"] {
+  height: 36px;
+}
+.review-body .workspace-tree-toolbar {
+  min-height: 26px;
+  opacity: 1;
+  color: var(--label-ink);
+}
+.review-body .workspace-tree-toolbar .small-icon {
+  width: 24px;
+  height: 24px;
+}
+.review-body .workspace-tree-file[aria-pressed="true"] {
+  color: var(--accent-deep);
+  background: var(--selection-wash);
+  font-weight: var(--weight-heading);
+}
+.review-body .review-diff-heading {
+  min-width: 0;
+  background: var(--panel);
+  font-size: var(--text-sm);
+}
+.review-body .review-diff-heading-path {
+  color: var(--label-ink);
+}
+.review-body .review-diff-heading-path strong {
+  font-weight: var(--weight-heading);
+  max-width: 100%;
+}
+.review-body .review-diff-heading .change-count {
+  font-size: var(--text-xs);
+}
+.review-body .review-diff-heading-actions .small-icon {
+  width: 26px;
+  height: 26px;
+}
+.review-body .review-changes-placeholder {
+  color: var(--label-ink);
+  font-size: var(--text-base);
+}

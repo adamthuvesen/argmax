@@ -1,5 +1,13 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -9,13 +17,34 @@ const ROOT = path.resolve(import.meta.dirname, "../..");
 const sessionId = `agent-hooks-test-${process.pid}`;
 const tempRoot = mkdtempSync(path.join(tmpdir(), "argmax-hook-test-"));
 
-function runHook(name: string, input: unknown) {
+// Exercise the real tools and project rules without type-checking the whole
+// app twice or exposing deliberately broken files to concurrent checks.
+const fixture = path.join(tempRoot, "project");
+mkdirSync(path.join(fixture, "src/renderer/lib"), { recursive: true });
+symlinkSync(path.join(ROOT, "node_modules"), path.join(fixture, "node_modules"), "dir");
+for (const file of [
+  "scripts",
+  "package.json",
+  "tsconfig.json",
+  ".oxlintrc.json",
+  ".dependency-cruiser.cjs",
+  ".dependency-cruiser-known-violations.json",
+  "vitest.config.ts",
+]) {
+  cpSync(path.join(ROOT, file), path.join(fixture, file), { recursive: true });
+}
+
+function runHook(name: string, input: unknown, cwd = ROOT) {
   return spawnSync("node", [`scripts/agent-hooks/${name}.mjs`], {
-    cwd: ROOT,
+    cwd,
     input: JSON.stringify(input),
     encoding: "utf8",
     env: { ...process.env, TMPDIR: tempRoot },
   });
+}
+
+function runFixtureHook(name: string, input: unknown) {
+  return runHook(name, input, fixture);
 }
 
 afterAll(() => rmSync(tempRoot, { recursive: true, force: true }));
@@ -98,16 +127,16 @@ describe("agent hooks", { timeout: 30_000 }, () => {
 
   it("reports a lint failure at turn end", () => {
     const sourceName = `zzAgentHookLint${process.pid}.ts`;
-    const source = path.join(ROOT, "src/renderer/lib", sourceName);
+    const source = path.join(fixture, "src/renderer/lib", sourceName);
     const stopSession = `${sessionId}-lint`;
     writeFileSync(source, "export const id = crypto.randomUUID();\n");
     try {
-      runHook("post-tool-use", {
+      runFixtureHook("post-tool-use", {
         session_id: stopSession,
         tool_name: "Write",
         tool_input: { file_path: source },
       });
-      const blocked = JSON.parse(runHook("stop", { session_id: stopSession }).stdout) as {
+      const blocked = JSON.parse(runFixtureHook("stop", { session_id: stopSession }).stdout) as {
         reason: string;
       };
       expect(blocked.reason).toContain("no-restricted-properties");
@@ -118,23 +147,26 @@ describe("agent hooks", { timeout: 30_000 }, () => {
 
   it("sends the agent back when a file it edited fails, and lets a second stop pass", () => {
     const sourceName = `zzAgentHookFixture${process.pid}.ts`;
-    const source = path.join(ROOT, "src/renderer/lib", sourceName);
+    const source = path.join(fixture, "src/renderer/lib", sourceName);
     const stopSession = `${sessionId}-stop`;
     writeFileSync(source, "export const broken: number = 'text';\n");
     try {
-      runHook("post-tool-use", {
+      runFixtureHook("post-tool-use", {
         session_id: stopSession,
         tool_name: "Write",
         tool_input: { file_path: source },
       });
-      const blocked = JSON.parse(runHook("stop", { session_id: stopSession }).stdout) as {
+      const blocked = JSON.parse(runFixtureHook("stop", { session_id: stopSession }).stdout) as {
         decision: string;
         reason: string;
       };
       expect(blocked.decision).toBe("block");
       expect(blocked.reason).toContain(sourceName);
-      expect(runHook("stop", { session_id: stopSession, stop_hook_active: true }).stdout).toBe("");
-      expect(runHook("stop", { session_id: stopSession }).stdout).toBe("");
+      expect(blocked.reason).toContain("TS2322");
+      expect(
+        runFixtureHook("stop", { session_id: stopSession, stop_hook_active: true }).stdout,
+      ).toBe("");
+      expect(runFixtureHook("stop", { session_id: stopSession }).stdout).toBe("");
     } finally {
       if (existsSync(source)) rmSync(source);
     }

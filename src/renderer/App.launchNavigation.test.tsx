@@ -22,6 +22,7 @@ describe("App launch navigation", () => {
     render(<App />);
     await screen.findByLabelText("Task prompt");
     act(() => menuCommandListener?.("open-settings"));
+    await act(async () => {});
     await screen.findByRole("heading", { name: "Notifications" });
 
     const workspace = {

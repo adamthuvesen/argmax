@@ -581,6 +581,7 @@ describe("App grid", () => {
 
     expect(screen.queryByRole("button", { name: "Started an agent" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: startedAgentName("Map renderer") }));
+    await act(async () => {});
 
     const pane = await screen.findByRole("region", { name: /^Agent activity: / });
     // The panel's tab carries the spawn's codename ("task-1" hashes to Gauss).

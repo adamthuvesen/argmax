@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { App } from "./App.js";
 import type { DashboardSnapshot } from "../shared/types.js";
@@ -159,6 +159,7 @@ describe("multitask in the chat that dispatched it", () => {
     fireEvent.click(
       await screen.findByRole("button", { name: "Open multitask: Fix the changelog date" }),
     );
+    await act(async () => {});
 
     const tablist = await screen.findByRole("tablist", { name: "Subagents and multitasks" });
     expect(

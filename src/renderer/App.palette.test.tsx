@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { App } from "./App.js";
 import { setupAppTestMocks, mockDashboardSnapshot, snapshot } from "../test/appTestHarness.js";
@@ -37,6 +37,7 @@ describe("App unified search palette", () => {
     render(<App />);
     await screen.findByRole("button", { name: "Task 0" });
     fireEvent.keyDown(document, { key: "k", metaKey: true });
+    await act(async () => {});
     fireEvent.change(await screen.findByRole("searchbox", { name: "Command palette query" }), {
       target: { value: "Zircon" },
     });

@@ -24,10 +24,10 @@ describe("contrast", () => {
   });
 
   it("reads a stored value and falls back to the shipped lines", () => {
-    expect(readStoredContrast()).toBe(DEFAULT_CONTRAST);
+    expect(readStoredContrast()).toBe(DEFAULT_CONTRAST.light);
     window.localStorage.setItem(CONTRAST_STORAGE_KEY, "80");
     expect(readStoredContrast()).toBe(80);
     window.localStorage.setItem(CONTRAST_STORAGE_KEY, "80oops");
-    expect(readStoredContrast()).toBe(DEFAULT_CONTRAST);
+    expect(readStoredContrast()).toBe(DEFAULT_CONTRAST.light);
   });
 });

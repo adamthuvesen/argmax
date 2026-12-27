@@ -196,6 +196,7 @@ import {
   SIDEBAR_ARCS_KEY,
   SIDEBAR_CLAUDE_ARTIFACTS_KEY,
   SIDEBAR_ARCHIVED_KEY,
+  SIDEBAR_TIMESTAMPS_KEY,
   SIDEBAR_PRIORITY_KEY,
   WORKSPACE_CARD_KEY,
   DEVELOPER_TOOLS_KEY,
@@ -327,6 +328,10 @@ export function App(): JSX.Element {
   const [sidebarArchivedVisible, setSidebarArchivedVisible] = useBooleanUiPreference(
     SIDEBAR_ARCHIVED_KEY,
     true,
+  );
+  const [sidebarTimestampsVisible, setSidebarTimestampsVisible] = useBooleanUiPreference(
+    SIDEBAR_TIMESTAMPS_KEY,
+    false,
   );
   const [sidebarPriorityVisible, setSidebarPriorityVisible] = useBooleanUiPreference(
     SIDEBAR_PRIORITY_KEY,
@@ -2457,6 +2462,7 @@ export function App(): JSX.Element {
                   onSyncNowWorkspace={onSyncNowWorkspaceRow}
                   showArcs={sidebarArcsVisible}
                   showArchived={sidebarArchivedVisible}
+                  showTimestamps={sidebarTimestampsVisible}
                   showPriority={sidebarPriorityVisible}
                   onOpenLauncher={onOpenLauncherRow}
                   launcherSelected={
@@ -2544,7 +2550,9 @@ export function App(): JSX.Element {
                         sidebarArchivedVisible={sidebarArchivedVisible}
                         onSidebarArchivedVisibleChange={setSidebarArchivedVisible}
                         sidebarPriorityVisible={sidebarPriorityVisible}
+                        sidebarTimestampsVisible={sidebarTimestampsVisible}
                         onSidebarPriorityVisibleChange={setSidebarPriorityVisible}
+                        onSidebarTimestampsVisibleChange={setSidebarTimestampsVisible}
                         windowTranslucent={windowTranslucent}
                         onWindowTranslucentChange={setWindowTranslucent}
                         windowTranslucency={windowTranslucency}

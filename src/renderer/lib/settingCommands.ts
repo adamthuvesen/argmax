@@ -64,7 +64,7 @@ import {
   contrastHint,
   type Contrast as ContrastLevel,
 } from "./contrast.js";
-import { THEME_OPTIONS, type ThemeMode } from "./theme.js";
+import { resolveTheme, type ResolvedTheme, THEME_OPTIONS, type ThemeMode } from "./theme.js";
 import { CHAT_WIDTH_HINTS, CHAT_WIDTH_MIN, CHAT_WIDTH_MAX, type ChatWidth } from "./chatWidth.js";
 import type { ReviewPanelSide } from "./reviewPanelSide.js";
 import {
@@ -259,6 +259,7 @@ function fontHeavinessCommands(
 }
 
 function backgroundIntensityCommands(
+  theme: ResolvedTheme,
   current: BackgroundIntensity,
   onChange: (intensity: BackgroundIntensity) => void,
 ): PaletteItem[] {
@@ -286,7 +287,7 @@ function backgroundIntensityCommands(
   const levels: PaletteItem[] = BACKGROUND_INTENSITY_PRESETS.map((level) => ({
     id: `setting:background-intensity:${level}`,
     label: `Background intensity ${level}`,
-    subtitle: `Page color · ${backgroundIntensityHint(level)}`,
+    subtitle: `Page color · ${backgroundIntensityHint(level, theme)}`,
     group: "Actions",
     icon: level === current ? Check : Contrast,
     run: () => onChange(level),
@@ -295,6 +296,7 @@ function backgroundIntensityCommands(
 }
 
 function sidebarIntensityCommands(
+  theme: ResolvedTheme,
   current: SidebarIntensity,
   onChange: (intensity: SidebarIntensity) => void,
 ): PaletteItem[] {
@@ -319,7 +321,7 @@ function sidebarIntensityCommands(
   const levels: PaletteItem[] = SIDEBAR_INTENSITY_PRESETS.map((level) => ({
     id: `setting:sidebar-intensity:${level}`,
     label: `Sidebar intensity ${level}`,
-    subtitle: `Side panel color · ${sidebarIntensityHint(level)}`,
+    subtitle: `Side panel color · ${sidebarIntensityHint(level, theme)}`,
     group: "Actions",
     icon: level === current ? Check : PanelLeft,
     run: () => onChange(level),
@@ -328,6 +330,7 @@ function sidebarIntensityCommands(
 }
 
 function contrastCommands(
+  theme: ResolvedTheme,
   current: ContrastLevel,
   onChange: (contrast: ContrastLevel) => void,
 ): PaletteItem[] {
@@ -352,7 +355,7 @@ function contrastCommands(
   const levels: PaletteItem[] = CONTRAST_PRESETS.map((level) => ({
     id: `setting:contrast:${level}`,
     label: `Contrast ${level}`,
-    subtitle: `Borders · ${contrastHint(level)}`,
+    subtitle: `Borders · ${contrastHint(level, theme)}`,
     group: "Actions",
     icon: level === current ? Check : Contrast,
     run: () => onChange(level),
@@ -361,6 +364,7 @@ function contrastCommands(
 }
 
 export function buildSettingCommands(input: SettingCommandsInput): PaletteItem[] {
+  const theme = resolveTheme(input.themeMode);
   const themes: PaletteItem[] = THEME_OPTIONS.map((option) => ({
     id: `setting:theme:${option.id}`,
     label: `${option.label} theme`,
@@ -494,9 +498,13 @@ export function buildSettingCommands(input: SettingCommandsInput): PaletteItem[]
     ),
     ...fontHeavinessCommands(input.fontHeaviness, input.onFontHeavinessChange),
     ...inkStrengthCommands(input.inkStrength, input.onInkStrengthChange),
-    ...backgroundIntensityCommands(input.backgroundIntensity, input.onBackgroundIntensityChange),
-    ...sidebarIntensityCommands(input.sidebarIntensity, input.onSidebarIntensityChange),
-    ...contrastCommands(input.contrast, input.onContrastChange),
+    ...backgroundIntensityCommands(
+      theme,
+      input.backgroundIntensity,
+      input.onBackgroundIntensityChange,
+    ),
+    ...sidebarIntensityCommands(theme, input.sidebarIntensity, input.onSidebarIntensityChange),
+    ...contrastCommands(theme, input.contrast, input.onContrastChange),
     ...toggleCommands,
   ];
 }

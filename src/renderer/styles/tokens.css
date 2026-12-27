@@ -13,7 +13,7 @@
   --fox-blush: #e08a78;
 
   color-scheme: light;
-  --font-ui: -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", sans-serif;
+  --font-ui: "Inter Variable", Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
   --font-prose: var(--font-ui);
   --font-display: ui-serif, "New York", "Iowan Old Style", Georgia, serif;
   --weight-heading: calc(560 + var(--font-weight-offset));

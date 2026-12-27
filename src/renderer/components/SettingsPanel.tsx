@@ -63,7 +63,9 @@ export function SettingsPanel({
   sidebarArchivedVisible,
   onSidebarArchivedVisibleChange,
   sidebarPriorityVisible,
+  sidebarTimestampsVisible,
   onSidebarPriorityVisibleChange,
+  onSidebarTimestampsVisibleChange,
   windowTranslucent,
   onWindowTranslucentChange,
   windowTranslucency,
@@ -155,7 +157,9 @@ export function SettingsPanel({
   sidebarArchivedVisible: boolean;
   onSidebarArchivedVisibleChange: (v: boolean) => void;
   sidebarPriorityVisible: boolean;
+  sidebarTimestampsVisible: boolean;
   onSidebarPriorityVisibleChange: (v: boolean) => void;
+  onSidebarTimestampsVisibleChange: (v: boolean) => void;
   windowTranslucent: boolean;
   onWindowTranslucentChange: (v: boolean) => void;
   windowTranslucency: number;
@@ -430,7 +434,9 @@ export function SettingsPanel({
             sidebarArchivedVisible={sidebarArchivedVisible}
             onSidebarArchivedVisibleChange={onSidebarArchivedVisibleChange}
             sidebarPriorityVisible={sidebarPriorityVisible}
+            sidebarTimestampsVisible={sidebarTimestampsVisible}
             onSidebarPriorityVisibleChange={onSidebarPriorityVisibleChange}
+            onSidebarTimestampsVisibleChange={onSidebarTimestampsVisibleChange}
             windowTranslucent={windowTranslucent}
             onWindowTranslucentChange={onWindowTranslucentChange}
             windowTranslucency={windowTranslucency}

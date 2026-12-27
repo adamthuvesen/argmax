@@ -265,6 +265,7 @@ export function Sidebar({
   onSyncNowWorkspace,
   showArcs = true,
   showArchived = true,
+  showTimestamps = false,
   showPriority,
   selectedProjectId,
   selectedWorkspaceId: currentWorkspaceId,
@@ -314,6 +315,7 @@ export function Sidebar({
   onSyncNowWorkspace?: () => void;
   showArcs?: boolean;
   showArchived?: boolean;
+  showTimestamps?: boolean;
   /** Whether the Priority section renders at all (settings toggle). */
   showPriority: boolean;
   selectedProjectId: string | null;
@@ -1401,6 +1403,7 @@ export function Sidebar({
     return (
       <>
         <SidebarSessionRow
+          showTimestamp={showTimestamps}
           workspace={workspace}
           isWorking={workingWorkspaces.has(workspace.id)}
           hasUnreadResponse={unreadWorkspaces.has(workspace.id)}

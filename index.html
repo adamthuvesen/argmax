@@ -16,22 +16,23 @@
         : mode;
       root.setAttribute("data-theme", resolved);
       var levelPattern = /^(?:100|[1-9]?\d)$/;
-      var level = localStorage.getItem("argmax.background.level");
+      function level(key, shared, defaults) {
+        var saved = localStorage.getItem(key + "." + resolved);
+        if (levelPattern.test(saved || "")) return saved;
+        return levelPattern.test(shared || "") ? shared : String(defaults[resolved]);
+      }
       var legacy = localStorage.getItem("argmax.background.intensity");
-      var intensity = levelPattern.test(level || "")
-        ? level
-        : /^(?:[1-9]|10)$/.test(legacy || "")
-          ? String(Number(legacy) * 10)
-          : "100";
+      var shared = localStorage.getItem("argmax.background.level");
+      if (!levelPattern.test(shared || "") && /^(?:[1-9]|10)$/.test(legacy || "")) {
+        shared = String(Number(legacy) * 10);
+      }
+      var intensity = level("argmax.background.level", shared, {"dark":75,"light":90});
       root.setAttribute("data-background-intensity", intensity);
       root.style.setProperty("--background-intensity", intensity);
-      var contrast = localStorage.getItem("argmax.contrast.level");
-      if (levelPattern.test(contrast || "")) {
-        root.setAttribute("data-contrast", contrast);
-        root.style.setProperty("--contrast", contrast);
-      }
-      var sidebar = localStorage.getItem("argmax.sidebar.level");
-      sidebar = levelPattern.test(sidebar || "") ? sidebar : "60";
+      var contrast = level("argmax.contrast.level", localStorage.getItem("argmax.contrast.level"), {"dark":20,"light":50});
+      root.setAttribute("data-contrast", contrast);
+      root.style.setProperty("--contrast", contrast);
+      var sidebar = level("argmax.sidebar.level", localStorage.getItem("argmax.sidebar.level"), {"dark":91,"light":75});
       root.setAttribute("data-sidebar-intensity", sidebar);
       root.style.setProperty("--sidebar-intensity", sidebar);
       } catch (e) {

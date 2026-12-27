@@ -2,11 +2,13 @@
    14px for any mark with a shape — a picked icon, a status glyph, the working
    nest — 7px for the unread dot, and 5px for the calm row's resting dot. A new
    mark picks the step its shape belongs to rather than a size of its own.
-   The trailing column holds the row's age. */
+   Optional badges and ages each add one trailing column. */
 .session-link {
   position: relative;
   display: grid;
-  grid-template-columns: 14px minmax(0, 1fr) auto;
+  grid-template-columns: 14px minmax(0, 1fr);
+  grid-auto-flow: column;
+  grid-auto-columns: auto;
   gap: var(--space-2_5);
   align-items: center;
   width: 100%;
@@ -23,10 +25,6 @@
   font-size: var(--text-sm);
   font-weight: calc(400 + var(--font-weight-offset));
   transition: background var(--duration-fast) var(--ease), color var(--duration-fast) var(--ease);
-}
-
-.session-link.session-link-has-pr-count {
-  grid-template-columns: 14px minmax(0, 1fr) auto auto;
 }
 
 /* Time since the row's last activity, right-aligned so the list keeps a

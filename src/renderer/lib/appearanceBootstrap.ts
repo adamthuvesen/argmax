@@ -5,7 +5,7 @@ import {
   LEGACY_BACKGROUND_INTENSITY_PATTERN,
   LEGACY_BACKGROUND_INTENSITY_STORAGE_KEY,
 } from "./backgroundIntensity.js";
-import { CONTRAST_STORAGE_KEY } from "./contrast.js";
+import { CONTRAST_STORAGE_KEY, DEFAULT_CONTRAST } from "./contrast.js";
 import { DEFAULT_SIDEBAR_INTENSITY, SIDEBAR_INTENSITY_STORAGE_KEY } from "./sidebarIntensity.js";
 import { THEME_OPTIONS, THEME_STORAGE_KEY } from "./theme.js";
 
@@ -24,22 +24,23 @@ function desktopBody(): string {
   return `try {
 ${resolvedTheme("system")}
 var levelPattern = ${APPEARANCE_LEVEL_PATTERN.toString()};
-var level = localStorage.getItem(${quoted(BACKGROUND_INTENSITY_STORAGE_KEY)});
+function level(key, shared, defaults) {
+  var saved = localStorage.getItem(key + "." + resolved);
+  if (levelPattern.test(saved || "")) return saved;
+  return levelPattern.test(shared || "") ? shared : String(defaults[resolved]);
+}
 var legacy = localStorage.getItem(${quoted(LEGACY_BACKGROUND_INTENSITY_STORAGE_KEY)});
-var intensity = levelPattern.test(level || "")
-  ? level
-  : ${LEGACY_BACKGROUND_INTENSITY_PATTERN.toString()}.test(legacy || "")
-    ? String(Number(legacy) * 10)
-    : ${quoted(String(DEFAULT_BACKGROUND_INTENSITY))};
+var shared = localStorage.getItem(${quoted(BACKGROUND_INTENSITY_STORAGE_KEY)});
+if (!levelPattern.test(shared || "") && ${LEGACY_BACKGROUND_INTENSITY_PATTERN.toString()}.test(legacy || "")) {
+  shared = String(Number(legacy) * 10);
+}
+var intensity = level(${quoted(BACKGROUND_INTENSITY_STORAGE_KEY)}, shared, ${quoted(DEFAULT_BACKGROUND_INTENSITY)});
 root.setAttribute("data-background-intensity", intensity);
 root.style.setProperty("--background-intensity", intensity);
-var contrast = localStorage.getItem(${quoted(CONTRAST_STORAGE_KEY)});
-if (levelPattern.test(contrast || "")) {
-  root.setAttribute("data-contrast", contrast);
-  root.style.setProperty("--contrast", contrast);
-}
-var sidebar = localStorage.getItem(${quoted(SIDEBAR_INTENSITY_STORAGE_KEY)});
-sidebar = levelPattern.test(sidebar || "") ? sidebar : ${quoted(String(DEFAULT_SIDEBAR_INTENSITY))};
+var contrast = level(${quoted(CONTRAST_STORAGE_KEY)}, localStorage.getItem(${quoted(CONTRAST_STORAGE_KEY)}), ${quoted(DEFAULT_CONTRAST)});
+root.setAttribute("data-contrast", contrast);
+root.style.setProperty("--contrast", contrast);
+var sidebar = level(${quoted(SIDEBAR_INTENSITY_STORAGE_KEY)}, localStorage.getItem(${quoted(SIDEBAR_INTENSITY_STORAGE_KEY)}), ${quoted(DEFAULT_SIDEBAR_INTENSITY)});
 root.setAttribute("data-sidebar-intensity", sidebar);
 root.style.setProperty("--sidebar-intensity", sidebar);
 } catch (e) {

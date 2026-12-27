@@ -17,6 +17,7 @@ import {
   GOAL_ENABLED_KEY,
   PR_MILESTONE_CELEBRATION_KEY,
   RANDOM_SESSION_ICON_KEY,
+  SIDEBAR_TIMESTAMPS_KEY,
 } from "./lib/uiPreferences.js";
 import { WINDOW_TRANSLUCENCY_KEY, WINDOW_TRANSLUCENT_KEY } from "./lib/windowTranslucency.js";
 import { USER_BUBBLE_TINT_STORAGE_KEY } from "./lib/userBubbleTint.js";
@@ -91,6 +92,10 @@ describe("App settings", () => {
     const search = await screen.findByRole("searchbox", { name: "Search settings" });
     const scroller = screen.getByTestId("work-scroll");
     const notifications = screen.getByRole("region", { name: "Notifications" });
+    // Let the group-opening frame reset the scroll position before simulating a jump.
+    await act(async () => {
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    });
     // A previous jump has already scrolled the panel. Keep the next jump
     // inside it, even when the target is too close to the end to align.
     scroller.scrollTop = 90;
@@ -841,6 +846,120 @@ describe("App settings", () => {
     expect(document.documentElement.getAttribute("data-font")).toBe(id);
     expect(window.localStorage.getItem("argmax.font.scale")).toBe("6");
     expect(document.documentElement.getAttribute("data-font-size")).toBe("6");
+  });
+
+  it("finds the opt-in sidebar timestamps in Settings and restores them across launches", async () => {
+    const first = render(<App />);
+    await screen.findByRole("button", { name: "Build dashboard" });
+    const age = () =>
+      within(screen.getByRole("button", { name: "Build dashboard" })).queryByText(
+        /^(?:now|\d+[mhdwy])$/,
+      );
+    expect(age()).toBeNull();
+    await openSettings();
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search settings" }), {
+      target: { value: "timestamps" },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Show sidebar timestamps Appearance · Layout" }),
+    );
+    const toggle = await screen.findByRole("checkbox", { name: "Show sidebar timestamps" });
+    expect(toggle).not.toBeChecked();
+    fireEvent.click(toggle);
+    expect(window.localStorage.getItem(SIDEBAR_TIMESTAMPS_KEY)).toBe("true");
+    await closeSettings();
+    expect(age()).toBeInTheDocument();
+    first.unmount();
+
+    render(<App />);
+    await screen.findByRole("button", { name: "Build dashboard" });
+    expect(age()).toBeInTheDocument();
+    await openSettings("Appearance");
+    fireEvent.click(screen.getByRole("checkbox", { name: "Show sidebar timestamps" }));
+    await closeSettings();
+    expect(window.localStorage.getItem(SIDEBAR_TIMESTAMPS_KEY)).toBe("false");
+    expect(age()).toBeNull();
+  });
+
+  it("follows system theme changes without persisting untouched defaults", async () => {
+    const query = "(prefers-color-scheme: dark)";
+    const media = window.matchMedia(query);
+    const events = new EventTarget();
+    media.addEventListener = events.addEventListener.bind(events);
+    media.removeEventListener = events.removeEventListener.bind(events);
+    let dark = false;
+    Object.defineProperty(media, "matches", { get: () => dark });
+    const match = window.matchMedia;
+    const spy = vi
+      .spyOn(window, "matchMedia")
+      .mockImplementation((q) => (q === query ? media : match(q)));
+    try {
+      render(<App />);
+      await screen.findByRole("button", { name: "Build dashboard" });
+      const levels = () => {
+        const { theme, backgroundIntensity, sidebarIntensity, contrast } =
+          document.documentElement.dataset;
+        return [theme, backgroundIntensity, sidebarIntensity, contrast];
+      };
+      expect(levels()).toEqual(["light", "90", "75", "50"]);
+      dark = true;
+      act(() => {
+        events.dispatchEvent(new Event("change"));
+      });
+      expect(levels()).toEqual(["dark", "75", "91", "20"]);
+      dark = false;
+      act(() => {
+        events.dispatchEvent(new Event("change"));
+      });
+      expect(levels()).toEqual(["light", "90", "75", "50"]);
+      for (const name of ["background", "sidebar", "contrast"]) {
+        for (const suffix of ["", ".light", ".dark"]) {
+          expect(window.localStorage.getItem(`argmax.${name}.level${suffix}`)).toBeNull();
+        }
+      }
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("keeps older shared choices until a slider changes or its theme is reset", async () => {
+    window.localStorage.setItem("argmax.background.level", "100");
+    window.localStorage.setItem("argmax.sidebar.level", "62");
+    window.localStorage.setItem("argmax.contrast.level", "0");
+    window.localStorage.setItem("argmax.font.family", "system");
+    window.localStorage.setItem("argmax.theme.mode", "dark");
+    const first = render(<App />);
+    await screen.findByRole("button", { name: "Build dashboard" });
+    await openSettings("Appearance");
+    const levels = () =>
+      ["Background intensity", "Sidebar intensity", "Contrast"].map(
+        (name) => screen.getByRole<HTMLInputElement>("slider", { name }).value,
+      );
+    const switchTo = (name: string) =>
+      fireEvent.click(
+        within(screen.getByRole("radiogroup", { name: "Theme" })).getByRole("radio", { name }),
+      );
+    expect(levels()).toEqual(["100", "62", "0"]);
+    fireEvent.click(screen.getByRole("button", { name: "Reset dark theme levels" }));
+    expect(levels()).toEqual(["75", "91", "20"]);
+    switchTo("Light");
+    expect(levels()).toEqual(["100", "62", "0"]);
+    fireEvent.click(screen.getByRole("button", { name: "Reset light theme levels" }));
+    expect(levels()).toEqual(["90", "75", "50"]);
+    fireEvent.change(screen.getByRole("slider", { name: "Background intensity" }), {
+      target: { value: "42" },
+    });
+    await closeSettings();
+    first.unmount();
+
+    render(<App />);
+    await screen.findByRole("button", { name: "Build dashboard" });
+    await openSettings("Appearance");
+    expect(levels()).toEqual(["42", "75", "50"]);
+    switchTo("Dark");
+    expect(levels()).toEqual(["75", "91", "20"]);
+    expect(document.documentElement.dataset.font).toBe("system");
+    expect(window.localStorage.getItem("argmax.background.level")).toBe("100");
   });
 
   it("changes the browser theme without changing the app theme", async () => {

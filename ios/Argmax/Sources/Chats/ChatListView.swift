@@ -151,6 +151,8 @@ struct ChatListView: View {
 
     // MARK: - New chat
 
+    private let newChatDiameter: CGFloat = 56
+
     /// The one primary action on this screen, where a thumb rests. Inverse of
     /// the ground — cream on dark, near-black on light — rather than the
     /// accent, so the running nests stay the only orange in the list. The
@@ -163,7 +165,7 @@ struct ChatListView: View {
             Image(systemName: "square.and.pencil")
                 .typeSymbol(size: 22, weight: .medium)
                 .foregroundStyle(Theme.ground)
-                .frame(width: 56, height: 56)
+                .frame(width: newChatDiameter, height: newChatDiameter)
                 .background(Theme.ink, in: Circle())
                 .shadow(color: .black.opacity(0.18), radius: 12, y: 4)
         }
@@ -205,9 +207,8 @@ struct ChatListView: View {
                     section(group.label, id: group.id, rows: group.rows)
                 }
             }
-            // The last row needs somewhere to end, and the home indicator is
-            // not it.
-            Color.clear.frame(height: Spacing.section).plainRow()
+            // Let the last row clear the floating New chat button.
+            Color.clear.frame(height: newChatDiameter + 2 * Spacing.snug).plainRow()
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)

@@ -50,7 +50,7 @@ struct ChatListHeader: View {
         .padding(.leading, Spacing.gutter)
         .padding(.trailing, Spacing.snug)
         .padding(.bottom, Spacing.snug)
-        .background(alignment: .top) { HeaderScrollScrim() }
+        .background(Theme.ground.ignoresSafeArea(edges: .top))
     }
 
     private func control(_ icon: String, label: String, action: @escaping () -> Void) -> some View {

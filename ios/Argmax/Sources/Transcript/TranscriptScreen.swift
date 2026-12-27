@@ -11,7 +11,6 @@ struct TranscriptScreen: View {
     @EnvironmentObject private var store: DashboardStore
     @EnvironmentObject private var push: PushDelegate
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @State private var forking = false
     @State private var screenID = UUID()
     @State private var draft = ""
@@ -135,11 +134,11 @@ struct TranscriptScreen: View {
         VStack(spacing: 0) {
             HStack(spacing: Spacing.row) {
                 Button { dismiss() } label: {
-                    Image(systemName: "chevron.left")
+                    Image(systemName: "chevron.backward")
                         .typeSymbol(.body, weight: .medium)
+                        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                         .frame(width: 44, height: 44)
-                        .background(headerButtonBackground)
-                        .contentShape(.circle)
+                        .contentShape(.rect)
                 }
                 .buttonStyle(PressDim())
                 .accessibilityLabel("Back")
@@ -167,18 +166,10 @@ struct TranscriptScreen: View {
                 Text(draftFailure).typeMeta().foregroundStyle(Theme.rose).screenGutter()
             }
         }
-        .background(alignment: .top) { HeaderScrollScrim(fadeHeight: 24) }
+        // Bright messages can pass directly under the title and checkout.
+        .background(Theme.ground.ignoresSafeArea(edges: .top))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("transcript-header")
-    }
-
-    private var headerButtonBackground: some View {
-        Circle()
-            .fill(Theme.raised.opacity(reduceTransparency ? 1 : 0.92))
-            .overlay {
-                Circle().strokeBorder(Theme.line.opacity(0.35), lineWidth: 0.5)
-            }
-            .shadow(color: .black.opacity(0.06), radius: 12, y: 4)
     }
 
     /// The live count, not the one this screen was pushed with: an agent
@@ -251,10 +242,10 @@ struct TranscriptScreen: View {
         } label: {
             Image(systemName: "ellipsis")
                 .typeSymbol(.body, weight: .semibold)
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                 .foregroundStyle(Theme.ink)
                 .frame(width: 44, height: 44)
-                .background(headerButtonBackground)
-                .contentShape(.circle)
+                .contentShape(.rect)
         }
         .accessibilityLabel("Chat actions")
     }

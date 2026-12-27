@@ -85,8 +85,12 @@ personal environment ID or accepting an environment from another repository.
 Before looking up environments, Argmax checks `codex help cloud exec` for
 `--env`, `--branch` and `--attempts`. If the command fails, times out or lacks
 a required option, preparation and launch return `CLOUD_CODEX_UNSUPPORTED`.
-The newer `codex exec --cloud` interface has no verified equivalent for this
-branch selection. Argmax leaves the choice of a different location to you.
+In CLI 0.180.0, [`codex exec --cloud --env`](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/exec/src/remote.rs#L139-L148)
+selects a saved environment by ID. [Automatic project selection](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/app-server-client/src/cloud_backend/cloud_project.rs#L7-L43)
+sends repository metadata without a commit. [`exec resume`](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/exec/src/remote.rs#L248-L336)
+submits another turn and rejects an active thread. Neither path gives Argmax
+a pinned launch with read-only recovery after an ambiguous submission.
+Argmax therefore leaves the 0.180.0 cloud handoff unavailable.
 
 Launch runs in an isolated temporary checkout and uses `codex cloud exec --env <id> --branch <branch> --attempts 1`
 with the task brief passed as a positional argument after `--`. Codex resolves
@@ -117,8 +121,8 @@ jobs started by this command have a local receipt.
 
 The [Cloud Agents v1 API](https://docs.grok.com/build/agents-window/cloud-agent/api/endpoints)
 is in public beta. Grok Build documents the service at `api.cursor.com`.
-The command requires a user-scoped `CURSOR_API_KEY` in its process environment.
-It checks the key's user ID on every connection. Service accounts and the
+Online commands require a user-scoped `CURSOR_API_KEY` in the process environment.
+Argmax checks the key's user ID on every connection. Service accounts and the
 desktop key cache are outside this command's scope.
 
 **Starting work can cost money and push a new branch.** Check the account,
@@ -166,11 +170,37 @@ When the run is `FINISHED`, choose a branch from `agentBranches` and run
 The command fetches Git objects into the checkout without changing its refs,
 index or files. It verifies the same repository, checks ancestry from the
 requested commit, and pins the pushed HEAD and branch on first review.
-A later run, changed HEAD or different branch invalidates that review.
+A later run, changed HEAD or different branch blocks a fresh online review.
 The JSON diff covers committed changes up to Git's 8 MiB output limit.
 The provider reports branches across the agent's runs. Its metadata and the
 observed branch tip cannot establish the VM's original on-disk HEAD, authorship
 of every commit, unpushed work or test results.
+
+The CLI does not steer a running job. A [steering request](https://docs.grok.com/build/agents-window/cloud-agent/api/endpoints#steering)
+can start another run even after the service accepts it. A retry can
+deliver the same prompt twice.
+
+#### Bring reviewed work back to a local branch
+
+After `review`, use the same trusted receipt and checkout to reopen the pinned
+diff locally. The first command only reads. To keep that commit on a branch,
+replace `PUSHED_HEAD` with the full `pushedHead` you reviewed.
+
+```sh
+argmax cursor-cloud return "$job" "$PWD"
+argmax cursor-cloud return "$job" "$PWD" --create-branch PUSHED_HEAD
+```
+
+`return` checks the GitHub origin and ancestry using local Git objects.
+It requires no API key. The JSON field `source: "localReview"` identifies a
+snapshot that can differ from the current remote branch. Git may eventually
+prune unreferenced objects. If they are missing, repeat the online review
+while the original run and branch still match.
+
+`--create-branch` creates `argmax/hosted/<full SHA>` without switching branches,
+staging, merging or pushing. The JSON field `localBranch` gives its name.
+Repeating the command accepts an existing branch at exactly that commit.
+If the branch moved, inspect it manually. Argmax never resets it.
 
 ### Results
 

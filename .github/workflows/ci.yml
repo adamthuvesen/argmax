@@ -12,7 +12,7 @@ concurrency:
 jobs:
   # Decide which lanes a PR needs from the files it touches. A push to main
   # always runs everything. The fan-in job below treats a skipped lane as
-  # passed, so a renderer-only PR never pays for the macOS runner.
+  # passed, so a renderer-only PR pays for macOS only for renderer verification.
   changes:
     name: changed paths
     runs-on: ubuntu-latest
@@ -40,12 +40,13 @@ jobs:
             exit 0
           fi
           git fetch --no-tags --depth=1 origin "$BASE_REF"
-          changed=$(git diff --name-only "origin/$BASE_REF...HEAD")
+          # Keep both sides of a move so removing a bundled input still runs XCTest.
+          changed=$(git -c core.quotePath=false diff --name-only --no-renames "origin/$BASE_REF...HEAD")
           printf '%s\n' "$changed"
           match() { printf '%s\n' "$changed" | grep -Eq "$1" && echo true || echo false; }
           rust_pattern='^(src-tauri/|assets/browser-blocking/|\.cargo/|rust-toolchain\.toml|\.github/workflows/)'
           js_pattern='^(src/|src-tauri/|ios/|fixtures/parity/|assets/|index\.html$|package(-lock)?\.json$|tsconfig\.json$|vite.*\.config\.ts$|\.ox(lint|fmt)rc\.json$|scripts/|\.github/workflows/)'
-          ios_pattern='^(ios/|fixtures/parity/|scripts/ios-tests\.mjs$|\.github/workflows/ci\.yml$)'
+          ios_pattern='^(ios/|fixtures/parity/|scripts/ios-tests\.mjs$|\.github/workflows/ci\.yml$|src/shared/(remoteReadChannels|timelineSemanticFixtures)\.json$|assets/visualization-runtime\.json$)'
           inert_pattern='^(docs/|\.githooks/|[^/]*\.md$|LICENSE$|\.gitignore$|\.gitattributes$)'
           rust=$(match "$rust_pattern")
           js=$(match "$js_pattern")

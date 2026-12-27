@@ -39,6 +39,7 @@ import {
   writeJson,
   writeNdjson,
 } from "./verification/evidence.mjs";
+import { verifyHost } from "./verification/host.mjs";
 import { verifySessionMove } from "./verification/session-move.mjs";
 import { verifyStagedPreservingRevert } from "./verification/workspace-recovery.mjs";
 import {
@@ -87,6 +88,7 @@ const persistentSubagentScenarios = new Set([
 ]);
 const scenarioDefinitionKeys = Object.freeze({
   "chat-resume": "chatResumeFirst",
+  "detached-host": "detachedHost",
   "queued-restart": "chatResumeFirst",
   "persistent-subagent": "persistentSubagentFirst",
   "persistent-codex-subagent": "persistentCodexSubagentFirst",
@@ -484,6 +486,7 @@ function assertOnlyPendingMessage(entries, expected, label) {
 }
 
 async function runScenario({
+  profile,
   bridge,
   scenario,
   provider,
@@ -503,6 +506,20 @@ async function runScenario({
   timeoutMs,
   timeline,
 }) {
+  if (scenario === "detached-host") {
+    return verifyHost({
+      bridge,
+      repoPath,
+      profile,
+      controlDir,
+      timeoutMs,
+      timeline,
+      restartBackend,
+      waitForFile,
+      collectUntilTerminal,
+      verifyUi: browser ? verifyUi : null,
+    });
+  }
   const definition = definitionForScenario(scenario);
   const { project, workspace } = await resolveProjectAndWorkspace(
     bridge,
@@ -1186,6 +1203,7 @@ async function sqliteSnapshot(databasePath, sessionId) {
 }
 
 function expectedPersistenceTexts(scenario) {
+  if (scenario === "detached-host") return [VERIFICATION_SCENARIOS.detachedHost.visibleText];
   if (scenario === "codex-user-input") return [VERIFICATION_SCENARIOS.codexUserInput.visibleText];
   if (scenario === "chat-resume") {
     return [
@@ -1579,7 +1597,7 @@ export async function runVerification(options) {
       report.coverage = {
         backend: "real",
         provider: "fixture-through-production-adapter",
-        ui: "remote-browser",
+        ui: options.scenario === "detached-host" ? "none" : "remote-browser",
       };
       report.process.scratch = { pid: app.pid, port: app.port, log: "app.log" };
     }
@@ -1733,6 +1751,7 @@ export async function runVerification(options) {
     };
     try {
       scenarioResult = await runScenario({
+        profile,
         bridge,
         scenario: options.scenario,
         provider,

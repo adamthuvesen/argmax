@@ -40,7 +40,7 @@ export function realProfileDataDir() {
 
 /**
  * Connect and authenticate. Resolves to a handle:
- *   call(channel, input)  → response payload (rejects on bridge error)
+ *   call(channel, input, operation?)  → response payload (rejects on bridge error)
  *   onEvent(fn)           → fn({channel, payload}) for every pushed event
  *   close()
  */
@@ -109,7 +109,8 @@ export function connectBridge({ port, token, timeoutMs = 5000, callTimeoutMs = n
           settled = true;
           clearTimeout(timer);
           resolve({
-            call(channel, input = {}) {
+            operationReplay: frame.operationReplay === true,
+            call(channel, input = {}, operation = { clientId, operationId: randomUUID() }) {
               return new Promise((resolveCall, rejectCall) => {
                 const id = nextId++;
                 const abort = new AbortController();
@@ -145,7 +146,7 @@ export function connectBridge({ port, token, timeoutMs = 5000, callTimeoutMs = n
                     id,
                     channel,
                     input,
-                    operation: { clientId, operationId: randomUUID() },
+                    operation,
                   }),
                 );
               });

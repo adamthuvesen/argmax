@@ -39,6 +39,17 @@ describe("appearanceBootstrapScript", () => {
         "argmax.sidebar.level": "-1",
       },
     ],
+    [
+      {
+        "argmax.theme.mode": "dark",
+        "argmax.background.level.dark": "0",
+        "argmax.background.level": "42",
+        "argmax.sidebar.level.dark": "101",
+        "argmax.sidebar.level": "10",
+        "argmax.contrast.level.light": "11",
+        "argmax.contrast.level.dark": "35",
+      },
+    ],
     [{ "argmax.background.intensity": "7" }],
     [{ "argmax.background.intensity": "11" }],
   ])("paints what the desktop modules read for %j", (stored) => {
@@ -52,9 +63,7 @@ describe("appearanceBootstrapScript", () => {
       String(readStoredBackgroundIntensity()),
     );
     expect(root.getAttribute("data-sidebar-intensity")).toBe(String(readStoredSidebarIntensity()));
-    if (root.hasAttribute("data-contrast")) {
-      expect(root.getAttribute("data-contrast")).toBe(String(readStoredContrast()));
-    }
+    expect(root.getAttribute("data-contrast")).toBe(String(readStoredContrast()));
   });
 
   it("is inlined in index.html", () => {

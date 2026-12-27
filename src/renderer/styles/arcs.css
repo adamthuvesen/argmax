@@ -7,7 +7,7 @@
 /* ---------- Sidebar: Arcs section row ---------- */
 
 /* Same grid as `.session-link` (14px lead, flexible label) plus a trailing
-   auto column for the state pill, matching `.session-link-has-pr-count`. */
+   auto column for the state pill, like a session PR count. */
 .arc-row {
   grid-template-columns: 14px minmax(0, 1fr) auto;
 }

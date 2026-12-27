@@ -80,6 +80,7 @@ export interface WorkspaceClickModifiers {
 }
 
 export type SidebarSessionRowProps = {
+  showTimestamp?: boolean;
   workspace: WorkspaceSummary;
   childrenExpanded?: boolean;
   childCount?: number;
@@ -284,7 +285,17 @@ function CustomIconMarker({
   );
 }
 
+function SessionAge({ lastActivityAt }: { lastActivityAt: string }): JSX.Element | null {
+  const age = formatRowAge(lastActivityAt, useMinuteClock());
+  return age ? (
+    <span className="session-link-age" aria-hidden="true">
+      {age}
+    </span>
+  ) : null;
+}
+
 function SidebarSessionRowInner({
+  showTimestamp,
   workspace,
   childrenExpanded,
   childCount,
@@ -429,8 +440,6 @@ function SidebarSessionRowInner({
   // "Sync Now" only makes sense on a row imported from a provider store —
   // Argmax-owned sessions have nothing to re-read.
   const canSyncNow = Boolean(onSyncNow && importedProvider);
-  const now = useMinuteClock();
-  const age = formatRowAge(workspace.lastActivityAt, now);
   const handleContextMenu = (event: ReactMouseEvent): void => {
     event.preventDefault();
     event.stopPropagation();
@@ -577,7 +586,7 @@ function SidebarSessionRowInner({
         // swaps for an unboxed input, so renaming edits the label in place
         // instead of replacing the row with a form field.
         <div
-          className={`session-link session-link-renaming${subtitle ? " session-link-stacked" : ""}${prCountBadge ? " session-link-has-pr-count" : ""}`}
+          className={`session-link session-link-renaming${subtitle ? " session-link-stacked" : ""}`}
           data-status={workspace.state}
         >
           {leadingGlyph ?? (
@@ -610,7 +619,7 @@ function SidebarSessionRowInner({
               subtitle || importedProvider || launchedByLabel || arcLabel
                 ? " session-link-stacked"
                 : ""
-            }${prCountBadge ? " session-link-has-pr-count" : ""}`}
+            }`}
             data-open={isOpenInGrid ? "true" : undefined}
             data-status={workspace.state}
             type="button"
@@ -692,11 +701,7 @@ function SidebarSessionRowInner({
               <span>{displayLabel}</span>
             )}
             {prCountBadge}
-            {age ? (
-              <span className="session-link-age" aria-hidden="true">
-                {age}
-              </span>
-            ) : null}
+            {showTimestamp ? <SessionAge lastActivityAt={workspace.lastActivityAt} /> : null}
           </button>
           <div className="session-row-actions" data-testid="session-row-actions">
             {onTogglePin ? (
@@ -1012,6 +1017,7 @@ export function sidebarSessionRowEqual(
   prev: SidebarSessionRowProps,
   next: SidebarSessionRowProps,
 ): boolean {
+  if (prev.showTimestamp !== next.showTimestamp) return false;
   if (prev.childrenExpanded !== next.childrenExpanded) return false;
   if (prev.childCount !== next.childCount) return false;
   if (prev.childActivity !== next.childActivity) return false;

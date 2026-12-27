@@ -274,7 +274,7 @@ describe("CSS contracts that cannot be exercised in jsdom", () => {
     const tokens = readSource("src/renderer/styles/tokens.css");
     const ladder = readSource("src/renderer/styles/background-intensity.css");
 
-    expect(DEFAULT_BACKGROUND_INTENSITY).toBe(100);
+    expect(DEFAULT_BACKGROUND_INTENSITY.dark).toBe(75);
     // The dark formulas are anchored on 70, the original palette, where both pulls are zero.
     expect(cssRuleBody(ladder, DARK_RULE)).toContain(
       "max(0, 70 - var(--background-intensity)) / 70",

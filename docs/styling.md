@@ -26,7 +26,7 @@ Light, Dark, and System modes. System is the default. `lib/theme.ts` persists th
 
 New installs use System, monochrome activity icons, the Halo activity mark, and neutral user bubbles. Saved choices take priority.
 
-`background-intensity.css` and `sidebar-intensity.css` derive neutral surfaces from independent 0–100 numbers set on `<html>`. The original palette stays in `tokens.css`, so dark 70 and a page without the attribute keep their exact colors. Contrast (`--contrast`) moves only the three line tokens. Text weight stays with ink strength.
+`background-intensity.css` and `sidebar-intensity.css` derive neutral surfaces from independent 0–100 numbers set on `<html>`. Desktop defaults for background, sidebar and contrast are 75/91/20 in dark mode and 90/75/50 in light mode. System mode follows the active palette. Each slider uses the saved value for that theme, then any older shared value, then its default. Reset theme levels restores only those three values for the active theme. The original palette stays in `tokens.css`, so dark 70 and a page without the attribute keep their exact colors. Contrast (`--contrast`) moves only the three line tokens. Text weight stays with ink strength.
 
 Surface tokens that invert or surprise:
 
@@ -64,6 +64,8 @@ Settings → Appearance → Activity icons chooses Monochrome (the default) or s
 Flattening a multicolor mascot to one color leaves a solid lump. [serverIcons.ts](../src/renderer/lib/serverIcons.ts) therefore tags its layers with a tone, and CSS turns those into depths of one ink. The ramp inverts between themes, because it runs away from the row the icon sits on. [export-ios-tool-icons.mjs](../scripts/export-ios-tool-icons.mjs) bakes the same ramp into `-mono` image sets for the phone.
 
 ## Typography
+
+Desktop defaults to bundled Inter for UI and prose. Settings → Appearance → Layout can show relative timestamps next to sidebar chats. They are hidden by default.
 
 Roles: `--font-ui` for chrome, `--font-prose` for prose, `--font-code` for code and editor, `--font-mono` for the terminal. iPhone type resolves through [Typography.swift](../ios/Argmax/Sources/Design/Typography.swift) under the same `argmax.font.family` key.
 

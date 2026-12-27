@@ -26,11 +26,11 @@ describe("backgroundIntensity", () => {
   });
 
   it("reads a stored value and falls back to the shipped background", () => {
-    expect(readStoredBackgroundIntensity()).toBe(DEFAULT_BACKGROUND_INTENSITY);
+    expect(readStoredBackgroundIntensity()).toBe(DEFAULT_BACKGROUND_INTENSITY.light);
     window.localStorage.setItem(BACKGROUND_INTENSITY_STORAGE_KEY, "35");
     expect(readStoredBackgroundIntensity()).toBe(35);
     window.localStorage.setItem(BACKGROUND_INTENSITY_STORAGE_KEY, "35oops");
-    expect(readStoredBackgroundIntensity()).toBe(DEFAULT_BACKGROUND_INTENSITY);
+    expect(readStoredBackgroundIntensity()).toBe(DEFAULT_BACKGROUND_INTENSITY.light);
   });
 
   it("carries a stored 1–10 level over as level × 10", () => {

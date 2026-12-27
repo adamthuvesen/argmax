@@ -24,8 +24,8 @@ afterEach(() => {
 
 describe("first-install appearance", () => {
   it("uses the requested surfaces, quiet activity mark, and neutral bubbles without writing storage", () => {
-    expect(readStoredBackgroundIntensity()).toBe(100);
-    expect(readStoredSidebarIntensity()).toBe(60);
+    expect(readStoredBackgroundIntensity()).toBe(90);
+    expect(readStoredSidebarIntensity()).toBe(75);
     expect(readStoredFontHeaviness()).toBe(4);
     expect(readStoredUserBubbleTint()).toBe("neutral");
 

@@ -58,10 +58,12 @@ describe("index.html pre-paint script", () => {
   it.each([false, true])("paints first-install defaults with system dark=%s", (systemDark) => {
     const { attributes, properties } = runPrePaint({}, systemDark);
     expect(attributes["data-theme"]).toBe(systemDark ? "dark" : "light");
-    expect(attributes["data-background-intensity"]).toBe("100");
-    expect(properties["--background-intensity"]).toBe("100");
-    expect(attributes["data-sidebar-intensity"]).toBe("60");
-    expect(properties["--sidebar-intensity"]).toBe("60");
+    expect(attributes["data-background-intensity"]).toBe(systemDark ? "75" : "90");
+    expect(properties["--background-intensity"]).toBe(systemDark ? "75" : "90");
+    expect(attributes["data-sidebar-intensity"]).toBe(systemDark ? "91" : "75");
+    expect(attributes["data-contrast"]).toBe(systemDark ? "20" : "50");
+    expect(properties["--contrast"]).toBe(systemDark ? "20" : "50");
+    expect(properties["--sidebar-intensity"]).toBe(systemDark ? "91" : "75");
   });
 
   it("paints saved choices before React without replacing them with new defaults", () => {

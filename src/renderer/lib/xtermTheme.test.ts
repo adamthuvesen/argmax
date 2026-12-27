@@ -19,7 +19,7 @@ it("resolves the terminal background token even at the default dark intensity", 
   document.documentElement.setAttribute("data-theme", "dark");
   document.documentElement.setAttribute(
     "data-background-intensity",
-    String(DEFAULT_BACKGROUND_INTENSITY),
+    String(DEFAULT_BACKGROUND_INTENSITY.dark),
   );
   expect(readActiveXtermTheme().background).toBe("rgb(3, 3, 3)");
 });

@@ -4,7 +4,7 @@ import {
   readStoredFontHeaviness,
   type FontHeaviness,
 } from "../lib/fontHeaviness.js";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   applyFontSizeToDocument,
   applyFontToDocument,
@@ -58,7 +58,7 @@ import { DEFAULT_IDE_KEY, NO_DEFAULT_IDE, readStoredDefaultIde } from "../lib/id
 import type { DetectedIde, IdeId } from "../../shared/types.js";
 import { errorMessage } from "../../shared/error.js";
 import { logger } from "../../shared/logger.js";
-import type { ThemeMode } from "../lib/theme.js";
+import type { ResolvedTheme, ThemeMode } from "../lib/theme.js";
 import {
   animateThemeChange,
   applyThemeToDocument,
@@ -68,6 +68,43 @@ import {
   writeStoredTheme,
 } from "../lib/theme.js";
 import { readStoredBrowserTheme, writeStoredBrowserTheme } from "../lib/browserTheme.js";
+
+function useResolvedTheme(mode: ThemeMode): ResolvedTheme {
+  const [systemDark, setSystemDark] = useState(prefersDarkSystem);
+  useLayoutEffect(() => {
+    if (mode !== "system" || !window.matchMedia) return;
+    const mql = window.matchMedia("(prefers-color-scheme: dark)");
+    // The OS may have changed while an explicit theme was selected.
+    setSystemDark(mql.matches);
+    const onChange = (): void => {
+      animateThemeChange();
+      setSystemDark(mql.matches);
+    };
+    if (typeof mql.addEventListener === "function") {
+      mql.addEventListener("change", onChange);
+      return () => mql.removeEventListener("change", onChange);
+    }
+    mql.addListener(onChange);
+    return () => mql.removeListener(onChange);
+  }, [mode]);
+  return resolveTheme(mode, systemDark);
+}
+
+function useThemeLevel(
+  theme: ResolvedTheme,
+  key: string,
+  read: (theme: ResolvedTheme) => number,
+): [number, (value: number) => void] {
+  const [values, setValues] = useState(() => ({ light: read("light"), dark: read("dark") }));
+  const change = useCallback(
+    (value: number) => {
+      setValues((previous) => ({ ...previous, [theme]: value }));
+      window.localStorage.setItem(`${key}.${theme}`, String(value));
+    },
+    [key, theme],
+  );
+  return [values[theme], change];
+}
 
 // The inline script in index.html restores some of these keys before React
 // mounts. A new persisted key must be mirrored there or listed as React-only
@@ -114,13 +151,18 @@ export function useLauncherAppearance(): {
   const [chatFontSize, setChatFontSize] = useState<FontSize>(() => readStoredChatFontSize());
   const [fontHeaviness, setFontHeaviness] = useState<FontHeaviness>(readStoredFontHeaviness);
   const [inkStrength, setInkStrength] = useState<InkStrength>(() => readStoredInkStrength());
-  const [backgroundIntensity, setBackgroundIntensity] = useState<BackgroundIntensity>(() =>
-    readStoredBackgroundIntensity(),
+  const theme = useResolvedTheme(themeMode);
+  const [backgroundIntensity, setBackgroundIntensity] = useThemeLevel(
+    theme,
+    BACKGROUND_INTENSITY_STORAGE_KEY,
+    readStoredBackgroundIntensity,
   );
-  const [sidebarIntensity, setSidebarIntensity] = useState<SidebarIntensity>(() =>
-    readStoredSidebarIntensity(),
+  const [sidebarIntensity, setSidebarIntensity] = useThemeLevel(
+    theme,
+    SIDEBAR_INTENSITY_STORAGE_KEY,
+    readStoredSidebarIntensity,
   );
-  const [contrast, setContrast] = useState<Contrast>(() => readStoredContrast());
+  const [contrast, setContrast] = useThemeLevel(theme, CONTRAST_STORAGE_KEY, readStoredContrast);
   const [defaultIde, setDefaultIde] = useState<IdeId | null>(() => readStoredDefaultIde());
   const [detectedIdes, setDetectedIdes] = useState<DetectedIde[]>([]);
   const ideListLoadedRef = useRef(false);
@@ -154,23 +196,12 @@ export function useLauncherAppearance(): {
     applyInkStrengthToDocument(inkStrength);
   }, [inkStrength]);
 
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    window.localStorage.setItem(BACKGROUND_INTENSITY_STORAGE_KEY, String(backgroundIntensity));
+  useLayoutEffect(() => {
+    applyThemeToDocument(theme);
     applyBackgroundIntensityToDocument(backgroundIntensity);
-  }, [backgroundIntensity]);
-
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    window.localStorage.setItem(SIDEBAR_INTENSITY_STORAGE_KEY, String(sidebarIntensity));
     applySidebarIntensityToDocument(sidebarIntensity);
-  }, [sidebarIntensity]);
-
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    window.localStorage.setItem(CONTRAST_STORAGE_KEY, String(contrast));
     applyContrastToDocument(contrast);
-  }, [contrast]);
+  }, [theme, backgroundIntensity, sidebarIntensity, contrast]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -186,26 +217,9 @@ export function useLauncherAppearance(): {
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    const apply = (): void => {
-      const resolved = resolveTheme(themeMode, prefersDarkSystem());
-      applyThemeToDocument(resolved);
-      writeStoredTheme(themeMode);
-      if (window.argmax) void window.argmax.system.setTheme(themeMode);
-    };
-    apply();
-    if (themeMode !== "system" || !window.matchMedia) return;
-    const mql = window.matchMedia("(prefers-color-scheme: dark)");
-    const onChange = (): void => {
-      animateThemeChange();
-      apply();
-    };
-    if (typeof mql.addEventListener === "function") {
-      mql.addEventListener("change", onChange);
-      return () => mql.removeEventListener("change", onChange);
-    }
-    mql.addListener(onChange);
-    return () => mql.removeListener(onChange);
-  }, [themeMode]);
+    writeStoredTheme(themeMode);
+    if (window.argmax) void window.argmax.system.setTheme(themeMode);
+  }, [themeMode, theme]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;

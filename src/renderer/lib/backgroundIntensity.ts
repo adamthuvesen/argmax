@@ -1,4 +1,5 @@
-import { APPEARANCE_LEVEL_PATTERN } from "./appearanceLevel.js";
+import { readStoredTheme, resolveTheme, type ResolvedTheme } from "./theme.js";
+import { APPEARANCE_LEVEL_PATTERN, readAppearanceLevel } from "./appearanceLevel.js";
 
 /**
  * How strongly the app background follows the active theme, a whole number
@@ -11,7 +12,7 @@ export type BackgroundIntensity = number;
 
 export const BACKGROUND_INTENSITY_MIN = 0;
 export const BACKGROUND_INTENSITY_MAX = 100;
-export const DEFAULT_BACKGROUND_INTENSITY = 100;
+export const DEFAULT_BACKGROUND_INTENSITY = { dark: 75, light: 90 } as const;
 export const BACKGROUND_INTENSITY_STORAGE_KEY = "argmax.background.level";
 /** The former 1–10 scale. Level n carried over as n × 10, so a saved 7 remains 70. */
 export const LEGACY_BACKGROUND_INTENSITY_STORAGE_KEY = "argmax.background.intensity";
@@ -22,14 +23,17 @@ export const BACKGROUND_INTENSITY_PRESETS: readonly BackgroundIntensity[] = [
   0, 25, 50, 70, 85, 100,
 ];
 
-export function backgroundIntensityHint(intensity: BackgroundIntensity): string {
+export function backgroundIntensityHint(
+  intensity: BackgroundIntensity,
+  theme: ResolvedTheme,
+): string {
+  const standard = DEFAULT_BACKGROUND_INTENSITY[theme];
+  if (intensity === standard) return "Default.";
   if (intensity === BACKGROUND_INTENSITY_MIN)
     return "Lightest: light gray in dark mode, soft gray in light mode.";
   if (intensity === BACKGROUND_INTENSITY_MAX)
     return "Deepest near-black in dark mode, pure white in light mode.";
-  return intensity < DEFAULT_BACKGROUND_INTENSITY
-    ? "Softer than default."
-    : "Stronger than default.";
+  return intensity < standard ? "Softer than default." : "Stronger than default.";
 }
 
 export function toBackgroundIntensity(
@@ -46,17 +50,16 @@ export function toBackgroundIntensity(
   return Number(raw);
 }
 
-export function readStoredBackgroundIntensity(): BackgroundIntensity {
-  if (typeof window === "undefined") return DEFAULT_BACKGROUND_INTENSITY;
-  const stored = toBackgroundIntensity(
-    window.localStorage.getItem(BACKGROUND_INTENSITY_STORAGE_KEY),
-  );
+export function readStoredBackgroundIntensity(
+  theme: ResolvedTheme = resolveTheme(readStoredTheme()),
+): BackgroundIntensity {
+  const stored = readAppearanceLevel(BACKGROUND_INTENSITY_STORAGE_KEY, theme);
   if (stored !== null) return stored;
+  if (typeof window === "undefined") return DEFAULT_BACKGROUND_INTENSITY[theme];
   const legacy = window.localStorage.getItem(LEGACY_BACKGROUND_INTENSITY_STORAGE_KEY);
-  const legacyLevel = LEGACY_BACKGROUND_INTENSITY_PATTERN.test(legacy ?? "")
-    ? Number(legacy)
-    : null;
-  return legacyLevel === null ? DEFAULT_BACKGROUND_INTENSITY : legacyLevel * 10;
+  return LEGACY_BACKGROUND_INTENSITY_PATTERN.test(legacy ?? "")
+    ? Number(legacy) * 10
+    : DEFAULT_BACKGROUND_INTENSITY[theme];
 }
 
 export function applyBackgroundIntensityToDocument(intensity: BackgroundIntensity): void {

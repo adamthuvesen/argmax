@@ -26,11 +26,11 @@ describe("sidebar intensity", () => {
 
   it("uses its own saved value and falls back to the default", () => {
     localStorage.setItem("argmax.background.level", "0");
-    expect(readStoredSidebarIntensity()).toBe(DEFAULT_SIDEBAR_INTENSITY);
+    expect(readStoredSidebarIntensity()).toBe(DEFAULT_SIDEBAR_INTENSITY.light);
     localStorage.setItem(SIDEBAR_INTENSITY_STORAGE_KEY, "85");
     expect(readStoredSidebarIntensity()).toBe(85);
     localStorage.setItem(SIDEBAR_INTENSITY_STORAGE_KEY, "85oops");
-    expect(readStoredSidebarIntensity()).toBe(DEFAULT_SIDEBAR_INTENSITY);
+    expect(readStoredSidebarIntensity()).toBe(DEFAULT_SIDEBAR_INTENSITY.light);
   });
 
   it("applies the sidebar dial to the document", () => {

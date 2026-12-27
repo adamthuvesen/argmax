@@ -45,6 +45,7 @@ import {
 } from "../../lib/inkStrength.js";
 import {
   backgroundIntensityHint,
+  DEFAULT_BACKGROUND_INTENSITY,
   BACKGROUND_INTENSITY_MAX,
   BACKGROUND_INTENSITY_MIN,
   toBackgroundIntensity,
@@ -52,6 +53,7 @@ import {
 } from "../../lib/backgroundIntensity.js";
 import {
   sidebarIntensityHint,
+  DEFAULT_SIDEBAR_INTENSITY,
   SIDEBAR_INTENSITY_MAX,
   SIDEBAR_INTENSITY_MIN,
   toSidebarIntensity,
@@ -59,6 +61,7 @@ import {
 } from "../../lib/sidebarIntensity.js";
 import {
   contrastHint,
+  DEFAULT_CONTRAST,
   CONTRAST_MAX,
   CONTRAST_MIN,
   toContrast,
@@ -69,7 +72,7 @@ import { setForkBarVisible, useForkBarVisible } from "../../lib/forkBarVisibilit
 import { setMascotVisible, useMascotVisible } from "../../lib/mascotVisibility.js";
 import { toScaleLevel } from "../../lib/scaleLevel.js";
 import type { ReviewPanelSide } from "../../lib/reviewPanelSide.js";
-import { THEME_OPTIONS, type ThemeMode } from "../../lib/theme.js";
+import { resolveTheme, THEME_OPTIONS, type ThemeMode } from "../../lib/theme.js";
 import { isUserBubbleTint, type UserBubbleTint } from "../../lib/userBubbleTint.js";
 import { WINDOW_TRANSLUCENCY_MAX, WINDOW_TRANSLUCENCY_MIN } from "../../lib/windowTranslucency.js";
 import {
@@ -103,7 +106,9 @@ export function AppearanceSettings({
   sidebarArchivedVisible,
   onSidebarArchivedVisibleChange,
   sidebarPriorityVisible,
+  sidebarTimestampsVisible,
   onSidebarPriorityVisibleChange,
+  onSidebarTimestampsVisibleChange,
   windowTranslucent,
   onWindowTranslucentChange,
   windowTranslucency,
@@ -164,7 +169,9 @@ export function AppearanceSettings({
   sidebarArchivedVisible: boolean;
   onSidebarArchivedVisibleChange: (v: boolean) => void;
   sidebarPriorityVisible: boolean;
+  sidebarTimestampsVisible: boolean;
   onSidebarPriorityVisibleChange: (v: boolean) => void;
+  onSidebarTimestampsVisibleChange: (v: boolean) => void;
   windowTranslucent: boolean;
   onWindowTranslucentChange: (v: boolean) => void;
   windowTranslucency: number;
@@ -220,6 +227,7 @@ export function AppearanceSettings({
   // places, so it reads its own store rather than a prop. See lib/mascotVisibility.ts.
   const mascotVisible = useMascotVisible();
   const forkBarVisible = useForkBarVisible();
+  const theme = resolveTheme(themeMode);
   const chatNesting = useSidebarChatNesting();
 
   return (
@@ -244,7 +252,7 @@ export function AppearanceSettings({
         />
         <SettingRow
           label="Background intensity"
-          description={`Page and surface colors. ${backgroundIntensityHint(backgroundIntensity)}`}
+          description={`Page and surface colors. ${backgroundIntensityHint(backgroundIntensity, theme)}`}
           control={
             <Slider
               ariaLabel="Background intensity"
@@ -258,7 +266,7 @@ export function AppearanceSettings({
         />
         <SettingRow
           label="Sidebar intensity"
-          description={`Side panel colors. ${sidebarIntensityHint(sidebarIntensity)}`}
+          description={`Side panel colors. ${sidebarIntensityHint(sidebarIntensity, theme)}`}
           control={
             <Slider
               ariaLabel="Sidebar intensity"
@@ -272,7 +280,7 @@ export function AppearanceSettings({
         />
         <SettingRow
           label="Contrast"
-          description={`Borders and dividers between surfaces. ${contrastHint(contrast)}`}
+          description={`Borders and dividers between surfaces. ${contrastHint(contrast, theme)}`}
           control={
             <Slider
               ariaLabel="Contrast"
@@ -282,6 +290,24 @@ export function AppearanceSettings({
               valueLabel={String(contrast)}
               onChange={pickContrast}
             />
+          }
+        />
+        <SettingRow
+          label="Reset theme levels"
+          description={`Restore background, sidebar and contrast defaults for ${theme} mode.`}
+          control={
+            <button
+              type="button"
+              className="settings-button settings-button-quiet"
+              aria-label={`Reset ${theme} theme levels`}
+              onClick={() => {
+                onBackgroundIntensityChange(DEFAULT_BACKGROUND_INTENSITY[theme]);
+                onSidebarIntensityChange(DEFAULT_SIDEBAR_INTENSITY[theme]);
+                onContrastChange(DEFAULT_CONTRAST[theme]);
+              }}
+            >
+              Reset
+            </button>
           }
         />
         <SettingRow
@@ -504,6 +530,17 @@ export function AppearanceSettings({
               ariaLabel="Show archived chats"
               checked={sidebarArchivedVisible}
               onChange={onSidebarArchivedVisibleChange}
+            />
+          }
+        />
+        <SettingRow
+          label="Show sidebar timestamps"
+          description="Show time since the last activity beside each chat."
+          control={
+            <Toggle
+              ariaLabel="Show sidebar timestamps"
+              checked={sidebarTimestampsVisible}
+              onChange={onSidebarTimestampsVisibleChange}
             />
           }
         />

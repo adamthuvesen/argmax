@@ -91,7 +91,7 @@ export const FONT_OPTIONS: readonly FontOption[] = [
   },
 ] as const;
 
-export const DEFAULT_FONT_ID: FontFamilyId = "system";
+export const DEFAULT_FONT_ID: FontFamilyId = "inter";
 export const FONT_STORAGE_KEY = "argmax.font.family";
 export const DEFAULT_FONT_SIZE: FontSize = 6;
 export const DEFAULT_CHAT_FONT_SIZE: FontSize = 6;

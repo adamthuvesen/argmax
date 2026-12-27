@@ -792,6 +792,45 @@ describe("useReviewState — IPC fan-out resistance", () => {
     },
   );
 
+  it("refreshes the branch diff after saving an already modified file in Files", async () => {
+    const path = "price.ts";
+    const file = { path, status: "M", additions: 1, deletions: 1, staged: false };
+    const diff = {
+      workspaceId: "workspace-1",
+      filePath: path,
+      revision: "before",
+      content: "+120",
+    };
+    listChangedFiles.mockResolvedValueOnce([file]).mockResolvedValue([{ ...file, additions: 2 }]);
+    const loadDiff = vi.mocked(window.argmax!.review.loadDiff);
+    loadDiff.mockResolvedValueOnce(diff).mockResolvedValue({
+      ...diff,
+      revision: "after",
+      content: "+150\n+tax",
+    });
+    readWorkspaceFile.mockResolvedValue({ kind: "text", content: "120", size: 3, mtimeMs: 1 });
+    const source = workspaceSource(makeWorkspace({ state: "complete", changedFiles: 1 }));
+    const { result } = renderHook(() => useReviewState(source));
+    await waitFor(() => expect(result.current.filesState).toBe("ready"));
+    act(() => result.current.openChangesPanel());
+    await waitFor(() => expect(result.current.diff?.content).toBe("+120"));
+
+    act(() => result.current.openInFilesView(path));
+    await waitFor(() => expect(result.current.workspaceFiles.buffer).toBe("120"));
+    act(() => result.current.workspaceFiles.editFile("150\ntax"));
+    expect(listChangedFiles).toHaveBeenCalledTimes(1);
+    expect(loadDiff).toHaveBeenCalledTimes(1);
+    await act(async () => result.current.workspaceFiles.saveFile());
+    act(() => result.current.tabs!.openTool("changes"));
+
+    await waitFor(() => expect(result.current.diff?.content).toBe("+150\n+tax"));
+    expect(result.current.diff?.revision).toBe("after");
+    expect(result.current.selectedFilePath).toBe(path);
+    expect(result.current.files[0].additions).toBe(2);
+    expect(listChangedFiles).toHaveBeenCalledTimes(2);
+    expect(loadDiff).toHaveBeenCalledTimes(2);
+  });
+
   it("climbs the context ladder and never serves the narrower cached diff", async () => {
     listChangedFiles.mockResolvedValue([
       { path: "src/a.ts", status: "M", additions: 1, deletions: 0, staged: false },
@@ -1324,6 +1363,8 @@ describe("useReviewState — IPC fan-out resistance", () => {
     // oxlint-disable-next-line no-restricted-globals -- macrotask flush, not a delay: drains every queued microtask so a second queued write would show
     await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
     expect(writeWorkspaceFile).toHaveBeenCalledTimes(1);
+    // Closing the tab cancelled the queued save, but the first write reached disk.
+    expect(listChangedFiles).toHaveBeenCalledTimes(2);
   });
 
   it("prompts before closing dirty tabs and supports cancel, discard, and save", async () => {
@@ -1388,6 +1429,7 @@ describe("useReviewState — IPC fan-out resistance", () => {
       "saved draft\n",
       10,
     );
+    expect(listChangedFiles).toHaveBeenCalledTimes(2);
     expect(result.current.workspaceFiles.tabs).toHaveLength(0);
   });
 
@@ -1431,6 +1473,7 @@ describe("useReviewState — IPC fan-out resistance", () => {
     expect(result.current.workspaceFiles.activeTabPath).toBe("src/draft.ts");
     expect(result.current.workspaceFiles.externalChange).toBe(true);
     expect(result.current.workspaceFiles.dirtyClosePrompt).toBeNull();
+    expect(listChangedFiles).toHaveBeenCalledTimes(1);
   });
 
   it("resets open file tabs when the workspace id changes", async () => {

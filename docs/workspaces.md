@@ -148,7 +148,7 @@ PR tracking covers only each project's original primary repository. Chats in oth
 
 **Layout.** The dock is one column whichever view is in it. A drag pins its width in `argmax.session.rightPanel.pinnedWidth`. The tab menu is the only way to split, because dragging only reorders. Only one file tab is visible at a time. Resizing hides native browser pages, so they cannot swallow the drag's mouse events. Layouts and open files are kept per session in `localStorage`.
 
-Unsaved Files edits stay in memory across chat switches. Saving uses the draft's original disk timestamp to detect external changes. Drafts do not survive a restart.
+Unsaved Files edits stay in memory across chat switches. Saving uses the draft's original disk timestamp to detect external changes. A successful save refreshes the changed files and the open diff even when the file count stays the same. Drafts do not survive a restart.
 
 ### Branch changes
 

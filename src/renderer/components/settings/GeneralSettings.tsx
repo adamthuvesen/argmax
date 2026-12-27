@@ -15,7 +15,6 @@ import {
   resetBackgroundSendShortcut,
   writeBackgroundSendShortcut,
 } from "../../lib/backgroundSend.js";
-import { formatChord } from "../../lib/shortcutChord.js";
 import { useBackgroundSendShortcut } from "../../hooks/useBackgroundSendShortcut.js";
 import type { NewSessionMode } from "../../lib/newSessionMode.js";
 import {
@@ -121,21 +120,16 @@ export function GeneralSettings({
             />
           }
         />
-        <SettingRow
-          label="Start in background"
-          description={`Send a new chat's prompt and stay on the draft. Default ${formatChord(DEFAULT_BACKGROUND_SEND_SHORTCUT)}.`}
-          control={
-            <ShortcutField
-              ariaLabel="Start in background shortcut"
-              value={backgroundSendShortcut}
-              defaultValue={DEFAULT_BACKGROUND_SEND_SHORTCUT}
-              validate={backgroundSendChordProblem}
-              onChange={(accelerator) =>
-                accelerator === DEFAULT_BACKGROUND_SEND_SHORTCUT
-                  ? resetBackgroundSendShortcut()
-                  : writeBackgroundSendShortcut(accelerator)
-              }
-            />
+        <ShortcutField
+          label="Start in background shortcut"
+          description="Send a new chat’s prompt and stay on the draft."
+          value={backgroundSendShortcut}
+          defaultValue={DEFAULT_BACKGROUND_SEND_SHORTCUT}
+          validate={backgroundSendChordProblem}
+          onChange={(accelerator) =>
+            accelerator === DEFAULT_BACKGROUND_SEND_SHORTCUT
+              ? resetBackgroundSendShortcut()
+              : writeBackgroundSendShortcut(accelerator)
           }
         />
         <SettingRow

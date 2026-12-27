@@ -33,6 +33,7 @@ export const SETTINGS_GROUPS: ReadonlyArray<SettingsGroupMeta> = [
         label: "Startup",
         settings: [
           "New chat",
+          "Start in background shortcut",
           "Follow-up while agent works",
           "Random icon for new chats",
           "Escape stops a running chat",

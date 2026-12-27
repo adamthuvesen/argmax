@@ -1,6 +1,7 @@
 import {
   DEFAULT_REASONING_EFFORT,
   effortForModel,
+  isPickerModel,
   REASONING_EFFORTS,
   resolveModelId,
   type ReasoningEffort,
@@ -72,7 +73,7 @@ export function readStoredLaunchModel(): ModelPickerSelection | null {
   const option = allModelOptions.find(
     (candidate) => candidate.provider === provider && candidate.modelId === resolvedId,
   );
-  if (!option) return null;
+  if (!option || !isPickerModel(option)) return null;
   const selection: ModelPickerSelection = {
     provider: option.provider,
     label: option.label,

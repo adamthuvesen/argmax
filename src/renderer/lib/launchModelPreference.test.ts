@@ -42,16 +42,16 @@ describe("launch model preference", () => {
     expect(readLaunchModelRecency()).toEqual(["auto:intelligence"]);
   });
 
-  it("follows a stored Sonnet 5 pick onto Sonnet 5.5", () => {
-    window.localStorage.setItem(
-      LAUNCH_MODEL_KEY,
-      JSON.stringify({ provider: "claude", modelId: "claude-sonnet-5" }),
-    );
-    expect(readStoredLaunchModel()).toMatchObject({
-      provider: "claude",
-      label: "Sonnet 5.5",
-      modelId: "claude-sonnet-5-5",
-    });
+  it.each([
+    ["claude", "claude-sonnet-5"],
+    ["claude", "claude-sonnet-5-5"],
+    ["cursor", "claude-sonnet-5-5-medium"],
+    ["grok", "grok-4.7"],
+  ])("does not seed a new chat with a hidden %s default %s", (provider, modelId) => {
+    const saved = JSON.stringify({ provider, modelId });
+    window.localStorage.setItem(LAUNCH_MODEL_KEY, saved);
+    expect(readStoredLaunchModel()).toBeNull();
+    expect(window.localStorage.getItem(LAUNCH_MODEL_KEY)).toBe(saved);
   });
 
   it("follows a stored GPT-6 Sol pick onto GPT-6.1 Sol", () => {
@@ -96,12 +96,12 @@ describe("launch model preference", () => {
   });
 
   it("falls back for a model whose ladder stops below the default effort", () => {
-    // Grok Build's CLI rejects anything above Extra High, so an Ultra default
+    // Cursor Grok stops at Extra High, so an Ultra default
     // lands on Medium rather than being sent through and refused.
     persistDefaultEffort("ultra");
     window.localStorage.setItem(
       LAUNCH_MODEL_KEY,
-      JSON.stringify({ provider: "grok", modelId: "grok-4.7" }),
+      JSON.stringify({ provider: "cursor", modelId: "grok-4.7-medium" }),
     );
 
     expect(readStoredLaunchModel()?.reasoningEffort).toBe("medium");

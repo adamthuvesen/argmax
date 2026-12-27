@@ -22,6 +22,27 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+describe("pinned provider models", () => {
+  it.each([
+    ["codex", "gpt-6.3-astra", 272_000, 8],
+    ["claude", "claude-opus-5-6", 1_000_000, 4],
+    ["claude", "claude-sonnet-5-6", 1_000_000, 2],
+    ["claude", "claude-fable-5-2", 1_000_000, 8],
+  ] as const)("keeps %s %s on its own fixed effort ladder", (provider, id, context, price) => {
+    expect(resolveModelId(provider, id)).toBe(id);
+    expect(contextWindowForModel(id)).toBe(context);
+    expect(reasoningEffortsForModel(provider, id)).toEqual([
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max",
+      ...(provider === "codex" ? ["ultra"] : []),
+    ]);
+    expect(costOf(million, id)).toBe(price);
+  });
+});
+
 describe("PROVIDER_MODEL_DEFAULTS", () => {
   it("keeps historical DeepSeek pricing after the snapshot upgrade", () => {
     for (const modelId of [
@@ -403,9 +424,14 @@ describe("Grok Build pricing", () => {
     // Composer always runs Fast, so it has no toggle either.
     expect(fast("cursor")).toEqual([
       "grok-4.7-medium",
+      "gpt-6.3-astra-medium",
+      "gpt-6.2-sol-medium",
+      "gpt-6.1-terra-medium",
+      "gpt-6-luna-medium",
       "gpt-5.6-sol-medium",
       "gpt-5.6-terra-medium",
       "gpt-5.6-luna-medium",
+      "claude-opus-5-6-medium",
       "claude-opus-5-5-medium",
     ]);
   });

@@ -662,16 +662,11 @@ fn remember_available_models(workspace: &AcpWorkspace, response: &Value) {
         .lock_or_recover("acp available models") = models.clone();
 }
 
-/// Put the session on the chat's model, then its effort, Fast setting and
-/// Auto target. Selecting the model answers with that model's own config
-/// options, so only the options it has, set to values it offers, are sent.
-async fn ensure_cursor_model(
-    client: &AcpClient,
-    session_id: &str,
+fn advertised_cursor_model<'a>(
     input: &ProviderLaunchInput,
-    available_models: &[Value],
-) -> ArgmaxResult<()> {
-    let listed = available_models
+    available_models: &'a [Value],
+) -> ArgmaxResult<&'a str> {
+    available_models
         .iter()
         .filter_map(|model| model.get("modelId").and_then(Value::as_str))
         .find(|id| cursor_model_matches(id, input))
@@ -683,7 +678,19 @@ async fn ensure_cursor_model(
                     input.model_id
                 ),
             )
-        })?;
+        })
+}
+
+/// Put the session on the chat's model, then its effort, Fast setting and
+/// Auto target. Selecting the model answers with that model's own config
+/// options, so only the options it has, set to values it offers, are sent.
+async fn ensure_cursor_model(
+    client: &AcpClient,
+    session_id: &str,
+    input: &ProviderLaunchInput,
+    available_models: &[Value],
+) -> ArgmaxResult<()> {
+    let listed = advertised_cursor_model(input, available_models)?;
     let selected = client
         .request(
             "session/set_config_option",
@@ -2546,6 +2553,43 @@ mod tests {
         ));
         input.model_id = ModelId::resolve(input.provider, "not-a-cursor-model");
         assert!(!cursor_model_matches("gpt-5.6-sol", &input));
+    }
+
+    #[test]
+    fn new_cursor_rows_require_the_advertised_family() {
+        for family in [
+            "gemini-helium",
+            "gpt-6.3-astra",
+            "gpt-6.2-sol",
+            "gpt-6.1-terra",
+            "gpt-6-luna",
+            "claude-fable-5-2",
+            "claude-opus-5-6",
+            "claude-sonnet-5-6",
+        ] {
+            let input = launch_input(&format!("{family}-medium"));
+            assert!(cursor_model_matches(family, &input));
+            assert!(cursor_model_matches(
+                &format!("{family}[effort=high]"),
+                &input
+            ));
+            let others = [
+                json!({"modelId": "auto-smart"}),
+                json!({"modelId": "claude-opus-5-5"}),
+            ];
+            assert!(matches!(
+                advertised_cursor_model(&input, &others),
+                Err(ArgmaxError::ServiceError { sub_code, message })
+                    if sub_code == "ACP_MODEL_UNAVAILABLE" && message.contains(family)
+            ));
+            let offered = format!("{family}[effort=high]");
+            let available = [others[0].clone(), json!({"modelId": offered})];
+            assert_eq!(
+                advertised_cursor_model(&input, &available).unwrap(),
+                offered
+            );
+            assert!(!cursor_model_matches("claude-opus-5-5", &input));
+        }
     }
 
     #[test]

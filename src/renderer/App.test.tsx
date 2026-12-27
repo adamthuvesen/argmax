@@ -127,7 +127,7 @@ describe("App", () => {
     fireEvent.click(screen.getByRole("button", { name: "Chat model" }));
     fireEvent.click(
       within(screen.getByRole("listbox", { name: "Chat model" })).getByRole("button", {
-        name: "Sonnet 5.5",
+        name: "Sonnet 5.6",
       }),
     );
     fireEvent.click(
@@ -1220,7 +1220,7 @@ describe("App", () => {
     const launchPopover = await screen.findByRole("listbox", { name: "Switch model" });
     // The launcher defaults to Opus 5 at Medium; switching to Sonnet (also
     // effort-capable) carries that Medium over rather than resetting.
-    fireEvent.click(within(launchPopover).getByText("Sonnet 5.5"));
+    fireEvent.click(within(launchPopover).getByText("Sonnet 5.6"));
     fireEvent.change(await screen.findByLabelText("Task prompt"), {
       target: { value: "Review this change" },
     });
@@ -1231,8 +1231,8 @@ describe("App", () => {
         workspaceId: "workspace-1",
         provider: "claude",
         prompt: "Review this change",
-        modelLabel: "Sonnet 5.5",
-        modelId: "claude-sonnet-5-5",
+        modelLabel: "Sonnet 5.6",
+        modelId: "claude-sonnet-5-6",
         reasoningEffort: "medium",
         fastMode: false,
         agentMode: "auto",

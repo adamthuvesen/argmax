@@ -696,13 +696,13 @@ describe("App settings", () => {
       Promise.resolve({ enabled: true, keyHint: "abcd", projectCheck: "switch" });
     window.localStorage.setItem(
       LAUNCH_MODEL_KEY,
-      JSON.stringify({ provider: "claude", modelId: "claude-sonnet-5-5" }),
+      JSON.stringify({ provider: "claude", modelId: "claude-sonnet-5-6" }),
     );
     const save = vi.mocked(window.argmax!.system.setDefaultAgent);
     render(<App />);
     await waitFor(() =>
       expect(save).toHaveBeenLastCalledWith(
-        expect.objectContaining({ modelId: "claude-sonnet-5-5" }),
+        expect.objectContaining({ modelId: "claude-sonnet-5-6" }),
       ),
     );
 
@@ -718,7 +718,7 @@ describe("App settings", () => {
     );
     for (const [input] of save.mock.calls) expect(input.modelLabel).not.toBe("Router Balance");
     expect(save).toHaveBeenLastCalledWith(
-      expect.objectContaining({ modelLabel: "Sonnet 5.5", modelId: "claude-sonnet-5-5" }),
+      expect.objectContaining({ modelLabel: "Sonnet 5.6", modelId: "claude-sonnet-5-6" }),
     );
   });
 
@@ -793,7 +793,7 @@ describe("App settings", () => {
   it.each([
     ["codex", "gpt-6.1-sol", true],
     ["claude", "claude-opus-5-5", true],
-    ["claude", "claude-sonnet-5-5", false],
+    ["claude", "claude-sonnet-5-6", false],
   ] as const)(
     "settings Fast mode persists and gates the next %s launch",
     async (provider, modelId, fastMode) => {

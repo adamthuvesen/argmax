@@ -5,6 +5,7 @@ import {
   clampEffort,
   DEFAULT_REASONING_EFFORT,
   PROVIDER_MODELS,
+  isPickerModel,
   REASONING_EFFORTS,
   reasoningEffortsForModel,
   type ProviderModelSelection,
@@ -199,8 +200,9 @@ export function ModelSelector({
   onEffortOpenChange?: (open: boolean) => void;
   value: ProviderModelSelection;
 }): JSX.Element {
-  const options: Array<ChipModelOption<ProviderModelSelection>> = PROVIDER_MODELS[provider].map(
-    (model) => ({
+  const options: Array<ChipModelOption<ProviderModelSelection>> = PROVIDER_MODELS[provider]
+    .filter(isPickerModel)
+    .map((model) => ({
       key: modelKey(model),
       recencyKey: providerModelKey({ provider, modelId: model.modelId }),
       label: rowLabel(model.label, provider),
@@ -214,8 +216,7 @@ export function ModelSelector({
         modelId: model.modelId,
         ...(model.supportsReasoningEffort ? { reasoningEffort: DEFAULT_REASONING_EFFORT } : {}),
       },
-    }),
-  );
+    }));
 
   return (
     <ChipModelPicker
@@ -315,8 +316,9 @@ export function LaunchModelSelector({
         };
       })
     : [];
-  const catalogOptions: Array<ChipModelOption<ModelPickerSelection>> = allModelOptions.map(
-    (model) => ({
+  const catalogOptions: Array<ChipModelOption<ModelPickerSelection>> = allModelOptions
+    .filter(isPickerModel)
+    .map((model) => ({
       key: providerModelKey(model),
       label: rowLabel(model.label, model.provider),
       fullLabel: model.label,
@@ -331,8 +333,7 @@ export function LaunchModelSelector({
         modelId: model.modelId,
         ...(model.reasoningEffort ? { reasoningEffort: model.reasoningEffort } : {}),
       },
-    }),
-  );
+    }));
   const options = [...autoOptions, ...catalogOptions];
 
   return (

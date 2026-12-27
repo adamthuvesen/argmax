@@ -54,6 +54,19 @@
       },
       "models": [
         {
+          "label": "Fable 5.2",
+          "modelId": "claude-fable-5-2",
+          "contextWindow": 1000000,
+          "reasoningEfforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "medium"
+        },
+        {
           "label": "Fable 5.1",
           "modelId": "claude-fable-5-1",
           "contextWindow": 1000000,
@@ -64,6 +77,19 @@
             "xhigh",
             "max",
             "ultra"
+          ],
+          "defaultEffort": "medium"
+        },
+        {
+          "label": "Opus 5.6",
+          "modelId": "claude-opus-5-6",
+          "contextWindow": 1000000,
+          "reasoningEfforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
           ],
           "defaultEffort": "medium"
         },
@@ -82,8 +108,22 @@
           "defaultEffort": "medium"
         },
         {
+          "label": "Sonnet 5.6",
+          "modelId": "claude-sonnet-5-6",
+          "contextWindow": 1000000,
+          "reasoningEfforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "medium"
+        },
+        {
           "label": "Sonnet 5.5",
           "modelId": "claude-sonnet-5-5",
+          "hiddenFromPicker": true,
           "contextWindow": 1000000,
           "reasoningEfforts": [
             "low",
@@ -120,6 +160,34 @@
       },
       "models": [
         {
+          "label": "GPT-6.3 Astra",
+          "modelId": "gpt-6.3-astra",
+          "contextWindow": 272000,
+          "reasoningEfforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max",
+            "ultra"
+          ],
+          "defaultEffort": "medium"
+        },
+        {
+          "label": "GPT-6.2 Astra",
+          "modelId": "gpt-6.2-astra",
+          "contextWindow": 272000,
+          "reasoningEfforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max",
+            "ultra"
+          ],
+          "defaultEffort": "medium"
+        },
+        {
           "label": "GPT-6 Astra",
           "modelId": "gpt-6-astra",
           "contextWindow": 272000,
@@ -134,9 +202,37 @@
           "defaultEffort": "medium"
         },
         {
+          "label": "GPT-6.2 Sol",
+          "modelId": "gpt-6.2-sol",
+          "contextWindow": 500000,
+          "reasoningEfforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max",
+            "ultra"
+          ],
+          "defaultEffort": "medium"
+        },
+        {
           "label": "GPT-6.1 Sol",
           "modelId": "gpt-6.1-sol",
           "contextWindow": 272000,
+          "reasoningEfforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max",
+            "ultra"
+          ],
+          "defaultEffort": "medium"
+        },
+        {
+          "label": "GPT-6.1 Terra",
+          "modelId": "gpt-6.1-terra",
+          "contextWindow": 500000,
           "reasoningEfforts": [
             "low",
             "medium",
@@ -232,6 +328,17 @@
           "defaultEffort": "medium"
         },
         {
+          "label": "Gemini Helium (Cursor)",
+          "modelId": "gemini-helium-medium",
+          "contextWindow": 1000000,
+          "reasoningEfforts": [
+            "low",
+            "medium",
+            "high"
+          ],
+          "defaultEffort": "medium"
+        },
+        {
           "label": "Gemini 4 Neon (Cursor)",
           "modelId": "gemini-4-neon-medium",
           "contextWindow": 1000000,
@@ -278,6 +385,58 @@
           "defaultEffort": "medium"
         },
         {
+          "label": "GPT-6.3 Astra (Cursor)",
+          "modelId": "gpt-6.3-astra-medium",
+          "contextWindow": 1000000,
+          "reasoningEfforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "medium"
+        },
+        {
+          "label": "GPT-6.2 Sol (Cursor)",
+          "modelId": "gpt-6.2-sol-medium",
+          "contextWindow": 1000000,
+          "reasoningEfforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "medium"
+        },
+        {
+          "label": "GPT-6.1 Terra (Cursor)",
+          "modelId": "gpt-6.1-terra-medium",
+          "contextWindow": 1000000,
+          "reasoningEfforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "medium"
+        },
+        {
+          "label": "GPT-6 Luna (Cursor)",
+          "modelId": "gpt-6-luna-medium",
+          "contextWindow": 1000000,
+          "reasoningEfforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "medium"
+        },
+        {
           "label": "GPT-5.6 Sol (Cursor)",
           "modelId": "gpt-5.6-sol-medium",
           "contextWindow": 1000000,
@@ -317,6 +476,45 @@
           "defaultEffort": "medium"
         },
         {
+          "label": "Claude Fable 5.2 (Cursor)",
+          "modelId": "claude-fable-5-2-medium",
+          "contextWindow": 1000000,
+          "reasoningEfforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "medium"
+        },
+        {
+          "label": "Claude Opus 5.6 (Cursor)",
+          "modelId": "claude-opus-5-6-medium",
+          "contextWindow": 1000000,
+          "reasoningEfforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "medium"
+        },
+        {
+          "label": "Claude Sonnet 5.6 (Cursor)",
+          "modelId": "claude-sonnet-5-6-medium",
+          "contextWindow": 1000000,
+          "reasoningEfforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "medium"
+        },
+        {
           "label": "Claude Opus 5.5 (Cursor)",
           "modelId": "claude-opus-5-5-medium",
           "contextWindow": 1000000,
@@ -332,6 +530,7 @@
         {
           "label": "Claude Sonnet 5.5 (Cursor)",
           "modelId": "claude-sonnet-5-5-medium",
+          "hiddenFromPicker": true,
           "contextWindow": 1000000,
           "reasoningEfforts": [
             "low",
@@ -480,6 +679,7 @@
         {
           "label": "Grok 4.7",
           "modelId": "grok-4.7",
+          "hiddenFromPicker": true,
           "contextWindow": 500000,
           "reasoningEfforts": [
             "low",

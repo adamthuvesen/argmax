@@ -114,6 +114,7 @@ function buildCatalogue({ models, picker }) {
       models: PROVIDER_MODELS[provider].map((model) => ({
         label: model.label,
         modelId: model.modelId,
+        ...(!models.isPickerModel(model) && { hiddenFromPicker: true }),
         // The phone's model picker prints this in its trailing column
         // ("1M", "200K"). Null for a model whose window nobody has written
         // down: the column goes blank there rather than guessing a number

@@ -150,7 +150,7 @@ describe("SessionComposer Auto chip", () => {
     fireEvent.click(screen.getByRole("button", { name: "Chat model" }));
     fireEvent.click(
       within(screen.getByRole("listbox", { name: "Chat model" })).getByRole("button", {
-        name: "Sonnet 5.5",
+        name: "Sonnet 5.6",
       }),
     );
 
@@ -162,13 +162,13 @@ describe("SessionComposer Auto chip", () => {
     };
     rerenderConversation(rerender, escalated, [], { onSendSessionInput });
 
-    expect(screen.getByRole("button", { name: "Chat model" }).textContent).toBe("Sonnet 5.5");
+    expect(screen.getByRole("button", { name: "Chat model" }).textContent).toBe("Sonnet 5.6");
     const promptInput = screen.getByLabelText("Chat prompt");
     fireEvent.change(promptInput, { target: { value: "keep going" } });
     fireEvent.keyDown(promptInput, { key: "Enter" });
 
     await waitFor(() => expect(onSendSessionInput).toHaveBeenCalled());
-    expect(onSendSessionInput.mock.calls[0]?.[2]).toMatchObject({ modelId: "claude-sonnet-5-5" });
+    expect(onSendSessionInput.mock.calls[0]?.[2]).toMatchObject({ modelId: "claude-sonnet-5-6" });
     expect(onSendSessionInput.mock.calls[0]?.[2]).not.toHaveProperty("autoTier");
   });
 });

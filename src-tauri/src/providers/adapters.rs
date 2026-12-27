@@ -617,7 +617,11 @@ fn claude_settings_args(
     mcp: Option<&SessionLaunchProcessConfig>,
 ) -> Vec<String> {
     let mut settings = serde_json::Map::new();
-    settings.insert("fastMode".to_string(), input.fast_mode.into());
+    // A stale Fast preference can change the model Claude Code actually runs.
+    let fast = input.fast_mode
+        && catalogue_model(ProviderId::Claude, &input.model_id)
+            .is_some_and(|model| model.supports_fast_mode);
+    settings.insert("fastMode".to_string(), fast.into());
     // Child completion can precede a stale parent result while its findings
     // are still queued. Foreground Agent/Bash calls deliver results before the
     // parent finishes. Inline settings also override user/project env settings.
@@ -757,6 +761,9 @@ mod tests {
     fn claude_million_token_models_launch_on_the_1m_spelling() {
         let definition = get_provider_definition(ProviderId::Claude);
         for (model_id, expected) in [
+            ("claude-opus-5-6", "claude-opus-5-6[1m]"),
+            ("claude-sonnet-5-6", "claude-sonnet-5-6[1m]"),
+            ("claude-fable-5-2", "claude-fable-5-2[1m]"),
             ("claude-opus-5", "claude-opus-5[1m]"),
             ("claude-opus-5-5", "claude-opus-5-5[1m]"),
             ("claude-fable-5-1", "claude-fable-5-1[1m]"),
@@ -916,8 +923,34 @@ mod tests {
     }
 
     #[test]
+    fn new_claude_models_ignore_stale_fast_and_clamp_ultra() {
+        let definition = get_provider_definition(ProviderId::Claude);
+        for id in ["claude-opus-5-6", "claude-sonnet-5-6", "claude-fable-5-2"] {
+            let input = ProviderLaunchInput {
+                model_id: ModelId::resolve(ProviderId::Claude, id),
+                reasoning_effort: Some(ReasoningEffort::Ultra),
+                fast_mode: true,
+                ..launch_input(ProviderId::Claude)
+            };
+            for args in [
+                (definition.structured_args)(&input, None),
+                (definition.structured_resume_args)(&input, "conv-1", None),
+            ] {
+                assert!(args.windows(2).any(|pair| pair == ["--effort", "max"]));
+                let settings = args
+                    .windows(2)
+                    .find(|pair| pair[0] == "--settings")
+                    .unwrap();
+                let json: serde_json::Value = serde_json::from_str(&settings[1]).unwrap();
+                assert_eq!(json["fastMode"], false);
+            }
+        }
+    }
+
+    #[test]
     fn claude_fast_mode_is_carried_by_settings_json() {
         let input = ProviderLaunchInput {
+            model_id: ModelId::resolve(ProviderId::Claude, "claude-opus-5-5"),
             fast_mode: true,
             ..launch_input(ProviderId::Claude)
         };
@@ -1037,7 +1070,15 @@ mod tests {
 
     #[test]
     fn codex_passes_max_and_ultra_for_astra_sol_and_terra() {
-        for model_id in ["gpt-6-astra", "gpt-5.6-sol", "gpt-5.6-terra"] {
+        for model_id in [
+            "gpt-6.3-astra",
+            "gpt-6.2-astra",
+            "gpt-6.2-sol",
+            "gpt-6.1-terra",
+            "gpt-6-astra",
+            "gpt-5.6-sol",
+            "gpt-5.6-terra",
+        ] {
             for (effort, expected) in [
                 (ReasoningEffort::Max, "model_reasoning_effort=\"max\""),
                 (ReasoningEffort::Ultra, "model_reasoning_effort=\"ultra\""),

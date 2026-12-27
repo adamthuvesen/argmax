@@ -1951,6 +1951,17 @@ mod tests {
     }
 
     #[test]
+    fn astra_63_preserves_ultra_and_omits_disabled_fast() {
+        let mut input = input(PermissionMode::ProviderDefaults);
+        input.model_id = ModelId::resolve(ProviderId::Codex, "gpt-6.3-astra");
+        input.fast_mode = false;
+        let params = turn_params(&input, "thread-1", input.prompt.clone());
+        assert_eq!(params["model"], "gpt-6.3-astra");
+        assert_eq!(params["effort"], "ultra");
+        assert!(params.get("serviceTier").is_none());
+    }
+
+    #[test]
     fn turn_keeps_model_effort_fast_tier_and_working_directory() {
         let input = input(PermissionMode::ProviderDefaults);
         let params = turn_params(&input, "thread-1", input.prompt.clone());
@@ -2004,6 +2015,11 @@ done
             ("gpt-6-astra", ReasoningEffort::Low),
             ("gpt-6-astra", ReasoningEffort::High),
             ("gpt-6.1-sol", ReasoningEffort::Medium),
+            ("gpt-6.3-astra", ReasoningEffort::Max),
+            ("gpt-6.3-astra", ReasoningEffort::Ultra),
+            ("gpt-6.2-astra", ReasoningEffort::Xhigh),
+            ("gpt-6.2-sol", ReasoningEffort::Ultra),
+            ("gpt-6.1-terra", ReasoningEffort::Low),
             ("gpt-6-astra", ReasoningEffort::High),
         ];
         for (index, (model, effort)) in selections.iter().enumerate() {
@@ -2063,6 +2079,7 @@ done
             assert_eq!(request["params"]["threadId"], "thread-1");
             assert_eq!(request["params"]["model"], *model);
             assert_eq!(request["params"]["effort"], effort.as_str());
+            assert_eq!(request["params"]["serviceTier"], "priority");
         }
         assert!(!fs::read_to_string(temp.path().join("launch-args.txt"))
             .unwrap()

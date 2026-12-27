@@ -75,7 +75,7 @@ node scripts/bridge.mjs perf --seconds 300 --output ./argmax-performance.json
 | The CLI starts while the checkpoint runs; the prompt waits for it | `the_prompt_waits_for_the_checkpoint_gate_after_initialize` ([claude_control.rs](../src-tauri/src/providers/claude_control.rs)) |
 | Claude turns skip the post-turn summary call | `every_claude_turn_env_pair_is_in_the_process_env_not_the_settings`, `a_claude_pty_launch_puts_every_turn_env_pair_in_the_process_env` |
 | A chat revisit makes none of the reads it kept | [SessionPane.revisit.test.tsx](../src/renderer/components/SessionPane.revisit.test.tsx) |
-| A long chat mounts its newest 8 items first | [SessionConversation.window.test.tsx](../src/renderer/components/SessionConversation.window.test.tsx) |
+| A long chat mounts its newest 8 items first. Each 8-item fill step renders only the new rows when the transcript and other inputs are unchanged. | [SessionConversation.window.test.tsx](../src/renderer/components/SessionConversation.window.test.tsx) |
 | Git runs the real binary, not Apple's `xcrun` shim | `the_xcrun_shim_on_path_resolves_to_the_real_git` ([git_exec.rs](../src-tauri/crates/argmax-process/src/git_exec.rs)) |
 
 The timed budgets need the native app, so CI cannot run them. The test rows lock in each mechanism behind a latency win with an exact count, so a regression fails `npm test` without a timer. When you land a latency win, add a row like these.
@@ -151,6 +151,7 @@ A post-commit push hint asks the subscribed timeline to read its durable feed. T
 The outer window fills after the first paint. An opened chat mounts its last `FIRST_PAINT_ITEMS` items, and each later frame mounts `MOUNT_GROWTH_STEP` more above them, in a transition, until the window is full. Following places the latest prompt at the top of the viewport, so the first frame shows all that the reader can see. The restore window (`data-restoring`) stays open until the fill ends, so rows that mount late do not play their entrance motion. Rules for the fill:
 
 - It waits until no wheel, key, touch, or scrollbar input has arrived for 150 ms. Each step makes the scroll controller correct `scrollTop`, and in WebKit a write in the middle of a momentum scroll stops the scroll or moves the view back.
+- The revert callback stays stable across fill steps, and prompt rows parse attachments inside the memoized component. This keeps mounted prompts and replies out of the work of each prepend. A new timeline snapshot still rebuilds the turn items, and clearing the restore flag still updates replies.
 - Show earlier counts only the items outside the full window. A click during the fill mounts the rest of the window and nothing more.
 - A failed history load ends the fill, as a finished backfill does.
 

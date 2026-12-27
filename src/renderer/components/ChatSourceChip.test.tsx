@@ -67,7 +67,6 @@ describe("chat references in the transcript", () => {
             createdAt: "2026-10-01T00:00:00Z",
           } as never
         }
-        attachments={[]}
       />,
     );
 

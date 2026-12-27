@@ -14,8 +14,7 @@ afterEach(() => {
 function renderMessage(message: string): void {
   render(
     <SessionConversationUserMessage
-      event={{ id: "evt-1", message, createdAt: 0 } as never}
-      attachments={[]}
+      event={{ id: "evt-1", message, createdAt: 0, payload: {} } as never}
     />,
   );
 }
@@ -35,6 +34,25 @@ describe("<SessionConversationUserMessage />", () => {
     expect(screen.getByRole("article")).toHaveTextContent(
       "Can we check https://github.com/mentimeter/revops-backoffice/pull/458 today",
     );
+  });
+
+  it("updates attachments when the same prompt receives a revised event", () => {
+    const prompt = {
+      id: "u1",
+      sessionId: "s1",
+      type: "user.message" as const,
+      message: "Check @/tmp/report.txt",
+      createdAt: "2026-01-01T00:00:00Z",
+      payload: {},
+    };
+    const { rerender } = render(<SessionConversationUserMessage event={prompt} />);
+    expect(screen.getByRole("article")).toHaveTextContent(prompt.message);
+
+    const attachments = [{ filePath: "/tmp/report.txt", mimeType: "text/plain" }];
+    rerender(<SessionConversationUserMessage event={{ ...prompt, payload: { attachments } }} />);
+
+    expect(screen.getByLabelText("Attachments")).toHaveTextContent("report.txt");
+    expect(screen.getByRole("article")).toHaveTextContent(/^Check$/);
   });
 
   it("folds a PR watch notice into one line that opens to the full text", () => {
@@ -59,7 +77,6 @@ describe("<SessionConversationUserMessage />", () => {
             },
           } as never
         }
-        attachments={[]}
       />,
     );
 
@@ -95,12 +112,7 @@ describe("<SessionConversationUserMessage />", () => {
   });
 
   it("does not read a URL path as a skill invocation", () => {
-    render(
-      <SessionConversationUserMessage
-        event={{ id: "evt-2", message: "https://menti.com/plan and /eli5", createdAt: 0 } as never}
-        attachments={[]}
-      />,
-    );
+    renderMessage("https://menti.com/plan and /eli5");
 
     expect(screen.getAllByTitle(/^Skill: /)).toHaveLength(1);
     expect(screen.getByTitle("Skill: /eli5")).toHaveTextContent("/eli5");
@@ -141,7 +153,6 @@ describe("<SessionConversationUserMessage /> — from another chat", () => {
           label: "Fix the model picker",
           kind: "message",
         })}
-        attachments={[]}
         onOpenSession={onOpenSession}
       />,
     );
@@ -162,7 +173,6 @@ describe("<SessionConversationUserMessage /> — from another chat", () => {
           label: "Fix the model picker",
           kind: "completion",
         })}
-        attachments={[]}
       />,
     );
 
@@ -176,7 +186,6 @@ describe("<SessionConversationUserMessage /> — from another chat", () => {
     render(
       <SessionConversationUserMessage
         event={originEvent({ sessionId: "session-9", label: "   " })}
-        attachments={[]}
       />,
     );
 
@@ -202,7 +211,6 @@ describe("<SessionConversationUserMessage /> — sent mid-turn (steer)", () => {
             },
           } as never
         }
-        attachments={[]}
       />,
     );
 

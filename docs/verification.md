@@ -32,6 +32,8 @@ To exercise the native [hosted run command](providers.md#track-one-hosted-run-fr
 cargo build --locked --manifest-path src-tauri/Cargo.toml --features verification
 node scripts/verification/hosted.mjs
 node scripts/verification/hosted.mjs --desktop
+node scripts/verification/hosted.mjs --ui
+node scripts/verification/hosted.mjs --ui --light --narrow
 ```
 
 The desktop variant builds the verification integration test and invokes
@@ -39,6 +41,15 @@ The desktop variant builds the verification integration test and invokes
 offline lookup with no API port, refusal of changed inputs, recovery after a
 lost reply, and one create across replays. It hands the same receipt to the
 native CLI for the stream, review and return checks.
+
+`--ui` drives the real launcher and task dialog in headless Chrome. A
+temporary loopback bridge forwards prepare and hosted calls to the Tauri
+fixture. Double submission, a lost receipt, a changed account and offline
+return all run against the same synthetic task. The driver checks the
+dirty checkout, request count and dialog width. It writes
+`scratch/hosted-<theme>-<width>-<stage>.png`. Use `--stage=preview`,
+`--stage=recovery`, `--stage=saved` or `--stage=review` to stop earlier. The default
+`returned` stage exercises the whole flow.
 
 Each command starts a fresh process. The fixture disconnects after accepting a create, replays part of a stream, expires the cursor, then checks the real Git diff, branch drift, account changes and cancellation. It uses a disposable home, a loopback server with a fixed dummy key and local Git repositories. A verification build refuses live hosted requests. The fixture then removes the API port, blocks Git transport and reopens the reviewed diff. It checks branch creation, replay, conflicting branches and an unborn branch in a linked worktree.
 

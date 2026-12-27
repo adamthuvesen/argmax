@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CloudHandoffPreview } from "../../shared/types.js";
+import { hostedKey, reserveTask } from "../lib/hostedTasks.js";
 import { CloudTaskDialog } from "./CloudTaskDialog.js";
 import { resetToastForTests, toastSnapshot } from "../state/toast.js";
 
@@ -47,6 +48,7 @@ describe("CloudTaskDialog", () => {
   afterEach(() => {
     cleanup();
     resetToastForTests();
+    vi.unstubAllGlobals();
     delete (window as { argmax?: unknown }).argmax;
   });
 
@@ -82,7 +84,97 @@ describe("CloudTaskDialog", () => {
     expect(prepare).toHaveBeenCalledWith({ sessionId: "session-1", provider: "claude" });
   });
 
-  it("requires a choice when the provider has multiple cloud environments", async () => {
+  it("only cancels a reconnected run after confirmation", async () => {
+    const [operationId] = await reserveTask(hostedKey({ sessionId: "chat" }), undefined);
+    const prepare = vi.fn();
+    installCloudApi(prepare, vi.fn());
+    const run = {
+      operationId,
+      runId: "run-1",
+      agentId: "bc-test",
+      environmentId: "cursor-cloud",
+      status: "RUNNING",
+      live: null,
+    };
+    const hosted = vi
+      .fn()
+      .mockResolvedValueOnce({ kind: "run", run })
+      .mockResolvedValueOnce({ kind: "run", run: { ...run, live: { latestRunId: "run-1" } } })
+      .mockResolvedValueOnce({ kind: "run", run: { ...run, status: "CANCELLED" } });
+    const confirm = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    Object.assign(window.argmax!.cloud, { hosted });
+    Object.assign(window.argmax!.system, { confirm });
+    render(<CloudTaskDialog open provider="cursor" sessionId="chat" onClose={vi.fn()} />);
+    await screen.findByText("Running");
+    expect(screen.queryByRole("button", { name: "Cancel run" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    const cancel = await screen.findByRole("button", { name: "Cancel run" });
+    fireEvent.click(cancel);
+    await waitFor(() => expect(cancel).toBeEnabled());
+    expect(hosted).toHaveBeenCalledTimes(2);
+    fireEvent.click(cancel);
+    fireEvent.click(cancel);
+    expect(await screen.findByText("Cancelled")).toBeVisible();
+    expect(hosted).toHaveBeenCalledTimes(3);
+    expect(hosted).toHaveBeenLastCalledWith({ kind: "cancel", operationId });
+    expect(prepare).not.toHaveBeenCalled();
+  });
+
+  it("refuses a stale window after another window reserved a task for the same chat", async () => {
+    const launch = vi.fn();
+    installCloudApi(
+      vi.fn().mockResolvedValue({
+        ...preview,
+        provider: "cursor",
+        commit: "a".repeat(40),
+        environmentId: "cursor-cloud",
+      }),
+      launch,
+    );
+    const hosted = vi
+      .fn()
+      .mockResolvedValue({ kind: "account", userId: "42", environmentId: "cursor-cloud" });
+    Object.assign(window.argmax!.cloud, { hosted });
+    render(
+      <CloudTaskDialog
+        open
+        provider="cursor"
+        sessionId="session-1"
+        initialBrief="Inspect README"
+        onClose={vi.fn()}
+      />,
+    );
+    await screen.findByText("42");
+    const key = hostedKey({ sessionId: "session-1" });
+    const first = await reserveTask(key, undefined);
+    fireEvent.click(screen.getByRole("button", { name: "Send task" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Another window");
+    expect(JSON.parse(localStorage.getItem(key)!)).toEqual(first);
+    expect(hosted).toHaveBeenCalledTimes(1);
+    expect(launch).not.toHaveBeenCalled();
+  });
+
+  it("blocks dispatch on unverified Cursor configuration without link fallback", async () => {
+    const launch = vi.fn();
+    installCloudApi(
+      vi.fn().mockResolvedValue({ ...preview, provider: "cursor", environmentId: "cursor-cloud" }),
+      launch,
+    );
+    const hosted = vi
+      .fn()
+      .mockResolvedValue({ kind: "account", userId: "42", environmentId: "cursor-cloud" });
+    Object.assign(window.argmax!.cloud, { hosted });
+    render(<CloudTaskDialog open provider="cursor" sessionId="session-1" onClose={vi.fn()} />);
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Cannot verify the account, environment or pushed commit",
+    );
+    expect(screen.queryByRole("button", { name: "Send task" })).toBeNull();
+    expect(hosted).toHaveBeenCalledTimes(1);
+    expect(launch).not.toHaveBeenCalled();
+  });
+
+  it("keeps the remote environment picker when multiple environments are available", async () => {
+    vi.stubGlobal("__ARGMAX_REMOTE_BRIDGE__", true);
     const prepare = vi.fn().mockResolvedValue({
       ...preview,
       provider: "cursor" as const,
@@ -289,7 +381,8 @@ describe("CloudTaskDialog", () => {
     expect(screen.getByRole("dialog")).toHaveAttribute("aria-busy", "false");
   });
 
-  it("opens the cloud task and dismisses the dialog", async () => {
+  it("opens the remote handoff link and dismisses the dialog", async () => {
+    vi.stubGlobal("__ARGMAX_REMOTE_BRIDGE__", true);
     const openPath = vi.fn().mockResolvedValue({ ok: true });
     const onClose = vi.fn();
     installCloudApi(

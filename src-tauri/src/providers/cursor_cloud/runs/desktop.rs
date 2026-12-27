@@ -1,12 +1,13 @@
 //! The caller persists an operation ID before dispatch. Only a newly claimed
 //! directory may submit. Reopening an operation can only read the pinned run.
 use argmax_contracts::error::{ArgmaxError, ArgmaxResult};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use std::{
     fs,
     io::ErrorKind,
     os::unix::fs::{DirBuilderExt, MetadataExt},
-    path::Path,
+    path::{Path, PathBuf},
 };
 use uuid::Uuid;
 
@@ -14,6 +15,20 @@ use super::super::{cursor_api_key, CURSOR_ENVIRONMENT_ID};
 use super::{
     checked_id, cloud::CheckoutSnapshot, open_receipt, review, HostedStatus, Job, Receipt, RunApi,
 };
+
+// The same repository may be registered at several locations. Never return
+// into a replacement folder just because it has the same GitHub origin.
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct Checkout {
+    path_digest: [u8; 32],
+    branch: String,
+}
+
+fn checkout_id(path: &Path) -> ArgmaxResult<[u8; 32]> {
+    let canonical = path.canonicalize().map_err(|_| unavailable())?;
+    Ok(Sha256::digest(canonical.as_os_str().as_encoded_bytes()).into())
+}
 
 #[derive(Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
@@ -23,12 +38,18 @@ pub struct HostedRun {
     user_id: String,
     repository: String,
     commit: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    source_branch: Option<String>,
     agent_id: String,
     run_id: Option<String>,
     status: Option<HostedStatus>,
     /// Absent for an offline lookup. Branches belong to the agent and
     /// require a separate Git review even when this is the latest run.
     live: Option<HostedObservation>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    reviewed_head: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    review: Option<review::HostedReview>,
 }
 
 #[derive(Serialize, specta::Type)]
@@ -86,6 +107,15 @@ pub(crate) enum Operation<'a> {
     Start(Start<'a>),
     Refresh,
     Lookup,
+    Cancel,
+    Review {
+        checkout: PathBuf,
+        branch: String,
+    },
+    Return {
+        checkout: PathBuf,
+        expected: Option<String>,
+    },
 }
 
 pub(crate) async fn run(
@@ -101,19 +131,22 @@ pub(crate) async fn run(
             "Use a canonical random UUID for the operation.",
         ));
     }
-    let (start, online) = match operation {
-        Operation::Start(input) => (Some(input), Some(account().await?)),
-        Operation::Refresh => (None, Some(account().await?)),
-        Operation::Lookup => (None, None),
+    let online = match &operation {
+        Operation::Lookup | Operation::Return { .. } => None,
+        _ => Some(account().await?),
     };
-    if let Some(input) = &start {
-        if !online
-            .as_ref()
-            .is_some_and(|(_, id)| id.to_string() == input.user_id)
-        {
-            return Err(account_error());
+    let start = match &operation {
+        Operation::Start(input) => {
+            if !online
+                .as_ref()
+                .is_some_and(|(_, id)| id.to_string() == input.user_id)
+            {
+                return Err(account_error());
+            }
+            Some(input)
         }
-    }
+        _ => None,
+    };
     let parent = profile.join("cursor-runs");
     let directory = parent.join(&operation_id);
     private_dir(&parent, start.is_some()).map_err(|_| unavailable())?;
@@ -134,8 +167,12 @@ pub(crate) async fn run(
             }
         }
         (None, Some(input), Some((api, id))) if claimed => {
-            let mut receipt = Receipt::new(*id, input.snapshot);
+            let mut receipt = Receipt::new(*id, input.snapshot.clone());
             receipt.desktop_request = Some(input.request);
+            receipt.desktop_checkout = Some(Checkout {
+                path_digest: checkout_id(&input.snapshot.path)?,
+                branch: input.snapshot.branch.clone(),
+            });
             let mut job = Job {
                 directory: &directory,
                 lock,
@@ -151,10 +188,25 @@ pub(crate) async fn run(
         }
         _ => return Err(unavailable()),
     };
+    if let Operation::Review { checkout, .. } | Operation::Return { checkout, .. } = &operation {
+        let current = checkout_id(checkout)?;
+        if !job
+            .receipt
+            .desktop_checkout
+            .as_ref()
+            .is_some_and(|source| source.path_digest == current)
+        {
+            return Err(ArgmaxError::service(
+                "CLOUD_CHECKOUT_CHANGED",
+                "Open the original checkout to review or return this task.",
+            ));
+        }
+    }
     let agent = format!(
         "agents/{}",
         checked_id(&job.receipt.agent_id, "bc-").map_err(|_| unavailable())?
     );
+    let mut review = None;
     let live = if let Some((api, id)) = online {
         if job.receipt.user_id != id {
             return Err(account_error());
@@ -166,7 +218,30 @@ pub(crate) async fn run(
             )
         };
         let (latest_run_id, id, path) = job.resolve(&api, &agent).await.map_err(failed)?;
-        let run = job.run(&api, &path, &id).await.map_err(failed)?;
+        let mut run = job.run(&api, &path, &id).await.map_err(failed)?;
+        match operation {
+            Operation::Cancel => {
+                run = job.cancel(&api, &path, &id, run).await.map_err(|_| {
+                    ArgmaxError::service(
+                        "CLOUD_CANCEL_UNCONFIRMED",
+                        "Cancellation unconfirmed. Refresh to check the run.",
+                    )
+                })?;
+            }
+            Operation::Review { checkout, branch } => {
+                let verified = job
+                    .review(&api, &agent, &run, &latest_run_id, &checkout, &branch)
+                    .await
+                    .map_err(|_| {
+                        ArgmaxError::service(
+                        "CLOUD_REVIEW_UNVERIFIED",
+                        "Cannot verify the pushed branch. Check the repository and branch history.",
+                    )
+                    })?;
+                review = Some(verified);
+            }
+            _ => (),
+        }
         Some(HostedObservation {
             latest_run_id,
             agent_branches: review::branches(&run, &job.receipt.repository)
@@ -176,6 +251,19 @@ pub(crate) async fn run(
             result: run.result,
         })
     } else {
+        if let Operation::Return { checkout, expected } = operation {
+            let local = job
+                .receipt
+                .return_local(&checkout, expected.map(Into::into).as_ref())
+                .await
+                .map_err(|_| {
+                    ArgmaxError::service(
+                        "CLOUD_RETURN_UNVERIFIED",
+                        "Check the local repository, reviewed commit and return branch.",
+                    )
+                })?;
+            review = Some(local);
+        }
         None
     };
     let receipt = job.receipt;
@@ -185,10 +273,13 @@ pub(crate) async fn run(
         user_id: receipt.user_id.to_string(),
         repository: receipt.repository,
         commit: receipt.commit,
+        source_branch: receipt.desktop_checkout.map(|source| source.branch),
         agent_id: receipt.agent_id,
         run_id: receipt.run_id,
         status: receipt.last_status,
         live,
+        reviewed_head: receipt.review.map(|pin| pin.head),
+        review,
     })
 }
 

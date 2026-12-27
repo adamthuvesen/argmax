@@ -76,13 +76,13 @@ fails, the result also carries a `warning` so the caller keeps the returned URL
 visible.
 
 `cloud:hosted` is desktop-only. `cloudActions()?.hosted(input)` accepts a
-`CloudHostedInput` and returns a `CloudHostedResult`. The existing dialog
-still uses `cloud:launch`. For a tracked [Cursor Cloud run](providers.md#cursor-cloud):
+`CloudHostedInput` and returns a `CloudHostedResult`. The desktop Cursor dialog
+uses this channel. Other handoffs use `cloud:launch`. For a tracked [Cursor Cloud run](providers.md#cursor-cloud):
 
 1. Prepare the task, then send `{ kind: "account" }` to identify the current
    user and environment. Show the account, source SHA and brief for approval.
    Starting can incur charges and push a branch.
-2. Persist a fresh `crypto.randomUUID()` as `operationId` in the same profile
+2. Persist a fresh `uuidV4()` as `operationId` in the same profile
    before sending `{ kind: "start", operationId, userId, launch }`. Use the
    approved `CloudLaunchInput` for `launch`. Each new ID is a separate task.
 3. Send `{ kind: "lookup", operationId }` to read the receipt offline. The
@@ -92,11 +92,19 @@ still uses `cloud:launch`. For a tracked [Cursor Cloud run](providers.md#cursor-
    repository, requested revision and pinned run with GET requests. After a
    lost reply or failed verification, keep this ID and refresh. Never fall back
    to a new launch. A changed checkout does not prevent refresh.
+5. After confirmation, `{ kind: "cancel", operationId }` targets the pinned
+   run. Refresh after an uncertain result. A completion can win the race.
+6. `{ kind: "review", operationId, checkout, branch }` fetches and verifies
+   the pushed commit for the latest finished run. `checkout` identifies a
+   registered session or project and optional folder. The canonical path
+   must match the digest recorded at launch. Git also checks the origin.
+7. `{ kind: "return", operationId, checkout }` reopens the saved review
+   offline. After confirmation, add `createBranchAt` with the full reviewed
+   SHA to create the local branch. The command never switches the checkout.
 
 Only online observations include the latest run ID, agent branches and result.
-Treat provider text as untrusted. Branches can include later runs. Use the
-CLI to verify the Git diff before returning a change. The adapter does not
-append a chat note or expose local paths to the caller.
+Treat provider text as untrusted. The adapter shares the CLI's review and
+return checks. It does not append a chat note or expose local paths.
 
 `workspaces:mark-viewed` acknowledges a batch of `{ workspaceId, observedActivityAt }`
 entries under `workspaces`. Read stamps only advance to activity the client

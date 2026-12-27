@@ -32,7 +32,9 @@ async function desktopBinary() {
   assert.ok(target);
   return target.executable;
 }
-const desktop = process.argv.includes("--desktop") ? await desktopBinary() : null;
+const ui = process.argv.includes("--ui");
+const brief = ui ? "Update the setup instructions in the README." : "brief-private";
+const desktop = ui || process.argv.includes("--desktop") ? await desktopBinary() : null;
 const operationId = "3136ec63-95da-4930-8e57-99f17dd6ae42";
 const root = await mkdtemp(join(tmpdir(), "argmax-hosted-"));
 const checkout = join(root, "checkout");
@@ -73,6 +75,7 @@ const server = await startCloudFixture(async (req, res) => {
   };
   assert.equal(req.headers.authorization, "Basic " + Buffer.from("fixture:").toString("base64"));
   const route = req.method + " " + req.url;
+  if (route === "GET /v1/repositories") return reply({ items: [{ url }] });
   if (route === "GET /v1/me") return reply({ userId });
   if (route === "POST /v1/agents") {
     let text = "";
@@ -81,7 +84,7 @@ const server = await startCloudFixture(async (req, res) => {
     assert.match(body.agentId, /^bc-[0-9a-f-]{36}$/);
     assert.deepEqual(body, {
       agentId: body.agentId,
-      prompt: { text: "brief-private" },
+      prompt: { text: brief },
       repos: [{ url, startingRef: base }],
       workOnCurrentBranch: false,
       autoCreatePR: false,
@@ -132,7 +135,7 @@ const server = await startCloudFixture(async (req, res) => {
   }
   throw new Error("Unexpected cloud call " + route);
 });
-try {
+async function verify() {
   await git(root, "init", "-q", "-b", "main", source);
   await writeFile(join(source, "file.txt"), "base\n");
   await git(source, "add", "file.txt");
@@ -200,7 +203,7 @@ esac
       desktop,
       ["--ignored", "--exact", "hosted::desktop_receipt", "--nocapture"],
       {
-        env: clientEnv(input.kind === "lookup"),
+        env: clientEnv(input.kind === "lookup" || input.kind === "return"),
         input: JSON.stringify(input),
       },
     );
@@ -209,6 +212,72 @@ esac
     assert.ok(match, stdout);
     return JSON.parse(match[1]);
   };
+  if (ui) {
+    const path = "/" + crypto.randomUUID();
+    let refreshes = 0;
+    const bridge = await startCloudFixture(async (req, res) => {
+      if (
+        req.url !== path ||
+        req.method !== "POST" ||
+        req.headers.origin !== "http://localhost:5187"
+      ) {
+        res.writeHead(403).end();
+        return;
+      }
+      res.setHeader("Access-Control-Allow-Origin", "http://localhost:5187");
+      try {
+        let body = "";
+        for await (const chunk of req) body += chunk;
+        const input = JSON.parse(body);
+        if (input.kind === "refresh") {
+          userId = ++refreshes === 1 ? 43 : 42;
+          run.status = "FINISHED";
+          run.git = { branches: [{ repoUrl: "github.com/" + repository, branch }] };
+        }
+        if (input.kind === "return") await writeFile(join(root, "offline"), "");
+        res.end(JSON.stringify(await invoke(input)));
+      } catch (error) {
+        res.writeHead(500).end(JSON.stringify({ error: String(error) }));
+      }
+    });
+    try {
+      const endpoint = "http://127.0.0.1:" + bridge.address().port + path;
+      const theme = process.argv.includes("--light") ? "light" : "dark";
+      const narrow = process.argv.includes("--narrow");
+      const stage = process.argv.find((arg) => arg.startsWith("--stage="))?.slice(8) ?? "returned";
+      assert.ok(["preview", "recovery", "saved", "review", "returned"].includes(stage));
+      const name = ["hosted", theme, narrow ? "narrow" : "wide", stage].join("-");
+      const { stdout } = await runChecked(
+        process.execPath,
+        [
+          "scripts/ui-screenshot.mjs",
+          "--theme",
+          theme,
+          ...(narrow ? ["--touch", "--width", "390", "--height", "844"] : []),
+          "--out",
+          "scratch/" + name + ".png",
+          "--eval",
+          'import("/scripts/verification/hosted-ui.jsx").then(m=>m.drive(...' +
+            JSON.stringify([endpoint, head, stage, brief]) +
+            "))",
+        ],
+        { timeoutMs: 120000 },
+      );
+      const captured = JSON.parse(stdout).eval;
+      assert.equal(captured.stage, stage);
+      if (narrow) assert.equal(captured.width, 390);
+      assert.equal(creates, stage === "preview" ? 0 : 1);
+      if (stage === "returned")
+        assert.equal(await git(checkout, "rev-parse", "refs/heads/argmax/hosted/" + head), head);
+      assert.equal(await git(checkout, "rev-parse", "HEAD"), base);
+      assert.equal(await readFile(join(checkout, "file.txt"), "utf8"), "dirty local file\n");
+      assert.equal(await readFile(tripwire, "utf8"), "");
+      console.log(JSON.stringify({ ok: true, theme, ...captured, creates, refreshes, base, head }));
+    } finally {
+      bridge.close();
+    }
+    return;
+  }
   const start = {
     kind: "start",
     operationId,
@@ -223,6 +292,8 @@ esac
       brief: "brief-private",
     },
   };
+  const local = { kind: "return", operationId, checkout: { projectId: "project-1" } };
+  const inspect = { ...local, kind: "review", branch };
   const refresh = { kind: "refresh", operationId };
   const lookup = { kind: "lookup", operationId };
   const args = [checkout, repository, base];
@@ -231,6 +302,9 @@ esac
       const result = await invoke(input);
       assert.equal(result.error?.sub_code, code, JSON.stringify(result));
     };
+    const preview = await invoke({ projectId: "project-1", provider: "cursor" });
+    assert.equal(preview.commit, base, JSON.stringify(preview));
+    assert.equal(preview.environmentId, "cursor-cloud");
     await reject({ ...lookup, operationId: "../checkout" }, "CLOUD_OPERATION_INVALID");
     await reject(lookup, "CLOUD_RECEIPT_UNAVAILABLE");
     assert.deepEqual(await invoke({ kind: "account" }), {
@@ -250,6 +324,7 @@ esac
       userId: "42",
       environmentId: "cursor-cloud",
       agentId: agent.id,
+      sourceBranch: "main",
       repository,
       commit: base,
       runId: null,
@@ -317,6 +392,7 @@ esac
   assert.equal(streams, 3);
   agent.latestRunId = "run-other";
   if (desktop) {
+    assert.equal((await invoke(inspect)).error.sub_code, "CLOUD_REVIEW_UNVERIFIED");
     const { run: finished } = await invoke(refresh);
     assert.equal(finished.runId, "run-1");
     assert.equal(finished.status, "FINISHED");
@@ -341,6 +417,16 @@ esac
   );
   await assert.rejects(call("return", [checkout]), /Review a finished run/);
   const refs = await git(checkout, "show-ref");
+  if (desktop) {
+    const { run: verified } = await invoke(inspect);
+    assert.equal(verified.reviewedHead, head);
+    assert.equal(verified.review.branch, branch);
+    assert.match(verified.review.diff, /\+returned change/);
+    assert.equal(
+      (await invoke({ ...local, createBranchAt: base })).error.sub_code,
+      "CLOUD_RETURN_UNVERIFIED",
+    );
+  }
   const [review] = await call("review", [checkout, branch]);
   assert.equal(await git(checkout, "show-ref"), refs);
   assert.equal(review.commit, base);
@@ -388,7 +474,17 @@ esac
   } else {
     await call("start", args, "brief-private", next);
   }
-  await assert.rejects(call("cancel", [], undefined, next), /unconfirmed/);
+  if (desktop) {
+    const cancel = { kind: "cancel", operationId: cancelId };
+    userId++;
+    assert.equal((await invoke(cancel)).error.sub_code, "CLOUD_CURSOR_ACCOUNT_REQUIRED");
+    userId--;
+    assert.equal(cancels, 0);
+    assert.equal((await invoke(cancel)).error.sub_code, "CLOUD_CANCEL_UNCONFIRMED");
+    assert.equal((await invoke(cancel)).run.status, "CANCELLED");
+  } else {
+    await assert.rejects(call("cancel", [], undefined, next), /unconfirmed/);
+  }
   assert.equal((await call("cancel", [], undefined, next))[0].status, "CANCELLED");
   await call("cancel", [], undefined, next);
   assert.deepEqual([creates, cancels], [2, 2]);
@@ -419,6 +515,13 @@ esac
   await assert.rejects(createBranch(), /worktree already uses/);
   await git(other, "symbolic-ref", "HEAD", "refs/heads/unborn");
   assert.equal(await git(checkout, "show-ref"), refs);
+  if (desktop) {
+    assert.equal((await invoke(local)).run.review.diff, review.diff);
+    assert.equal(
+      (await invoke({ ...local, createBranchAt: head })).run.review.localBranch,
+      localBranch,
+    );
+  }
   const [created] = await createBranch();
   assert.deepEqual(created, { ...offline, localBranch });
   assert.equal(await git(checkout, "rev-parse", ref), head);
@@ -447,6 +550,9 @@ esac
       localBranch,
     }),
   );
+}
+try {
+  await verify();
 } finally {
   server.close();
   await rm(root, { recursive: true, force: true });

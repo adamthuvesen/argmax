@@ -30,7 +30,7 @@ itself rather than a provider capability. See [goals.md](goals.md).
 
 ## Cloud tasks
 
-For a chat that stays in Argmax on an always-on Mac, see [Run a chat on another Mac](remote.md#run-a-chat-on-another-mac). The provider-hosted handoffs below return a link.
+For a chat that stays in Argmax on an always-on Mac, see [Run a chat on another Mac](remote.md#run-a-chat-on-another-mac). The provider-hosted tasks below run on the selected service.
 
 Argmax can start a hosted task with Claude, Codex, or Cursor from the launch
 composer or send an existing chat to its provider's cloud. Composer launches use the
@@ -113,11 +113,28 @@ Launch calls the Cursor Cloud Agents API with the GitHub repository and
 verified commit SHA. Automatic pull request creation and work on the current
 branch are disabled. Cursor's local ACP connection is separate from this API.
 
+#### Track a task on the desktop
+
+Choose a Cursor model, switch the launcher to Cloud and review the task.
+Check the account ID, repository, branch, pushed SHA and brief before
+sending. A run may incur charges and push a branch. A returned source SHA
+confirms the requested revision, not the contents of the hosted machine.
+
+Use **Cloud tasks** in the same project folder to reopen a task without a
+prompt. In a Cursor chat, reopen the cloud action for that chat. The saved
+status works offline. **Refresh** checks the pinned run with the provider.
+If delivery is uncertain, keep the draft and refresh. **New task** prepares
+a separate launch that can incur another charge.
+
+Review a finished run's pushed branch before creating a local branch. You
+can reopen the saved diff offline in the original checkout. The desktop
+uses the same Git checks and branch name as the CLI below. **Task details**
+shows the operation ID. Keep the app profile and its receipts together.
+
 #### Track one hosted run from the command line
 
 Use the native `argmax cursor-cloud` command to start a managed run you can
-revisit after closing Argmax. The desktop handoff dialog still returns a link.
-The [desktop API](ipc.md#request-channels) can also start a tracked run. It
+revisit after closing Argmax. The [desktop API](ipc.md#request-channels)
 stores a compatible receipt under `cursor-runs/<operationId>` in the app data
 directory. Use that private directory as `$job` for status, watch, cancellation,
 review and return. Keep the receipt in its original profile to prevent a second
@@ -208,8 +225,9 @@ If the branch moved, inspect it manually. Argmax never resets it.
 
 ### Results
 
-The desktop handoff does not sync the cloud conversation back into Argmax. A successful
-handoff writes a provider-named hosted link as a `session.note`. A launch
+Argmax does not sync the whole hosted conversation. Desktop Cursor tasks
+use the saved task list and provider link in the dialog. Other successful
+chat handoffs write a provider link as a `session.note`. A link-only launch
 from the composer returns the hosted link directly and does not create a local
 session or agent. A timeout or an exit without a link is reported as
 delivery-unknown and is never retried automatically because the billable cloud

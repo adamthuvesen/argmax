@@ -100,8 +100,9 @@ enum CursorErrorValue {
 }
 
 pub async fn environments(repository: &str) -> ArgmaxResult<Vec<CloudEnvironment>> {
-    let api_key = cursor_api_key()?;
-    environments_with_base(repository, CURSOR_API_BASE_URL, &api_key).await
+    // Verification must resolve the loopback endpoint before reading any credentials.
+    let api = RunApi::connect_with(|| Ok(cursor_api_key()?)).map_err(|_| cursor_login_error())?;
+    environments_with_base(repository, &api.base, &api.key).await
 }
 
 pub async fn launch(snapshot: &CheckoutSnapshot, brief: &str) -> ArgmaxResult<String> {

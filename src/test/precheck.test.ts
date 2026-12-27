@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
+const workflow = readFileSync(new URL("../../.github/workflows/ci.yml", import.meta.url), "utf8");
 const temporaryDirectories: string[] = [];
 afterEach(() => {
   for (const directory of temporaryDirectories.splice(0))
@@ -28,9 +29,10 @@ function fixture() {
     PRECHECK_TEST_LOG: log,
   };
   const stub = `#!/usr/bin/env node\nimport { appendFileSync } from "node:fs";\nappendFileSync(process.env.PRECHECK_TEST_LOG, process.argv.slice(1).join(" ") + "\\n");\n`;
-  writeFileSync(path.join(bin, "package.json"), '{"type":"module"}');
+  // Recording each CLI invocation needs no extra Node startup per command.
+  const record = `#!/bin/sh\nprintf '%s %s\\n' "$0" "$*" >> "$PRECHECK_TEST_LOG"\n`;
   for (const command of ["npx", "cargo"])
-    writeFileSync(path.join(bin, command), stub, { mode: 0o755 });
+    writeFileSync(path.join(bin, command), record, { mode: 0o755 });
   const files = ["src/café.ts", "vite.config.ts", ".github/workflows/ci.yml"];
   for (const name of files) writeFileSync(path.join(repository, name), "initial\n");
   for (const name of ["static-checks.mjs", "lint.mjs", "check-bundle.mjs", "ios-tests.mjs"]) {
@@ -59,6 +61,42 @@ function fixture() {
     expect(result.status, result.stderr).toBe(0);
   }
   return {
+    git(...args: string[]) {
+      const result = spawnSync("git", args, { cwd: repository, env, encoding: "utf8" });
+      expect(result.status, result.stderr).toBe(0);
+    },
+    shallow(...tips: string[]) {
+      writeFileSync(path.join(repository, ".git/shallow"), tips.join("\n") + "\n");
+    },
+    classify(base: string, head: string, event = "pull_request") {
+      // Exercise the checked-in shell step, including its failure handling.
+      const script = workflow.match(/- id: filter[\s\S]*?run: \|\n((?: {10}.*\n|\n)+)/)?.[1];
+      expect(script).toBeTruthy();
+      const output = path.join(directory, "outputs");
+      writeFileSync(output, "");
+      const result = spawnSync("bash", ["-eo", "pipefail", "-c", script!], {
+        cwd: repository,
+        env: {
+          ...env,
+          TMPDIR: directory,
+          GITHUB_OUTPUT: output,
+          GITHUB_EVENT_NAME: event,
+          PR_BASE: base,
+          PR_HEAD: head,
+        },
+        encoding: "utf8",
+      });
+      expect(result.status, result.stderr).toBe(0);
+      return Object.fromEntries(
+        readFileSync(output, "utf8")
+          .trim()
+          .split("\n")
+          .map((line) => {
+            const [key, value] = line.split("=");
+            return [key, value] as const;
+          }),
+      );
+    },
     change(name: string) {
       const target = path.join(repository, name);
       mkdirSync(path.dirname(target), { recursive: true });
@@ -118,6 +156,48 @@ function fixture() {
   };
 }
 
+describe("CI changed paths", () => {
+  const all = { rust: "true", js: "true", ios: "true", docs: "true" };
+
+  it("keeps a renderer PR scoped when a shallow origin/main advances after the event", () => {
+    const repo = fixture();
+    const base = repo.head();
+    repo.change("src/café.ts");
+    const head = repo.commit("renderer");
+    repo.git("checkout", "--detach", base);
+    repo.change(".github/workflows/ci.yml");
+    const moved = repo.commit("concurrent workflow change");
+    repo.git("update-ref", "refs/remotes/origin/main", moved);
+    repo.git("checkout", "--detach", head);
+    repo.shallow(moved);
+    expect(repo.classify(base, head)).toEqual({
+      rust: "false",
+      js: "true",
+      ios: "false",
+      docs: "false",
+    });
+    expect(repo.classify(moved, head)).toEqual(all);
+    expect(repo.classify(base, "0".repeat(40))).toEqual(all);
+    expect(repo.classify(base, head, "push")).toEqual(all);
+  });
+
+  it("keeps docs scoped and counts both sides of a move out of the workflow directory", () => {
+    const repo = fixture();
+    repo.change("docs/note.md");
+    repo.git("add", "docs/note.md");
+    const base = repo.head();
+    const docs = repo.commit("docs");
+    expect(repo.classify(base, docs)).toEqual({
+      rust: "false",
+      js: "false",
+      ios: "false",
+      docs: "true",
+    });
+    repo.git("mv", ".github/workflows/ci.yml", "docs/old.yml");
+    expect(repo.classify(docs, repo.commit("move"))).toEqual(all);
+  });
+});
+
 describe("precheck CLI", () => {
   it.each([
     ["src/café.ts", ["lint.mjs", "oxfmt --check", "vite build", "check-bundle.mjs"]],
@@ -144,7 +224,6 @@ describe("precheck CLI", () => {
   // XCTest both before a push and when GitHub evaluates a pull request.
   const project = readFileSync(new URL("../../ios/Argmax/project.yml", import.meta.url), "utf8");
   const resources = Array.from(project.matchAll(/- path: \.\.\/\.\.\/(\S+)/g), (match) => match[1]);
-  const workflow = readFileSync(new URL("../../.github/workflows/ci.yml", import.meta.url), "utf8");
 
   it("finds the Xcode resources shared with the desktop", () => {
     expect(resources).toContain("assets/visualization-runtime.json");

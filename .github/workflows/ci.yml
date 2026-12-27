@@ -29,39 +29,47 @@ jobs:
 
       - id: filter
         env:
-          BASE_REF: ${{ github.base_ref }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        shell: bash
         run: |
-          if [ "${{ github.event_name }}" != "pull_request" ]; then
-            echo "rust=true" >> "$GITHUB_OUTPUT"
-            echo "js=true" >> "$GITHUB_OUTPUT"
-            echo "ios=true" >> "$GITHUB_OUTPUT"
-            echo "docs=true" >> "$GITHUB_OUTPUT"
-            echo "deps=true" >> "$GITHUB_OUTPUT"
+          # A depth-one fetch of a moving base branch can cut off the merge
+          # base even after a full checkout. Compare only the event commits.
+          changed=$(mktemp)
+          if [[ "$GITHUB_EVENT_NAME" != pull_request ]] ||
+             [[ ! "$PR_BASE" =~ ^[0-9a-f]{40}$ || ! "$PR_HEAD" =~ ^[0-9a-f]{40}$ ]] ||
+             ! git diff --merge-base --name-only --no-renames -z "$PR_BASE" "$PR_HEAD" > "$changed" ||
+             [[ ! -s "$changed" ]]; then
+            echo "Push or no reliable PR diff. Running every lane."
+            printf '%s\n' rust=true js=true ios=true docs=true >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          git fetch --no-tags --depth=1 origin "$BASE_REF"
-          # Keep both sides of a move so removing a bundled input still runs XCTest.
-          changed=$(git -c core.quotePath=false diff --name-only --no-renames "origin/$BASE_REF...HEAD")
-          printf '%s\n' "$changed"
-          match() { printf '%s\n' "$changed" | grep -Eq "$1" && echo true || echo false; }
+
           rust_pattern='^(src-tauri/|assets/browser-blocking/|\.cargo/|rust-toolchain\.toml|\.github/workflows/)'
           js_pattern='^(src/|src-tauri/|ios/|fixtures/parity/|assets/|index\.html$|package(-lock)?\.json$|tsconfig\.json$|vite.*\.config\.ts$|\.ox(lint|fmt)rc\.json$|scripts/|\.github/workflows/)'
           ios_pattern='^(ios/|fixtures/parity/|scripts/ios-tests\.mjs$|\.github/workflows/ci\.yml$|src/shared/(remoteReadChannels|timelineSemanticFixtures)\.json$|assets/visualization-runtime\.json$)'
           inert_pattern='^(docs/|\.githooks/|[^/]*\.md$|LICENSE$|\.gitignore$|\.gitattributes$)'
-          rust=$(match "$rust_pattern")
-          js=$(match "$js_pattern")
-          ios=$(match "$ios_pattern")
-          docs=$(match "$inert_pattern")
-          unmatched=$(printf '%s\n' "$changed" | grep -Ev "$rust_pattern|$js_pattern|$inert_pattern" || true)
-          if [ -z "$changed" ] || [ -n "$unmatched" ]; then
-            printf 'Unclassified paths run both lanes:\n%s\n' "$unmatched"
-            rust=true
-            js=true
-          fi
-          echo "rust=$rust" >> "$GITHUB_OUTPUT"
-          echo "js=$js" >> "$GITHUB_OUTPUT"
-          echo "ios=$ios" >> "$GITHUB_OUTPUT"
-          echo "docs=$docs" >> "$GITHUB_OUTPUT"
+          rust=false
+          js=false
+          ios=false
+          docs=false
+          # Count both sides of moves and keep even newline-containing names intact.
+          while IFS= read -r -d '' file; do
+            if [[ "$file" =~ $rust_pattern ]]; then rust=true; fi
+            if [[ "$file" =~ $js_pattern ]]; then js=true; fi
+            if [[ "$file" =~ $ios_pattern ]]; then ios=true; fi
+            if [[ "$file" =~ $inert_pattern ]]; then docs=true; fi
+            if [[ ! "$file" =~ $rust_pattern|$js_pattern|$inert_pattern ]]; then
+              rust=true
+              js=true
+            fi
+          done < "$changed"
+          {
+            echo "rust=$rust"
+            echo "js=$js"
+            echo "ios=$ios"
+            echo "docs=$docs"
+          } >> "$GITHUB_OUTPUT"
 
   rust:
     name: rust ${{ matrix.check }}

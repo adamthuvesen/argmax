@@ -1210,6 +1210,7 @@ fn workspace_prs_are_merged(inner: &Arc<PollerInner>, workspace_id: &str) -> boo
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::gh::tests::open_db;
     use crate::util::gh_runner::GhRunner;
     use argmax_contracts::error::ArgmaxError;
     use argmax_contracts::sessions::state::SessionState;
@@ -1220,7 +1221,6 @@ mod tests {
     use argmax_store::workspaces::{persist_workspace, PersistWorkspaceInput};
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::Mutex;
-    use tempfile::TempDir;
 
     struct StubRunner {
         responses: Mutex<Vec<ArgmaxResult<String>>>,
@@ -1253,12 +1253,6 @@ mod tests {
                 })
             })
         }
-    }
-
-    fn open_db() -> (TempDir, Arc<Database>) {
-        let dir = TempDir::new().unwrap();
-        let database = Arc::new(Database::open(dir.path().join("argmax.sqlite")).unwrap());
-        (dir, database)
     }
 
     fn fixture(database: &Arc<Database>) {

@@ -205,10 +205,6 @@
   font-size: var(--text-xs);
 }
 
-.launcher-surface .composer-context-group--model .model-picker-label {
-  white-space: nowrap;
-}
-
 .session-input-toolbar .model-picker-label {
   min-width: 0;
   overflow: hidden;
@@ -425,36 +421,74 @@
   }
 }
 
-/* The launcher folds earlier than the session composer: its row also carries
-   the project and branch pickers, whose labels ellipsize to nothing useful
-   before 600px. Its container is .launcher-scroll, whose content width is
-   the launcher shell's, so this is the launcher composer's own width too. */
-@container (max-width: 720px) {
+/* Keep the model and effort reachable even with long workspace names or a
+   saved cloud task. Each control truncates its own label before it can
+   cover its neighbour. */
+.launcher-surface .composer-context,
+.launcher-surface .composer-context-group--model,
+.launcher-surface .composer-context-group--model .model-picker-anchor {
+  min-width: 0;
+}
+
+.launcher-surface .composer-context-group--model .composer-context-chip {
+  max-width: 100%;
+}
+
+.launcher-surface .composer-context-group--model .model-picker-label,
+.launcher-surface .composer-usage-chip > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Share the available width directly among the chips. This lets a saved
+   task shrink without taking space reserved for Worktree or Send. */
+@container (width > 600px) {
+  .launcher-surface .composer-context-group--behavior,
+  .launcher-surface .composer-context-group--model {
+    display: contents;
+  }
+
+  .launcher-surface .composer-context-group--behavior > :first-child {
+    margin-left: auto;
+  }
+
+  .launcher-surface .hosted-task-button {
+    min-width: 44px;
+  }
+
+  .launcher-surface .hosted-task-button svg,
+  .launcher-surface .composer-context-group--workspace svg {
+    flex-shrink: 0;
+  }
+
+  .launcher-surface .composer-context-group--workspace,
+  .launcher-surface .model-picker-cluster--chip:has(.effort-slider-chip) {
+    min-width: 120px;
+  }
+
+  .launcher-surface .composer-usage-anchor {
+    flex-shrink: 1;
+    margin-left: 0;
+    min-width: 72px;
+  }
+}
+
+/* Once usage folds at 720px, keep project and branch inline until the
+   launcher itself runs out of space, regardless of sidebar width. */
+@container (max-width: 600px) {
   .launcher-surface .composer-context {
     display: grid;
-    grid-template-columns: 30px minmax(0, 1fr) 30px auto;
-    grid-template-areas: "attach model details behavior";
-    align-items: center;
-    column-gap: var(--space-1_5);
-    row-gap: 0;
+    grid-template-columns: 30px minmax(0, 1fr) auto;
+    grid-template-areas: "attach model model" "details behavior behavior";
+    grid-template-rows: 34px auto;
+    row-gap: var(--space-1_5);
+    padding-right: 0;
   }
 
   .launcher-surface .composer-context-group--model {
     grid-area: model;
-    min-width: 0;
-  }
-
-  .launcher-surface .composer-context-group--model .model-picker-anchor,
-  .launcher-surface .composer-context-group--model .composer-context-chip {
-    min-width: 0;
-    max-width: 100%;
-  }
-
-  .launcher-surface .composer-context-group--model .model-picker-label {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    margin-right: 40px;
   }
 
   .launcher-surface .composer-context-group--workspace {
@@ -474,7 +508,7 @@
   .composer-context-group--workspace[data-compact-open="true"] > .launch-workspace-pickers {
     position: absolute;
     top: calc(100% + 8px);
-    right: 0;
+    left: 0;
     z-index: 40;
     display: flex;
     width: 244px;
@@ -527,6 +561,29 @@
     grid-area: behavior;
     margin-left: 0;
     justify-self: end;
+    flex-wrap: wrap;
+    max-width: 100%;
+  }
+}
+
+/* With no saved task there is room for the compact controls in one row. */
+@container (470px < width <= 600px) {
+  .launcher-surface .composer-context:not(:has(.hosted-task-button)) {
+    grid-template-columns: 30px minmax(0, 1fr) 30px auto;
+    grid-template-areas: "attach model details behavior";
+    grid-template-rows: 34px;
+    padding-right: 42px;
+  }
+
+  .launcher-surface .composer-context:not(:has(.hosted-task-button)) .composer-context-group--model {
+    margin-right: 0;
+  }
+
+  .composer-context:not(:has(.hosted-task-button))
+    .composer-context-group--workspace[data-compact-open="true"]
+    > .launch-workspace-pickers {
+    left: auto;
+    right: 0;
   }
 }
 

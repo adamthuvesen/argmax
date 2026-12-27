@@ -3,7 +3,6 @@
 .sidebar .rail-nav-item {
   min-height: 34px;
   color: var(--text);
-  font-size: var(--text-base);
 }
 .sidebar .rail-nav-item .rail-nav-glyph,
 .sidebar .session-link-age,
@@ -11,38 +10,31 @@
   color: var(--label-ink);
 }
 
-.sidebar .rail-nav-item[aria-current="page"],
-.sidebar .session-row[data-active="true"] {
-  background: var(--selection-wash);
-}
-.sidebar .rail-nav-item[aria-current="page"],
-.sidebar .rail-nav-item[aria-current="page"] .rail-nav-glyph,
-.sidebar .session-row[data-active="true"] .session-link {
-  color: var(--accent-deep);
-  font-weight: var(--weight-heading);
+.sidebar .rail-nav-item,
+.sidebar .session-row .session-link,
+.sidebar .identity-name,
+.sidebar .decision-entry strong {
+  font-weight: var(--weight-ui);
 }
 .sidebar .session-row[data-active="true"] .session-link[aria-current="page"] {
   background: transparent;
 }
 .sidebar .project-name:not(.session-date-label) .project-name-text {
   color: var(--text);
-  font-size: var(--text-base);
-  font-weight: var(--weight-heading);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-ui);
 }
 .sidebar .project-name.session-date-label .project-name-text,
 .sidebar .decision-heading {
   color: var(--label-ink);
-  text-transform: uppercase;
-  letter-spacing: 0.085em;
-  font-size: var(--text-2xs);
-  font-weight: var(--weight-heading);
+  text-transform: none;
+  letter-spacing: normal;
+  font-size: var(--text-xs);
+  font-weight: var(--weight-ui);
 }
 .sidebar .project-visibility {
   opacity: 1;
   color: var(--label-ink);
-}
-.sidebar .decision-entry strong {
-  font-weight: var(--weight-heading);
 }
 .sidebar .rail-nav-item:focus-visible,
 .sidebar .decision-entry:focus-visible {
@@ -203,25 +195,12 @@
     padding-bottom: var(--space-3);
   }
   .launcher-scroll .composer[data-checkout] .composer-context {
-    display: grid;
-    padding: 0;
-    grid-template-columns: 28px minmax(0, 1fr) auto;
-    grid-template-areas: "attach model model" "workspace workspace behavior";
-    grid-template-rows: 34px 34px;
-    row-gap: var(--space-1);
     --composer-chip: color-mix(in oklab, var(--text) 5%, var(--composer-surface));
   }
-  .launcher-scroll .composer-tool {
-    grid-area: attach;
-  }
-  .launcher-scroll .composer-context-group--model {
-    grid-area: model;
-  }
-  .launcher-scroll .composer-context-group--workspace {
-    grid-area: workspace;
-  }
-  .launcher-scroll .composer-context-group--behavior {
-    grid-area: behavior;
+  .launcher-scroll .composer[data-checkout]:has(.send-button[data-cloud]) .composer-context {
+    /* The cloud action includes a label. Reserve its text and icon at the
+       user's type scale instead of the icon-only send button's 42px. */
+    padding-right: calc(10em + 54px);
   }
   .launcher-scroll .composer[data-checkout] .composer-input > .send-button {
     bottom: -42px;
@@ -237,14 +216,6 @@
   }
   .launcher-scroll .composer[data-checkout] .launch-action-label {
     display: inline;
-  }
-  .launcher-scroll .composer[data-checkout] .composer-context-group--model {
-    justify-self: start;
-    max-width: calc(100% - 42px);
-    min-width: 0;
-  }
-  .launcher-scroll .composer[data-checkout]:has(.send-button[data-cloud]) .composer-context-group--model {
-    max-width: calc(100% - 13rem);
   }
 }
 
@@ -287,30 +258,6 @@
   }
 }
 
-/* Leave the command row usable when a narrow split has less than one
-   model label's worth of room beside the checkout choices. */
-@container (max-width: 430px) {
-  .launcher-surface .composer .composer-context {
-    grid-template-columns: 30px minmax(0, 1fr) auto;
-    grid-template-areas: "attach model model" "details behavior behavior";
-    grid-template-rows: 34px auto;
-    row-gap: var(--space-1_5);
-    padding-right: 0;
-  }
-  .launcher-surface .composer-context .composer-context-group--model {
-    margin-right: 40px;
-  }
-  .launcher-surface
-    .composer-context-group--workspace[data-compact-open="true"]
-    > .launch-workspace-pickers {
-    left: 0;
-    right: auto;
-  }
-  .launcher-surface .composer-context .composer-context-group--behavior {
-    flex-wrap: wrap;
-    max-width: 100%;
-  }
-}
 @media (max-width: 920px) {
   .app-shell .launcher-scroll {
     --launcher-edge: var(--space-6);

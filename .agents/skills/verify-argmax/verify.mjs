@@ -83,7 +83,12 @@ const DRIVES = {
           ["--theme", theme],
           `(async () => { ${UNTIL}
           await until(() => document.querySelector('[aria-label="Task prompt"]'), "the prompt");
-          return { headings: ${text("h1")}, theme: document.documentElement.getAttribute("data-theme"), editable: document.querySelector('[aria-label="Task prompt"]').getAttribute("contenteditable") ?? "textarea" }; })()`,
+          const buttons = ["Attach file", "Switch model", "Switch project", "Switch branch", "Send prompt"];
+          const boxes = buttons.map(label => document.querySelector('.composer [aria-label="' + label + '"]')?.getBoundingClientRect());
+          const onRow = boxes.every((box, i) => box?.width > 0 &&
+            Math.abs(box.y + box.height / 2 - boxes[0].y - boxes[0].height / 2) < 1 &&
+            (i === 0 || boxes[i - 1].right <= box.left));
+          return { onRow, headings: ${text("h1")}, theme: document.documentElement.getAttribute("data-theme"), editable: document.querySelector('[aria-label="Task prompt"]').getAttribute("contenteditable") ?? "textarea" }; })()`,
         );
         expect(
           facts.headings.includes(heading),
@@ -94,6 +99,7 @@ const DRIVES = {
           `${theme}: expected data-theme="${theme}", got "${facts.theme}"`,
         );
         expect(facts.editable !== "false", `${theme}: the prompt is not editable`);
+        expect(facts.onRow, `${theme}: desktop launch controls must share one row without overlap`);
       }
       return `"${heading}" in dark and light`;
     },

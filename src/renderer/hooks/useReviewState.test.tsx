@@ -803,11 +803,11 @@ describe("useReviewState — IPC fan-out resistance", () => {
     };
     listChangedFiles.mockResolvedValueOnce([file]).mockResolvedValue([{ ...file, additions: 2 }]);
     const loadDiff = vi.mocked(window.argmax!.review.loadDiff);
-    loadDiff.mockResolvedValueOnce(diff).mockResolvedValue({
-      ...diff,
-      revision: "after",
-      content: "+150\n+tax",
+    let finishDiff!: (value: typeof diff) => void;
+    const refreshed = new Promise<typeof diff>((resolve) => {
+      finishDiff = resolve;
     });
+    loadDiff.mockResolvedValueOnce(diff).mockReturnValue(refreshed);
     readWorkspaceFile.mockResolvedValue({ kind: "text", content: "120", size: 3, mtimeMs: 1 });
     const source = workspaceSource(makeWorkspace({ state: "complete", changedFiles: 1 }));
     const { result } = renderHook(() => useReviewState(source));
@@ -821,7 +821,12 @@ describe("useReviewState — IPC fan-out resistance", () => {
     expect(listChangedFiles).toHaveBeenCalledTimes(1);
     expect(loadDiff).toHaveBeenCalledTimes(1);
     await act(async () => result.current.workspaceFiles.saveFile());
+    expect(loadDiff).toHaveBeenCalledTimes(2);
     act(() => result.current.tabs!.openTool("changes"));
+    await act(async () => {
+      finishDiff({ ...diff, revision: "after", content: "+150\n+tax" });
+      await refreshed;
+    });
 
     await waitFor(() => expect(result.current.diff?.content).toBe("+150\n+tax"));
     expect(result.current.diff?.revision).toBe("after");
@@ -1416,6 +1421,7 @@ describe("useReviewState — IPC fan-out resistance", () => {
     act(() => {
       result.current.workspaceFiles.editFile("saved draft\n");
     });
+    expect(listChangedFiles).toHaveBeenCalledTimes(1);
     act(() => {
       result.current.workspaceFiles.closeTab("src/draft.ts");
     });

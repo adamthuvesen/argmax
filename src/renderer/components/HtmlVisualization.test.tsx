@@ -116,6 +116,42 @@ describe("durable visualization host", () => {
     fireEvent.click(screen.getByRole("button", { name: "View visualization source" }));
     expect(screen.getByLabelText("Visualization source")).toHaveTextContent("Counter source");
   });
+  it("switches width and inspectors without replacing the live frame or starting a draft", async () => {
+    render(<HtmlVisualization sessionId="session-1" artifactId="artifact-1" />);
+    const frame = await screen.findByTitle<HTMLIFrameElement>("Counter");
+    const button = (name: string) => screen.getByRole("button", { name });
+    fireEvent.click(button("Phone width"));
+    expect(button("Phone width")).toHaveAttribute("aria-pressed", "true");
+    expect(button("Fit width")).toHaveAttribute("aria-pressed", "false");
+    post(frame, {
+      type: "argmax:visualization-controls",
+      groups: [
+        {
+          id: "layout",
+          label: "Layout",
+          controls: [{ id: "radius", kind: "slider", label: "Radius", value: 10, min: 0, max: 30 }],
+        },
+      ],
+    });
+    fireEvent.click(button("Design controls"));
+    expect(screen.getByRole("slider")).toBeVisible();
+    const source = button("View visualization source");
+    fireEvent.click(source);
+    expect(screen.queryByRole("slider")).toBeNull();
+    expect(screen.getByLabelText("Visualization source")).toHaveTextContent("Counter source");
+    expect(button("Close inspector")).toHaveFocus();
+    fireEvent.keyDown(button("Close inspector"), { key: "Escape" });
+    expect(source).toHaveFocus();
+    expect(source).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(button("Fit width"));
+    expect(button("Phone width")).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByTitle("Counter")).toBe(frame);
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(saveState).not.toHaveBeenCalled();
+    expect(saveControls).not.toHaveBeenCalled();
+    expect(readDraft("session-1").text).toBe("");
+  });
+
   it("persists state in order and rejects oversized or foreign snapshots", async () => {
     render(<HtmlVisualization sessionId="session-1" artifactId="artifact-1" />);
     const frame = await screen.findByTitle<HTMLIFrameElement>("Counter");

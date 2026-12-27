@@ -30,6 +30,8 @@ Provider protocol output is not chat. Visible chat comes from normalized events.
 
 Agents call `visualization_preview`, then `visualization_publish` with the returned `draftId`. Publication uses that exact draft and is idempotent. Capture is macOS-only. A failed preview still lets the agent publish.
 
+On desktop, **Fit** uses the available preview width. **Phone** caps the same HTML frame at 390 CSS pixels for a quick layout check. Device behavior still needs native testing. Source and design controls open one at a time beside the preview or above it in narrow chats. Close the inspector to return focus to its toolbar button.
+
 Published artifacts belong to the caller's chat. They live under the session's attachment directory with immutable IDs, so they survive removal of the original file, the checkout, and the workspace. Deleting the chat removes them. Fork and copied history clone the referenced artifacts into the destination session.
 
 Limits live in [visualizations/store.rs](../src-tauri/src/visualizations/store.rs). Ingestion embeds confined local images. External resources stay visible in the card, so offline durability requires a snapshot with no external dependencies.

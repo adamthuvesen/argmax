@@ -15,32 +15,43 @@ export type TreeNode = {
  */
 export function buildFileTree(entries: WorkspaceFileEntry[]): TreeNode {
   const root: TreeNode = { name: "", path: "", kind: "dir", children: [] };
-  const indexes = new WeakMap<TreeNode, Map<string, TreeNode>>();
-  indexes.set(root, new Map());
-  for (const entry of entries) {
-    const segments = entry.path.split("/").filter(Boolean);
-    let cursor = root;
-    for (const [i, segment] of segments.entries()) {
-      const isLast = i === segments.length - 1;
-      const childPath = cursor.path ? `${cursor.path}/${segment}` : segment;
-      const cursorIndex = indexes.get(cursor);
-      if (!cursorIndex) {
-        throw new Error("buildFileTree: missing index for cursor");
-      }
-      let next = cursorIndex.get(segment);
-      if (!next) {
-        next = {
-          name: segment,
-          path: childPath,
-          kind: isLast ? "file" : "dir",
-          children: [],
-        };
-        cursor.children.push(next);
-        cursorIndex.set(segment, next);
-        indexes.set(next, new Map());
-      }
-      cursor = next;
+  // Only parents need a lookup index. Most nodes are leaves.
+  const indexes = new Map<TreeNode, Map<string, TreeNode>>();
+  function child(parent: TreeNode, name: string, kind: TreeNode["kind"]): TreeNode {
+    let index = indexes.get(parent);
+    if (!index) {
+      index = new Map();
+      indexes.set(parent, index);
     }
+    let node = index.get(name);
+    if (!node) {
+      node = { name, path: parent.path ? `${parent.path}/${name}` : name, kind, children: [] };
+      parent.children.push(node);
+      index.set(name, node);
+    }
+    return node;
+  }
+
+  // The workspace listing is sorted, so siblings usually arrive together.
+  // A changed-files list can be unordered. Resolve every new prefix through
+  // the indexes so returning to a directory still finds the same nodes.
+  let directory = "";
+  let parent = root;
+  for (const { path } of entries) {
+    // As with empty segments inside the path, ignore trailing slashes.
+    let end = path.length;
+    while (end > 0 && path[end - 1] === "/") end--;
+    if (!end) continue;
+    const start = path.lastIndexOf("/", end - 1) + 1;
+    const prefix = path.slice(0, start);
+    if (prefix !== directory) {
+      parent = root;
+      for (const segment of prefix.split("/")) {
+        if (segment) parent = child(parent, segment, "dir");
+      }
+      directory = prefix;
+    }
+    child(parent, path.slice(start, end), "file");
   }
   sortTree(root);
   return root;

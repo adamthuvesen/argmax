@@ -271,7 +271,7 @@ fn parse_ls_remote_commit(value: &str) -> Option<&str> {
         .filter(|commit| is_sha(commit))
 }
 
-fn parse_github_repository(origin: &str) -> Option<String> {
+pub(super) fn parse_github_repository(origin: &str) -> Option<String> {
     let path = if let Some(path) = origin.strip_prefix("git@github.com:") {
         path
     } else if let Some(path) = origin.strip_prefix("https://github.com/") {
@@ -316,7 +316,7 @@ fn valid_github_component(value: &str) -> bool {
         })
 }
 
-fn is_sha(value: &str) -> bool {
+pub(super) fn is_sha(value: &str) -> bool {
     value.len() == 40 && value.bytes().all(|byte| byte.is_ascii_hexdigit())
 }
 

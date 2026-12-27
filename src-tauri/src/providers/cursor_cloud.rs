@@ -6,13 +6,16 @@ use std::{
     time::{Duration, Instant},
 };
 
-use reqwest::{redirect::Policy, StatusCode, Url};
+use reqwest::{redirect::Policy, Client, RequestBuilder, Response, StatusCode, Url};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use crate::providers::cloud::{CheckoutSnapshot, CloudEnvironment};
 use argmax_contracts::error::{ArgmaxError, ArgmaxResult};
 use argmax_process::environment::build_provider_environment;
+
+mod runs;
+pub use runs::try_cli;
 
 const CURSOR_API_BASE_URL: &str = "https://api.cursor.com/v1";
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
@@ -44,6 +47,8 @@ struct Repository {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct CreateAgentRequest<'a> {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    agent_id: Option<&'a str>,
     prompt: Prompt<'a>,
     repos: [RepositoryRequest<'a>; 1],
     work_on_current_branch: bool,
@@ -167,6 +172,88 @@ fn cursor_environment() -> Vec<CloudEnvironment> {
     }]
 }
 
+fn create_request<'a>(
+    url: &'a str,
+    starting_ref: &'a str,
+    text: &'a str,
+    agent_id: Option<&'a str>,
+) -> CreateAgentRequest<'a> {
+    CreateAgentRequest {
+        agent_id,
+        prompt: Prompt { text },
+        repos: [RepositoryRequest { url, starting_ref }],
+        work_on_current_branch: false,
+        auto_create_pr: false,
+    }
+}
+
+// The native run CLI uses an explicit process key. Never send a real key to a
+// fixture or let a verification build fall back to a live cloud request.
+struct RunApi {
+    client: Client,
+    base: String,
+    key: String,
+}
+
+impl RunApi {
+    fn connect() -> runs::Result<Self> {
+        const PORT: &str = "ARGMAX_VERIFICATION_CURSOR_PORT";
+        let client = http_client(LAUNCH_TIMEOUT)?;
+        if cfg!(feature = "verification")
+            || std::env::var_os("ARGMAX_VERIFICATION").is_some()
+            || std::env::var_os(PORT).is_some()
+        {
+            super::verification::validate_configuration()?;
+            if !cfg!(feature = "verification")
+                || std::env::var("ARGMAX_VERIFICATION").as_deref() != Ok("1")
+            {
+                return Err("Cursor fixtures require verification mode.".into());
+            }
+            let port: u16 = std::env::var(PORT)?.parse()?;
+            return Ok(Self {
+                client,
+                base: format!("http://127.0.0.1:{port}/v1"),
+                key: "fixture".into(),
+            });
+        }
+        let key = std::env::var("CURSOR_API_KEY")
+            .ok()
+            .filter(|v| !v.trim().is_empty())
+            .ok_or("Set CURSOR_API_KEY to a user Cloud Agents API key.")?;
+        Ok(Self {
+            client,
+            base: CURSOR_API_BASE_URL.into(),
+            key,
+        })
+    }
+
+    fn get(&self, path: &str) -> runs::Result<RequestBuilder> {
+        Ok(self
+            .client
+            .get(endpoint(&self.base, path)?)
+            .basic_auth(&self.key, Some("")))
+    }
+
+    fn post(&self, path: &str) -> runs::Result<RequestBuilder> {
+        Ok(self
+            .client
+            .post(endpoint(&self.base, path)?)
+            .basic_auth(&self.key, Some("")))
+    }
+
+    async fn read<T: serde::de::DeserializeOwned>(&self, path: &str) -> runs::Result<T> {
+        let response = self.get(path)?.send().await?;
+        if !response.status().is_success() {
+            return Err(format!(
+                "Cloud read returned HTTP {}. Keep the receipt and check status again.",
+                response.status()
+            )
+            .into());
+        }
+        Ok(response_json(response, "CLOUD_READ_FAILED", "Invalid cloud response.").await?)
+    }
+}
+
 async fn launch_with_base(
     snapshot: &CheckoutSnapshot,
     brief: &str,
@@ -176,16 +263,7 @@ async fn launch_with_base(
     let client = http_client(LAUNCH_TIMEOUT)?;
     let agents_url = endpoint(base_url, "agents")?;
     let repository_url = format!("https://github.com/{}", snapshot.repository);
-    let request = CreateAgentRequest {
-        prompt: Prompt { text: brief },
-        repos: [RepositoryRequest {
-            url: &repository_url,
-            starting_ref: &snapshot.commit,
-        }],
-        work_on_current_branch: false,
-        auto_create_pr: false,
-    };
-
+    let request = create_request(&repository_url, &snapshot.commit, brief, None);
     let response = client
         .post(agents_url)
         .basic_auth(api_key, Some(""))
@@ -278,9 +356,9 @@ fn cursor_api_key_from_cache(home: &Path) -> Result<String, ()> {
         .ok_or(())
 }
 
-fn http_client(timeout: Duration) -> ArgmaxResult<reqwest::Client> {
+fn http_client(timeout: Duration) -> ArgmaxResult<Client> {
     crate::util::tls::install_crypto_provider();
-    reqwest::Client::builder()
+    Client::builder()
         .connect_timeout(CONNECT_TIMEOUT)
         .timeout(timeout)
         .redirect(Policy::none())
@@ -406,7 +484,7 @@ fn delivery_unknown_error(detail: impl AsRef<str>) -> ArgmaxError {
 }
 
 async fn response_json<T: for<'de> Deserialize<'de>>(
-    response: reqwest::Response,
+    mut response: Response,
     code: &'static str,
     message: &'static str,
 ) -> ArgmaxResult<T> {
@@ -416,17 +494,21 @@ async fn response_json<T: for<'de> Deserialize<'de>>(
     {
         return Err(ArgmaxError::service(code, message));
     }
-    let body = response
-        .bytes()
+    let mut body = Vec::new();
+    while let Some(chunk) = response
+        .chunk()
         .await
-        .map_err(|_| ArgmaxError::service(code, message))?;
-    if body.len() as u64 > MAX_RESPONSE_BYTES {
-        return Err(ArgmaxError::service(code, message));
+        .map_err(|_| ArgmaxError::service(code, message))?
+    {
+        if body.len() + chunk.len() > MAX_RESPONSE_BYTES as usize {
+            return Err(ArgmaxError::service(code, message));
+        }
+        body.extend_from_slice(&chunk);
     }
     serde_json::from_slice(&body).map_err(|_| ArgmaxError::service(code, message))
 }
 
-async fn cursor_error_detail(response: reqwest::Response) -> Option<String> {
+async fn cursor_error_detail(response: Response) -> Option<String> {
     if response
         .content_length()
         .is_some_and(|length| length > MAX_RESPONSE_BYTES)
@@ -516,13 +598,13 @@ mod tests {
     use super::*;
 
     #[derive(Debug)]
-    struct CapturedRequest {
-        request_line: String,
-        headers: HashMap<String, String>,
+    pub(super) struct CapturedRequest {
+        pub(super) request_line: String,
+        pub(super) headers: HashMap<String, String>,
         body: Vec<u8>,
     }
 
-    async fn fake_server(
+    pub(super) async fn fake_server(
         responses: Vec<String>,
     ) -> (
         String,
@@ -580,7 +662,7 @@ mod tests {
         (format!("http://{address}/v1/"), captured, handle)
     }
 
-    fn response(status: &str, body: &str) -> String {
+    pub(super) fn response(status: &str, body: &str) -> String {
         format!(
             "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
             body.len()
@@ -719,6 +801,7 @@ mod tests {
         assert_eq!(body["workOnCurrentBranch"], false);
         assert_eq!(body["autoCreatePR"], false);
         assert!(body.get("model").is_none());
+        assert!(body.get("agentId").is_none());
     }
 
     #[tokio::test]

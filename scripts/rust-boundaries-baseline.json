@@ -41,7 +41,7 @@
   },
   "network-outside-owner": {
     "providers/codex_cloud.rs": 2,
-    "providers/cursor_cloud.rs": 8,
+    "providers/cursor_cloud.rs": 4,
     "providers/opencode_gateway.rs": 2,
     "providers/opencode_server.rs": 24,
     "remote/apns.rs": 2,

@@ -1594,3 +1594,14 @@ if (isDirectExecution) {
     process.exitCode = 64;
   });
 }
+
+// The cloud CLI uses a loopback provider on an OS-assigned port. Pass only
+// the port to the verification binary so credentials cannot be redirected.
+export async function startCloudFixture(handle) {
+  const server = createServer(handle);
+  await new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", resolve);
+  });
+  return server;
+}

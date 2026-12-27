@@ -90,9 +90,9 @@ export function SettingGroup({
   return (
     <section className="settings-group" id={id} aria-labelledby={`${id}-h`}>
       <div className="settings-group-head">
-        <h3 className="settings-group-label" id={`${id}-h`}>
+        <h2 className="settings-group-label" id={`${id}-h`} tabIndex={-1}>
           {label}
-        </h3>
+        </h2>
         {action ? <div className="settings-group-action">{action}</div> : null}
       </div>
       {card ? <div className="settings-card">{children}</div> : children}

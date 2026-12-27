@@ -336,21 +336,25 @@ export function SettingsPanel({
       const scroller = surfaceRef.current?.closest(".settings-scroll");
       if (!(scroller instanceof HTMLElement)) return;
       if (!sectionId) {
-        if (typeof scroller.scrollTo === "function") {
-          scroller.scrollTo({ top: 0 });
-        } else {
-          scroller.scrollTop = 0;
-        }
+        scroller.scrollTop = 0;
         return;
       }
 
       const section = document.getElementById(sectionId);
       if (!(section instanceof HTMLElement) || !scroller.contains(section)) return;
-      if (typeof scroller.scrollTo === "function") {
-        scroller.scrollTo({ top: section.offsetTop });
+      // Keep the page title with its first group. Later sections use the CSS
+      // scroll margin to clear the drag strip and the fade above the rows.
+      if (section === scroller.querySelector(".settings-group")) {
+        scroller.scrollTop = 0;
       } else {
-        scroller.scrollTop = section.offsetTop;
+        // scrollIntoView can move the outer workspace when the last section
+        // is shorter than the viewport. Let only the panel clamp the offset.
+        const margin = parseFloat(getComputedStyle(section).scrollMarginTop) || 0;
+        const top = section.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+        scroller.scrollTop += top - margin;
       }
+      // The search result has unmounted. Tab should enter the chosen section.
+      section.querySelector<HTMLElement>("h2, h3")?.focus({ preventScroll: true });
     });
   }, []);
 

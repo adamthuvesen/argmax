@@ -74,7 +74,7 @@ export function ProjectSourcesPanel({ projectId }: { projectId: string }): JSX.E
       className="settings-card project-sources"
       aria-label="Project sources"
     >
-      <h3>Project sources</h3>
+      <h3 tabIndex={-1}>Project sources</h3>
       <p className="settings-note">
         Save repository paths and web links with guidance on when to consult them. Agents can add
         references as they work and read current content on demand. Source reads appear in the chat.

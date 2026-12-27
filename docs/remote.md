@@ -1,6 +1,41 @@
-# Mobile Remote
+# Remote access
 
 Argmax includes a local HTTP + WebSocket bridge for remote control over a private Tailscale network. The server binds only to `127.0.0.1`.
+
+## Run a chat on another Mac
+
+Use [host.mjs](../scripts/host.mjs) over SSH to leave work running when your laptop goes offline. The other Mac runs Argmax, owns the worktree and keeps the chat in its profile. It must stay awake with Argmax running in a logged-in desktop session. You can also pair the phone with that Mac.
+
+Use a trusted host and repository. Check the SSH host key, leave agent forwarding off and keep the bridge on loopback. The host needs Node 22.12+ on the SSH path, this Argmax checkout for the scripts, an enabled bridge and a signed-in Claude Code or Codex CLI. Register the checkout as the primary folder of exactly one project. Review its checkout hooks, setup command and linked folders first. An isolated worktree shares the host account's access, and linked folders keep their existing paths.
+
+In this example, replace `builder`, the scripts directory, the absolute Argmax profile directory and the primary checkout with your host's values. On the sending Mac, put the prompt in `brief.txt` and run these commands from the checkout with `jq` installed. Keep the request directory private.
+
+```bash
+job=$(mktemp -d)
+ssh -aT builder 'cd ~/argmax && node scripts/host.mjs target /Users/me/argmax-profile /Users/me/project' > "$job/target.json"
+cat "$job/target.json"
+jq --arg commit "$(git rev-parse HEAD)" --rawfile prompt brief.txt \
+  '. + {commit: $commit, provider: "claude", prompt: $prompt}' "$job/target.json" > "$job/request.json"
+```
+
+Check the host, profile, project and folder before sending. If `setupRevision` is present and non-null, inspect the command in project settings. The provider list shows cached CLI availability and model defaults. A null authentication result means unknown. Use `claude` or `codex`. The full 40-character commit must already exist on the host. Only the JSON request crosses SSH on submission. The host creates a new branch and worktree from that commit. Uncommitted files stay in the original checkouts. The provider uses the bridge's default model and asks for approval. A launch can incur provider charges.
+
+```bash
+ssh -aT builder 'cd ~/argmax && node scripts/host.mjs start /Users/me/argmax-profile' < "$job/request.json" > "$job/receipt.json"
+ssh -aT builder 'cd ~/argmax && node scripts/host.mjs status /Users/me/argmax-profile' < "$job/receipt.json"
+```
+
+`start` returns the host, profile, revision and IDs. A receipt confirms the session was created. Run `status` from a fresh connection to see its current state, attention, branch, changed file count and up to three recent replies or errors. Check `state` even when the command succeeds. Open the host chat for approvals, the full transcript or a result marked `truncated` after 16 bridge pages.
+
+To inspect the host's uncommitted changes, request a separate review. The diff can contain sensitive material.
+
+```bash
+ssh -aT builder 'cd ~/argmax && node scripts/host.mjs review /Users/me/argmax-profile' < "$job/receipt.json" > "$job/review.json"
+```
+
+Compare the requested `commit` with `checkout.headSha`. The diff covers HEAD to disk, including staged and untracked changes. When `commitsExcluded` is true, inspect the commits on the host separately. Ignored files stay out, and the review panel's binary and size limits apply. The host checks the HEAD, branch, index and worktree fingerprints around the read. A changed fingerprint invalidates the review. `unverifiedChecks` lists historical outcomes only. They carry no proof that they ran against this snapshot. Review leaves both checkouts in place.
+
+If SSH drops before the receipt arrives, repeat `start` with the same request file, script version and host profile. Each step reuses its operation ID. A missing step can still run. A completed step returns its saved result. For `REMOTE_OPERATION_PENDING`, retry that same request later. For `REMOTE_OUTCOME_UNKNOWN`, inspect the host before taking further action. A failed launch may leave a workspace. Running `target` again creates a new request ID and can lead to duplicate work. A host restart preserves the history but can interrupt a running provider.
 
 ## Setup
 

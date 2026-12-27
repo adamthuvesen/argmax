@@ -24,12 +24,14 @@ npm run verify:native -- --scenario <name> [--native off] [--out <dir>] [--keep]
 
 The runner builds a verification binary and renderer from the current checkout, creates a temporary project and profile, and drives the real backend with a scripted provider. That exercises the production launcher and normalizer without calling a paid provider.
 
+`npm run verify:native -- --scenario detached-host` launches the [host CLI](remote.md#run-a-chat-on-another-mac) in separate processes. A scripted Claude writes a file in the isolated worktree after the submitting process exits. The runner checks the result and operation replay after restarting Argmax, checks a failed provider and reads the completed chat in the native window. Add `--native off` for backend checks alone. This scenario runs on one machine without an SSH server.
+
 Rules that make the evidence mean something:
 
 - **Verification mode must never reach the host's credentials.** `routing/api_key.rs` returns no key and refuses writes. The runner puts tripwires (`security`, `defaults`, `op`, `launchctl`, `brew`, `crontab`, `systemctl`) first on the app's `PATH`. A call fails, lands in `tripwire.log`, and fails the run. A test proves the stubs fail and log a call.
 - **The driver exists only with the nondefault `verification` Cargo feature.** A verification request sent to an ordinary binary fails before startup instead of falling back to installed providers.
 - **Finish edits before starting a run.** The runner checks the source fingerprint before and after the build and after the scenario, and an edit fails the stability check.
-- **Native UI is the default.** `--native off` selects the remote-browser path, and its report records that narrower coverage. Use the native path for desktop UI claims.
+- **Native UI is the default.** Use the native path for desktop UI claims. Older scenarios such as `chat-resume --native off` still look for a browser UI that the [bridge](remote.md#architecture) no longer serves.
 - **A fixture does not establish provider support.** For the `persistent-*-subagent` scenarios, also run a live exchange through the scratch app, restart it, and continue the same child.
 
 Run `doctor` from the host that will run verification, because it reports that process's capabilities. Whole-window screenshots and native interaction may need Screen Recording or Accessibility permission. A foreground failure is classified `foreground-activation-timeout`, with diagnostics in its evidence.

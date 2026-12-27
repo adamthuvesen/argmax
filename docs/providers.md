@@ -30,6 +30,8 @@ itself rather than a provider capability. See [goals.md](goals.md).
 
 ## Cloud tasks
 
+For a chat that stays in Argmax on an always-on Mac, see [Run a chat on another Mac](remote.md#run-a-chat-on-another-mac). The provider-hosted handoffs below return a link.
+
 Argmax can start a hosted task with Claude, Codex, or Cursor from the launch
 composer or send an existing chat to its provider's cloud. Composer launches use the
 registered project's repository checkout and the composer prompt as the task
@@ -69,6 +71,8 @@ This integration is version-sensitive. It was verified with Claude Code
 Code.
 
 ### Codex Cloud
+
+This handoff requires a CLI that supports `codex cloud exec`. Check `codex cloud --help` first. Codex CLI 0.180.0 rejects the subcommand. On that version use a local chat or run Codex on your own [Argmax host](remote.md#run-a-chat-on-another-mac).
 
 Sign in to the Codex CLI with a ChatGPT account and configure a cloud
 environment for the repository at chatgpt.com/codex. Preparation reads the

@@ -1,7 +1,7 @@
 import { executionHostLabel } from "../data/bridgeActions.js";
 import {
   Bot,
-  GitBranch,
+  RotateCw,
   ShieldQuestion,
   ChevronDown,
   ChevronLeft,
@@ -746,6 +746,11 @@ function ReviewPanelPane({
 
   // Only sequence a single checkout. Linked folders own independent
   // selections and a different base, so never step across that boundary.
+  const scope =
+    isChanges && !projectFolderChanges?.selection && agents?.workspace?.kind === "git"
+      ? agents.workspace
+      : null;
+  const comparison = scope && scope.branch !== scope.baseRef ? ` vs ${scope.baseRef}` : "";
   const singleSource =
     isChanges && !projectFolderChanges?.selection && !projectFolderChanges?.groups.length;
   const roots = useMemo(
@@ -774,6 +779,11 @@ function ReviewPanelPane({
       : review.workspaceFiles.isDirty
         ? "Unsaved"
         : null;
+
+  const refreshChanges = (): void => {
+    review.refreshChanges();
+    projectFolderChanges?.refresh();
+  };
 
   const toggleChangedFile = (filePath: string): void => {
     projectFolderChanges?.clearSelection();
@@ -876,7 +886,7 @@ function ReviewPanelPane({
         </div>
       ) : null}
       {isFileSurface ? (
-        <div className="review-navigator">
+        <div className="review-navigator" data-changes={isChanges || undefined}>
           <button
             type="button"
             className="review-tree-toggle"
@@ -888,17 +898,39 @@ function ReviewPanelPane({
             }
           >
             <PanelLeft size={15} aria-hidden="true" />
-            <span>{isChanges ? "Changed files" : "File explorer"}</span>
+            <span className={scope ? "sr-only" : undefined}>
+              {isChanges ? "Changed files" : "File explorer"}
+            </span>
           </button>
+          {scope ? (
+            <span
+              className="review-scope"
+              title={`${executionHostLabel()} · ${scope.path} · ${scope.branch}${comparison}`}
+            >
+              {executionHostLabel()} · {scope.branch}
+              {comparison}
+            </span>
+          ) : null}
           {singleSource && review.files.length > 0 ? (
-            <span className="review-branch-count" aria-label="Total changes" role="group">
-              {fileIndex < 0 || paths.length === 1 ? (
-                <span>
-                  {paths.length} {paths.length === 1 ? "file" : "files"}
-                </span>
-              ) : null}
+            <span
+              className={fileIndex < 0 ? "review-branch-count" : "sr-only"}
+              aria-label="Total changes"
+              role="group"
+            >
+              {paths.length} {paths.length === 1 ? "file" : "files"}
               <ChangeCount additions={totals.additions} deletions={totals.deletions} />
             </span>
+          ) : null}
+          {singleSource ? (
+            <button
+              type="button"
+              className="small-icon review-refresh"
+              title="Refresh changed files"
+              aria-label="Refresh changed files"
+              onClick={refreshChanges}
+            >
+              <RotateCw size={14} aria-hidden="true" />
+            </button>
           ) : null}
           {fileIndex >= 0 && review.files.length > 1 ? (
             <div className="review-stepper">
@@ -912,7 +944,10 @@ function ReviewPanelPane({
               >
                 <ChevronLeft size={15} aria-hidden="true" />
               </button>
-              <span aria-live="polite">
+              <span
+                aria-live="polite"
+                title={`Total changes: +${totals.additions} −${totals.deletions}`}
+              >
                 {fileIndex + 1} of {review.files.length}
               </span>
               <button
@@ -1109,10 +1144,7 @@ function ReviewPanelPane({
                             projectFolderChanges.selection ? null : review.selectedFilePath
                           }
                           onSelectFile={toggleChangedFile}
-                          onRefresh={() => {
-                            review.refreshChanges();
-                            projectFolderChanges.refresh();
-                          }}
+                          onRefresh={refreshChanges}
                           onOpenInFiles={review.openInFilesView}
                         />
                       ) : null}
@@ -1125,10 +1157,7 @@ function ReviewPanelPane({
                         projectFolderChanges?.selection ? null : review.selectedFilePath
                       }
                       onSelectFile={toggleChangedFile}
-                      onRefresh={() => {
-                        review.refreshChanges();
-                        projectFolderChanges?.refresh();
-                      }}
+                      onRefresh={singleSource ? undefined : refreshChanges}
                       onOpenInFiles={review.openInFilesView}
                     />
                   )}
@@ -1177,15 +1206,6 @@ function ReviewPanelPane({
                   {selectedFile ? (
                     <>
                       <div className="review-diff-heading">
-                        <span className="review-diff-heading-icon" aria-hidden="true">
-                          <FileIcon
-                            fileName={fileBasename(selectedFile.path)}
-                            autoAssign
-                            editFileNameData={SPECIAL_FILE_ICONS}
-                            width={14}
-                            height={14}
-                          />
-                        </span>
                         <span className="review-diff-heading-path" title={selectedFile.path}>
                           <span>
                             {selectedFile.path.slice(0, -fileBasename(selectedFile.path).length)}
@@ -1193,6 +1213,7 @@ function ReviewPanelPane({
                           <strong>{fileBasename(selectedFile.path)}</strong>
                         </span>
                         <ChangeCount
+                          hideZero
                           additions={selectedFile.additions}
                           deletions={selectedFile.deletions}
                         />
@@ -1415,12 +1436,6 @@ export function ReviewPanel({
   const activeTabId = tabs?.paneTabIds[tabs.activeIndex] ?? null;
   const panelElementRef = useRef<HTMLElement>(null);
   const returnRef = useRef<HTMLButtonElement>(null);
-  const scope =
-    review.mode === "changes" &&
-    !review.projectFolderChanges?.selection &&
-    agents?.workspace?.kind === "git"
-      ? agents.workspace
-      : null;
   useEffect(() => {
     if (returningToApproval) returnRef.current?.focus();
   }, [returningToApproval]);
@@ -1613,7 +1628,7 @@ export function ReviewPanel({
     >
       {tabs ? (
         <>
-          <div className="review-tabs-header">
+          <div className="review-tabs-header" data-changes={review.mode === "changes" || undefined}>
             <ReviewTabsBar
               items={tabItems}
               activeId={activeTabId}
@@ -1662,25 +1677,12 @@ export function ReviewPanel({
               <PanelRightClose size={16} strokeWidth={1.75} />
             </button>
           </div>
-          {returningToApproval || scope ? (
+          {returningToApproval ? (
             <div className="decision-return">
-              {returningToApproval ? (
-                <button type="button" ref={returnRef} onClick={review.closePanel}>
-                  <ShieldQuestion size={15} aria-hidden="true" />
-                  Back to approval
-                </button>
-              ) : null}
-              {scope ? (
-                <span className="decision-source" title={scope.path}>
-                  <GitBranch size={14} aria-hidden="true" />
-                  <span>
-                    {executionHostLabel()} ·{" "}
-                    {scope.branch === scope.baseRef
-                      ? `Changes on ${scope.branch}`
-                      : `${scope.branch} vs ${scope.baseRef}`}
-                  </span>
-                </span>
-              ) : null}
+              <button type="button" ref={returnRef} onClick={review.closePanel}>
+                <ShieldQuestion size={15} aria-hidden="true" />
+                Back to approval
+              </button>
             </div>
           ) : null}
           <FileTabStrip state={review.workspaceFiles} hideTabs />

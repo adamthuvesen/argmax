@@ -193,13 +193,7 @@
   flex: 0 0 auto;
   min-height: 38px;
   padding: 7px var(--space-3);
-  border-bottom: 1px solid var(--line);
   font-size: var(--text-xs);
-}
-
-.review-diff-heading-icon {
-  display: inline-flex;
-  flex: 0 0 auto;
 }
 
 .review-diff-heading-path {

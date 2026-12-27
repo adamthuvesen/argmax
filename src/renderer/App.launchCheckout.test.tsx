@@ -30,7 +30,7 @@ async function pickBranch(name: string): Promise<void> {
 
 async function start(prompt = "Refactor the auth guard"): Promise<void> {
   fireEvent.change(await screen.findByLabelText("Task prompt"), { target: { value: prompt } });
-  fireEvent.click(screen.getByRole("button", { name: "Start agent" }));
+  fireEvent.click(screen.getByRole("button", { name: "Send prompt" }));
 }
 
 describe("launching into the branch picked in the launcher", () => {

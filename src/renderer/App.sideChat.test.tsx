@@ -41,7 +41,7 @@ describe("App side chat launcher", () => {
     fireEvent.change(input, {
       target: { value: "Explain vector clocks" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Start agent" }));
+    fireEvent.click(screen.getByRole("button", { name: "Send prompt" }));
 
     await waitFor(() => expect(createScratchWorkspace).toHaveBeenCalledTimes(1));
     expect(createScratchWorkspace).toHaveBeenCalledWith({

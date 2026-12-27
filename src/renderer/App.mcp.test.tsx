@@ -25,7 +25,7 @@ describe("App connection launcher", () => {
     const input = await screen.findByLabelText("Task prompt");
 
     fireEvent.change(input, { target: { value: "/mcp" } });
-    fireEvent.click(screen.getByRole("button", { name: "Start agent" }));
+    fireEvent.click(screen.getByRole("button", { name: "Send prompt" }));
 
     expect(screen.getByRole("dialog", { name: "Connections" })).toBeInTheDocument();
     expect(await screen.findByText("No connections found.")).toBeInTheDocument();

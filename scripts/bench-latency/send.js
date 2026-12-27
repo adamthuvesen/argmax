@@ -42,7 +42,7 @@ for (let i = 0; i < N; i++) {
   const ipc0 = P.ipc.length;
   const t0 = performance.now();
   const marks = { clickEpoch: performance.timeOrigin + t0 };
-  lab("Start agent").click();
+  lab("Send prompt").click();
   const deadline = t0 + 30000;
   while (performance.now() < deadline) {
     const now = Math.round(performance.now() - t0);
@@ -76,7 +76,7 @@ for (let i = 0; i < N; i++) {
     const send =
       lab("Send message") ||
       lab("Send") ||
-      lab("Start agent") ||
+      lab("Send prompt") ||
       [...document.querySelectorAll("button[type=submit]")].find(vis);
     if (send) send.click();
     else P.key("Enter");

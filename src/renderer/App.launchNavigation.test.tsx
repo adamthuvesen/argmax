@@ -78,7 +78,7 @@ describe("App launch navigation", () => {
         fireEvent.change(await screen.findByLabelText("Task prompt"), {
           target: { value: "Newly launched chat" },
         });
-        fireEvent.click(screen.getByRole("button", { name: "Start agent" }));
+        fireEvent.click(screen.getByRole("button", { name: "Send prompt" }));
         await screen.findByRole("region", { name: "Newly launched chat" });
         await act(async () => {
           resolveRead(dashboardListSnapshot(snapshot));

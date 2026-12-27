@@ -4,9 +4,11 @@ import { useAnimatedNumber } from "../hooks/useAnimatedNumber.js";
 export function ChangeCount({
   additions,
   deletions,
+  hideZero = false,
 }: {
   additions: number;
   deletions: number;
+  hideZero?: boolean;
 }): JSX.Element {
   // The ticking digits are presentational: the label always names the live
   // totals so assistive tech (and tests) never read a mid-flight value.
@@ -19,8 +21,8 @@ export function ChangeCount({
       className="change-count"
       aria-label={`${additions} ${additionsLabel}, ${deletions} ${deletionsLabel}`}
     >
-      <span className="additions">+{shownAdditions}</span>
-      <span className="deletions">-{shownDeletions}</span>
+      {hideZero && additions === 0 ? null : <span className="additions">+{shownAdditions}</span>}
+      {hideZero && deletions === 0 ? null : <span className="deletions">-{shownDeletions}</span>}
     </span>
   );
 }

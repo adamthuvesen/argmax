@@ -49,7 +49,7 @@ const launcher = [
 ].find(vis);
 type(launcher, "Reply with just: ok");
 await sleep(150);
-lab("Start agent").click();
+lab("Send prompt").click();
 await until("the first answer", () => answered(1), 90000);
 await until("the first turn to complete", complete, 90000);
 await sleep(800);

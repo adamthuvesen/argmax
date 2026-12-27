@@ -604,7 +604,7 @@ describe("App settings", () => {
     fireEvent.change(await screen.findByLabelText("Task prompt"), {
       target: { value: "Gate this run" },
     });
-    fireEvent.click(screen.getByTitle("Start agent"));
+    fireEvent.click(screen.getByTitle("Send prompt"));
 
     await waitFor(() =>
       expect(launchProvider).toHaveBeenCalledWith(
@@ -662,7 +662,7 @@ describe("App settings", () => {
       fireEvent.change(await screen.findByLabelText("Task prompt"), {
         target: { value: "Use this provider policy" },
       });
-      fireEvent.click(screen.getByTitle("Start agent"));
+      fireEvent.click(screen.getByTitle("Send prompt"));
       await waitFor(() =>
         expect(launchProvider).toHaveBeenCalledWith(
           expect.objectContaining({ provider, permissionMode }),
@@ -682,7 +682,7 @@ describe("App settings", () => {
     fireEvent.change(await screen.findByLabelText("Task prompt"), {
       target: { value: "Route this run" },
     });
-    fireEvent.click(screen.getByTitle("Start agent"));
+    fireEvent.click(screen.getByTitle("Send prompt"));
 
     await waitFor(() =>
       expect(launchProvider).toHaveBeenCalledWith(
@@ -814,7 +814,7 @@ describe("App settings", () => {
       fireEvent.change(await screen.findByLabelText("Task prompt"), {
         target: { value: "Launch quickly" },
       });
-      fireEvent.click(screen.getByTitle("Start agent"));
+      fireEvent.click(screen.getByTitle("Send prompt"));
 
       await waitFor(() =>
         expect(launchProvider).toHaveBeenCalledWith(

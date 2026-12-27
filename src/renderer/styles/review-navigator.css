@@ -121,3 +121,53 @@
   color: var(--label-ink);
   font-size: var(--text-base);
 }
+
+.review-tabs-header[data-changes],
+.review-navigator[data-changes] {
+  border-bottom: 0;
+  background: var(--panel);
+}
+.review-tabs-header[data-changes] .review-resource-tab[data-active="true"]:only-child {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+.review-tabs-header[data-changes] .review-resource-tab:only-child .review-resource-tab-icon,
+.changes-tree-file[aria-pressed="true"]::before {
+  display: none;
+}
+.review-tabs-header[data-changes] .review-resource-tab:only-child .review-resource-tab-select {
+  padding-left: var(--space-1_5);
+  font-weight: var(--weight-heading);
+}
+@media (hover: hover) {
+  .review-tabs-header[data-changes] .review-resource-tab:only-child:not(:hover, :focus-within) .review-resource-tab-close {
+    opacity: 0;
+  }
+}
+.review-navigator[data-changes] {
+  padding-block: 0 var(--space-1);
+  gap: var(--space-1);
+}
+.review-scope {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.review-refresh {
+  margin-left: auto;
+}
+.review-refresh + .review-stepper {
+  margin-left: 0;
+}
+
+/* Short lists end at the last row. Larger lists still scroll independently. */
+.review-body-changes[data-stacked="true"] > .review-list-col {
+  height: auto;
+  border-bottom: 0;
+  background: var(--panel);
+}
+.review-body-changes[data-stacked="true"] .changes-tree-col,
+.review-body-changes[data-stacked="true"] .changes-tree {
+  flex-basis: auto;
+}

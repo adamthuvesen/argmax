@@ -1,4 +1,4 @@
-import { FileIcon, FolderIcon } from "@react-symbols/icons/utils";
+import { FolderIcon } from "@react-symbols/icons/utils";
 import { ChevronRight, ChevronsDownUp, FolderOpen, RotateCw } from "lucide-react";
 import {
   useCallback,
@@ -11,7 +11,6 @@ import {
 } from "react";
 import type { TreeNode } from "../lib/fileTree.js";
 import { buildChangesTree } from "../lib/changedFiles.js";
-import { SPECIAL_FILE_ICONS } from "../lib/specialFileIcons.js";
 import type { ChangedFileSummary } from "../../shared/types.js";
 
 export interface ChangesTreeProps {
@@ -22,7 +21,7 @@ export interface ChangesTreeProps {
   selectedPath: string | null;
   /** Row click: the caller decides whether that selects or opens the diff. */
   onSelectFile: (path: string) => void;
-  onRefresh: () => void;
+  onRefresh?: () => void;
   onOpenInFiles?: (path: string) => void;
 }
 
@@ -34,10 +33,7 @@ const INDENT_STEP = 12;
 
 type ChangeStatus = "added" | "modified" | "deleted";
 
-// Drawn, not typed: a +, − or · character centres its line box, not its ink,
-// and where the ink sits differs by font, so a text glyph drifted off the
-// badge's centre whenever the app font changed. A 7px grid in the badge's 11px
-// content box centres each mark on whole pixels.
+// Keep the detached marks centered across font settings.
 const STATUS_GLYPH: Record<ChangeStatus, JSX.Element> = {
   added: (
     <svg viewBox="0 0 7 7" aria-hidden="true">
@@ -193,27 +189,33 @@ export function ChangesTree({
 
   return (
     <div className="workspace-tree-col changes-tree-col">
-      <div className="workspace-tree-toolbar">
-        <button
-          type="button"
-          className="small-icon"
-          title="Collapse all folders"
-          aria-label="Collapse all folders"
-          disabled={expandedCount === 0}
-          onClick={collapseAll}
-        >
-          <ChevronsDownUp size={14} strokeWidth={1.75} />
-        </button>
-        <button
-          type="button"
-          className="small-icon"
-          title="Refresh changed files"
-          aria-label="Refresh changed files"
-          onClick={onRefresh}
-        >
-          <RotateCw size={14} strokeWidth={1.75} />
-        </button>
-      </div>
+      {dirPaths.length || onRefresh ? (
+        <div className="workspace-tree-toolbar">
+          {dirPaths.length ? (
+            <button
+              type="button"
+              className="small-icon"
+              title="Collapse all folders"
+              aria-label="Collapse all folders"
+              disabled={expandedCount === 0}
+              onClick={collapseAll}
+            >
+              <ChevronsDownUp size={14} strokeWidth={1.75} />
+            </button>
+          ) : null}
+          {onRefresh ? (
+            <button
+              type="button"
+              className="small-icon"
+              title="Refresh changed files"
+              aria-label="Refresh changed files"
+              onClick={onRefresh}
+            >
+              <RotateCw size={14} strokeWidth={1.75} />
+            </button>
+          ) : null}
+        </div>
+      ) : null}
       <div className="workspace-tree changes-tree" role="tree" aria-label="Changed files">
         {visibleRows.map((row) =>
           row.node.kind === "dir" ? (
@@ -324,20 +326,6 @@ function FileRow({
         title={node.path}
         onClick={() => onSelectFile(node.path)}
       >
-        <span className="workspace-tree-chevron-spacer" aria-hidden="true" />
-        <span
-          className="workspace-tree-icon"
-          title={`File icon for ${node.label}`}
-          aria-hidden="true"
-        >
-          <FileIcon
-            fileName={node.label}
-            autoAssign
-            editFileNameData={SPECIAL_FILE_ICONS}
-            width={14}
-            height={14}
-          />
-        </span>
         <span className="workspace-tree-label changes-tree-label" data-status={status}>
           {node.label}
         </span>

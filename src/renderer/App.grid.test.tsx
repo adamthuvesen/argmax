@@ -443,7 +443,7 @@ describe("App grid", () => {
     };
     launchProvider.mockResolvedValue(freshSession);
 
-    fireEvent.click(within(launcher).getByTitle("Start agent"));
+    fireEvent.click(within(launcher).getByTitle("Send prompt"));
 
     const secondPane = await screen.findByRole("region", { name: "Embedded task" });
     const freshStopButton = within(secondPane).getByRole("button", { name: "Stop chat" });
@@ -490,7 +490,7 @@ describe("App grid", () => {
       state: "running" as const,
     });
 
-    fireEvent.click(within(launcher).getByTitle("Start agent"));
+    fireEvent.click(within(launcher).getByTitle("Send prompt"));
     const routedPane = await screen.findByRole("region", { name: "Routed task" });
     fireEvent.click(within(routedPane).getByRole("button", { name: "Stop chat" }));
 
@@ -1611,7 +1611,7 @@ describe("App grid", () => {
     fireEvent.change(await screen.findByLabelText("Task prompt"), {
       target: { value: "Fresh task" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Start agent" }));
+    fireEvent.click(screen.getByRole("button", { name: "Send prompt" }));
 
     await waitFor(() => expect(launchProvider).toHaveBeenCalledTimes(1));
     expect(screen.queryByRole("region", { name: /^Agent activity: / })).toBeNull();

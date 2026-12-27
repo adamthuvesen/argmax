@@ -2557,7 +2557,9 @@ describe("Sidebar — Arcs section", () => {
 
   it("marks the launcher only while selected and opens all search scopes from navigation", () => {
     const { rerender } = render(<Sidebar {...baseProps} snapshot={arcSnapshot} launcherSelected />);
-    const nav = within(screen.getByRole("navigation", { name: "Primary" }));
+    const primary = screen.getByRole("navigation", { name: "Primary" });
+    expect(primary).not.toHaveTextContent(/⌘[NK,]/);
+    const nav = within(primary);
     expect(nav.getByRole("button", { name: "New chat" })).toHaveAttribute("aria-current", "page");
     rerender(<Sidebar {...baseProps} snapshot={arcSnapshot} launcherSelected={false} />);
     expect(nav.getByRole("button", { name: "New chat" })).not.toHaveAttribute("aria-current");

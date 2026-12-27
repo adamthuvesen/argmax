@@ -44,10 +44,6 @@
 .sidebar .decision-entry strong {
   font-weight: var(--weight-heading);
 }
-.sidebar .sidebar-footer {
-  border-top: 1px solid var(--line);
-  padding-top: var(--space-2);
-}
 .sidebar .rail-nav-item:focus-visible,
 .sidebar .decision-entry:focus-visible {
   outline: 2px solid var(--accent-deep);
@@ -202,8 +198,6 @@
   --chip-ink: var(--label-ink);
 }
 @container (width > 720px) {
-  /* Keep the editable prompt and model together, then draw one rule before
-     all checkout controls. A scratch chat has no checkout and stays compact. */
   .launcher-scroll .launcher-shell .composer[data-checkout] {
     gap: var(--space-2_5);
     padding-bottom: var(--space-3);
@@ -212,18 +206,11 @@
     display: grid;
     padding: 0;
     grid-template-columns: 28px minmax(0, 1fr) auto;
-    grid-template-areas: "attach model model" "rule rule rule" "workspace workspace behavior";
-    grid-template-rows: 34px 1px 34px;
-    row-gap: var(--space-3);
+    grid-template-areas: "attach model model" "workspace workspace behavior";
+    grid-template-rows: 34px 34px;
+    row-gap: var(--space-1);
     --composer-chip: color-mix(in oklab, var(--text) 5%, var(--composer-surface));
   }
-  .launcher-scroll .composer[data-checkout] .composer-context::before {
-    content: "";
-    grid-area: rule;
-    height: 1px;
-    background: var(--surface-keyline);
-  }
-
   .launcher-scroll .composer-tool {
     grid-area: attach;
   }
@@ -236,30 +223,28 @@
   .launcher-scroll .composer-context-group--behavior {
     grid-area: behavior;
   }
-  .launcher-scroll .composer[data-checkout] .send-button {
+  .launcher-scroll .composer[data-checkout] .composer-input > .send-button {
+    bottom: -42px;
+  }
+  .launcher-scroll .composer[data-checkout] .send-button[data-cloud] {
     display: inline-flex;
     width: auto;
-    height: 34px;
-    bottom: -44px;
     gap: var(--space-2);
     border-radius: var(--radius-control);
     padding: 0 var(--space-3);
     font-size: var(--text-sm);
     font-weight: var(--weight-heading);
-    box-shadow: none;
-  }
-  .launcher-scroll .composer[data-checkout] .send-button:disabled {
-    background: var(--composer-chip);
-    color: var(--label-ink);
-    font-weight: var(--weight-ui);
   }
   .launcher-scroll .composer[data-checkout] .launch-action-label {
     display: inline;
   }
   .launcher-scroll .composer[data-checkout] .composer-context-group--model {
     justify-self: start;
-    max-width: calc(100% - 13rem);
+    max-width: calc(100% - 42px);
     min-width: 0;
+  }
+  .launcher-scroll .composer[data-checkout]:has(.send-button[data-cloud]) .composer-context-group--model {
+    max-width: calc(100% - 13rem);
   }
 }
 

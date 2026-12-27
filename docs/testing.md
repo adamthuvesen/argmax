@@ -230,6 +230,10 @@ Xcode build and simulator SDK. Xcode checks each compiler input on reuse.
 The archive excludes DerivedData, package checkouts and test products.
 Every run resolves packages, builds the generic simulator destination, links
 and runs the suite. On a warm cache, target hits and misses appear in the log.
+On an exact cache key match, CI starts the dedicated simulator during the
+build if it is shut down. Cold and partial restores keep the usual launch
+order. Xcode still waits for the destination and runs the same test bundle.
+Build task timings are cumulative across architectures and can overlap.
 
 The log separates setup, compilation, the simulator check and the test command.
 Where Xcode’s diagnostics are available, CI also reports installation,

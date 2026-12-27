@@ -290,6 +290,7 @@ jobs:
       - run: npm run test:ios
         env:
           ARGMAX_IOS_COMPILER_CACHE: "1"
+          ARGMAX_IOS_WARM_BUILD: ${{ steps.ios-cache.outputs.cache-hit }}
 
       # Refresh changed snapshots on main. Seed a PR only on a complete miss.
       - if: ${{ (github.ref == 'refs/heads/main' && steps.ios-cache.outputs.cache-hit != 'true') || steps.ios-cache.outputs.cache-matched-key == '' }}

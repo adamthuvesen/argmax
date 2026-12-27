@@ -249,6 +249,13 @@ function reportTimings(log, testStarted, finished) {
   console.log(
     `iOS compiler cache: ${hits(remarks)}/${remarks.length} hits (${hits(packages)}/${packages.length} package hits), ${cached}/${fetches.length} package fetches marked cached`,
   );
+  // Task durations overlap. Report task totals separately from elapsed time.
+  const tasks = log.match(
+    /^(?:SwiftCompile|Ld|CompileAssetCatalogVariant|SwiftDriver) \(.+?\) \| [\d.]+ seconds$/gm,
+  );
+  if (tasks) console.log("iOS build tasks: " + tasks.join(", "));
+  const slices = new Set([...log.matchAll(/^Ld .+ normal (\S+)/gm)].map((match) => match[1]));
+  if (slices.size) console.log("iOS linked architectures: " + [...slices].sort().join(", "));
   const suite = log.match(/^Test Suite '.+' started at (\d{4}-\d\d-\d\d) (\d\d:\d\d:\d\d\.\d+)/m);
   const end = log.matchAll(
     /^Test Suite '.+' (?:passed|failed) at (\d{4}-\d\d-\d\d) (\d\d:\d\d:\d\d\.\d+)/gm,
@@ -310,6 +317,19 @@ if (capture("which", ["xcodegen"]).status !== 0)
 if (runLogged("xcodegen", [], { cwd: PROJECT_DIR }) !== 0) reportFailure("xcodegen failed");
 
 const device = testSimulator();
+// On a fresh hosted runner the dedicated device can start while Xcode
+// replays compiler outputs. A cold build competes with boot for CPU.
+// test-without-building still owns simulator readiness and launch.
+if (
+  useCompilerCache &&
+  process.env.ARGMAX_IOS_WARM_BUILD === "true" &&
+  device.state === "Shutdown" &&
+  coreSimulatorIsCurrent()
+) {
+  const request = Date.now();
+  simctl("boot", device.udid);
+  console.log("iOS simulator boot requested before build in %dms", Date.now() - request);
+}
 const buildStarted = Date.now();
 const buildStatus = runLogged(
   "xcodebuild",
@@ -327,6 +347,7 @@ const buildStatus = runLogged(
     "CODE_SIGNING_ALLOWED=NO",
     ...(useCompilerCache
       ? [
+          "-showBuildTimingSummary",
           "COMPILATION_CACHE_ENABLE_CACHING=YES",
           "COMPILATION_CACHE_ENABLE_DIAGNOSTIC_REMARKS=YES",
           `COMPILATION_CACHE_CAS_PATH=${resolve(CACHE_DIR, "CompilerCache")}`,

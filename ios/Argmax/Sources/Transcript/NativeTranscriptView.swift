@@ -10,6 +10,7 @@ struct NativeTranscriptView: View {
     @Environment(\.transcriptWorkspacePath) private var workspacePath
     @State private var following = true
     @State private var scrollRequest = 0
+    @State private var departure: TranscriptDeparture?
     @State private var rowWindow = TranscriptRowWindow()
     /// Which line holds the turn's beat between calls. The cue reports it,
     /// since its own wait is what ends it, and the rows read it back out of
@@ -47,6 +48,7 @@ struct NativeTranscriptView: View {
     }
 
     var body: some View {
+        let isLive = transcript.phase == .ready && transcript.connection == .live && !transcript.showingCachedContent
         let allRows = allRows
         let rowIDs = allRows.map(\.id)
         let openingCount = rowWindow.isOpening ? TranscriptRowWindow.openingCount(allRows) : nil
@@ -72,8 +74,7 @@ struct NativeTranscriptView: View {
                 turnAnchorID: turnAnchorID,
                 anchorInitialTurn: navigator.launchedSessionID != nil
                     && navigator.launchedSessionID == transcript.session?.sessionId,
-                isReady: transcript.phase == .ready && transcript.connection == .live
-                    && !transcript.showingCachedContent,
+                isReady: isLive,
                 presentationID: appearance.tint.rawValue + appearance.bubbleTint + (workspacePath ?? "") + String(appearance.chatDetail.rawValue),
                 following: $following,
                 hasEarlier: bounds.lowerBound > allRows.startIndex,
@@ -99,11 +100,15 @@ struct NativeTranscriptView: View {
             .environment(\.transcriptSessionWorking, sessionIsWorking)
             .overlay(alignment: .bottom) {
                 if !following && !rows.isEmpty {
+                    let update = departure?.update(in: allRows, session: transcript.session, isLive: isLive)
                     Button {
                         scrollRequest += 1
                     } label: {
                         Label {
-                            Text("Jump to latest").typeStyle(.footnote, weight: .medium)
+                            Text(update ?? "Jump to latest")
+                                .typeStyle(.footnote, weight: .medium, ink: Theme.ink)
+                                .multilineTextAlignment(.center)
+                                .fixedSize(horizontal: false, vertical: true)
                         } icon: {
                             Image(systemName: "arrow.down").typeSymbol(.footnote, weight: .medium)
                         }
@@ -113,6 +118,10 @@ struct NativeTranscriptView: View {
                             .overlay(Capsule().stroke(Theme.line, lineWidth: 1))
                     }
                     .buttonStyle(PressDim())
+                    .accessibilityLabel("Jump to latest")
+                    .accessibilityValue(update ?? "")
+                    .accessibilityHint("Scroll to the end of this chat")
+                    .screenGutter()
                     .padding(.bottom, Spacing.snug)
                 }
             }
@@ -129,12 +138,15 @@ struct NativeTranscriptView: View {
         }
         .onChange(of: following) { _, isFollowing in
             if isFollowing {
+                departure = nil
                 rowWindow.reset()
             } else {
+                departure = TranscriptDeparture(sessionID: transcript.sessionID, last: allRows.last)
                 rowWindow.freeze(in: rowIDs, openingCount: openingCount)
             }
         }
         .onChange(of: transcript.sessionID) { _, _ in
+            departure = nil
             rowWindow.reset()
             rowWindow.beginOpening()
         }
@@ -208,6 +220,44 @@ struct TranscriptListRow: View, Equatable {
         }
         .padding(.vertical, row.verticalPadding)
         .environment(\.transcriptRowInLatestTurn, inLatestTurn)
+    }
+}
+
+/// Remember the end of the chat when the reader scrolled away. Row counts
+/// also grow when older history loads, so use identity and the streamed
+/// reply's length. This keeps no message text and never changes the scroll.
+struct TranscriptDeparture {
+    private let sessionID: String
+    private let lastID: String
+    private let replyBytes: Int?
+
+    init?(sessionID: String?, last: MobileTranscriptRow?) {
+        guard let sessionID, let last else { return nil }
+        self.sessionID = sessionID
+        lastID = last.id
+        if case .item(.assistant(let reply)) = last {
+            replyBytes = reply.text.utf8.count
+        } else {
+            replyBytes = nil
+        }
+    }
+
+    func update(in rows: [MobileTranscriptRow], session: NativeSession?, isLive: Bool) -> String? {
+        guard isLive, let session, session.sessionId == sessionID, let last = rows.last else { return nil }
+        switch last {
+        case .item(.approval(let approval)) where session.attention == .approvalNeeded && approval.status == .pending:
+            return "Approval needed"
+        case .item(.assistant(let reply)):
+            if last.id == lastID {
+                guard let replyBytes, reply.text.utf8.count > replyBytes else { return nil }
+                return "Reply updated"
+            }
+            // A reloaded or cleared history can have an entirely new tail.
+            guard rows.dropLast().lastIndex(where: { $0.id == lastID }) != nil else { return nil }
+            return "New reply"
+        default:
+            return nil
+        }
     }
 }
 

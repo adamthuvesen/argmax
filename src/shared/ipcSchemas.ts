@@ -45,6 +45,7 @@ export const IPC_CHANNELS = [
   "providers:cancel-queued-message",
   "providers:send-queued-message-now",
   "cloud:prepare",
+  "cloud:hosted",
   "cloud:launch",
   "attachments:save-image",
   "terminal:spawn",
@@ -265,6 +266,7 @@ export interface IpcCommands {
   "providers:cancel-queued-message": Commands["providersCancelQueuedMessage"];
   "providers:send-queued-message-now": Commands["providersSendQueuedMessageNow"];
   "cloud:prepare": Commands["cloudPrepare"];
+  "cloud:hosted": Commands["cloudHosted"];
   "cloud:launch": Commands["cloudLaunch"];
   "attachments:save-image": Commands["attachmentsSaveImage"];
   "terminal:spawn": Commands["terminalSpawn"];

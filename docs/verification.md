@@ -31,7 +31,14 @@ To exercise the native [hosted run command](providers.md#track-one-hosted-run-fr
 ```sh
 cargo build --locked --manifest-path src-tauri/Cargo.toml --features verification
 node scripts/verification/hosted.mjs
+node scripts/verification/hosted.mjs --desktop
 ```
+
+The desktop variant builds the verification integration test and invokes
+`cloud:hosted` through Tauri's mock webview in fresh processes. It checks
+offline lookup with no API port, refusal of changed inputs, recovery after a
+lost reply, and one create across replays. It hands the same receipt to the
+native CLI for the stream, review and return checks.
 
 Each command starts a fresh process. The fixture disconnects after accepting a create, replays part of a stream, expires the cursor, then checks the real Git diff, branch drift, account changes and cancellation. It uses a disposable home, a loopback server with a fixed dummy key and local Git repositories. A verification build refuses live hosted requests. The fixture then removes the API port, blocks Git transport and reopens the reviewed diff. It checks branch creation, replay, conflicting branches and an unborn branch in a linked worktree.
 

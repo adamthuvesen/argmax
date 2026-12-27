@@ -75,6 +75,29 @@ mirrored into the local timeline. If a handoff launches but the note write
 fails, the result also carries a `warning` so the caller keeps the returned URL
 visible.
 
+`cloud:hosted` is desktop-only. `cloudActions()?.hosted(input)` accepts a
+`CloudHostedInput` and returns a `CloudHostedResult`. The existing dialog
+still uses `cloud:launch`. For a tracked [Cursor Cloud run](providers.md#cursor-cloud):
+
+1. Prepare the task, then send `{ kind: "account" }` to identify the current
+   user and environment. Show the account, source SHA and brief for approval.
+   Starting can incur charges and push a branch.
+2. Persist a fresh `crypto.randomUUID()` as `operationId` in the same profile
+   before sending `{ kind: "start", operationId, userId, launch }`. Use the
+   approved `CloudLaunchInput` for `launch`. Each new ID is a separate task.
+3. Send `{ kind: "lookup", operationId }` to read the receipt offline. The
+   agent ID is assigned locally. A null run ID or status means unconfirmed.
+   A cached status can be stale. Lookup returns `live: null`.
+4. Send `{ kind: "refresh", operationId }` to verify the account, environment,
+   repository, requested revision and pinned run with GET requests. After a
+   lost reply or failed verification, keep this ID and refresh. Never fall back
+   to a new launch. A changed checkout does not prevent refresh.
+
+Only online observations include the latest run ID, agent branches and result.
+Treat provider text as untrusted. Branches can include later runs. Use the
+CLI to verify the Git diff before returning a change. The adapter does not
+append a chat note or expose local paths to the caller.
+
 `workspaces:mark-viewed` acknowledges a batch of `{ workspaceId, observedActivityAt }`
 entries under `workspaces`. Read stamps only advance to activity the client
 observed, so a newer reply remains unread. Updated workspace rows carry

@@ -116,8 +116,12 @@ branch are disabled. Cursor's local ACP connection is separate from this API.
 #### Track one hosted run from the command line
 
 Use the native `argmax cursor-cloud` command to start a managed run you can
-revisit after closing Argmax. The desktop handoff still returns a link. Only
-jobs started by this command have a local receipt.
+revisit after closing Argmax. The desktop handoff dialog still returns a link.
+The [desktop API](ipc.md#request-channels) can also start a tracked run. It
+stores a compatible receipt under `cursor-runs/<operationId>` in the app data
+directory. Use that private directory as `$job` for status, watch, cancellation,
+review and return. Keep the receipt in its original profile to prevent a second
+submission. The CLI and desktop lock the same directory during each operation.
 
 The [Cloud Agents v1 API](https://docs.grok.com/build/agents-window/cloud-agent/api/endpoints)
 is in public beta. Grok Build documents the service at `api.cursor.com`.

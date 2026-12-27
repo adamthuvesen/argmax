@@ -15,6 +15,7 @@ use argmax_contracts::error::{ArgmaxError, ArgmaxResult};
 use argmax_process::environment::build_provider_environment;
 
 mod runs;
+pub(crate) use runs::desktop;
 pub use runs::try_cli;
 
 const CURSOR_API_BASE_URL: &str = "https://api.cursor.com/v1";
@@ -22,7 +23,7 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 const PREPARE_TIMEOUT: Duration = Duration::from_secs(45);
 const LAUNCH_TIMEOUT: Duration = Duration::from_secs(30);
 const MAX_RESPONSE_BYTES: u64 = 4 * 1024 * 1024;
-const CURSOR_ENVIRONMENT_ID: &str = "cursor-cloud";
+pub(crate) const CURSOR_ENVIRONMENT_ID: &str = "cursor-cloud";
 const REPOSITORY_ACCESS_CACHE_TTL: Duration = Duration::from_secs(60);
 
 #[derive(Debug)]
@@ -197,6 +198,15 @@ struct RunApi {
 
 impl RunApi {
     fn connect() -> runs::Result<Self> {
+        Self::connect_with(|| {
+            std::env::var("CURSOR_API_KEY")
+                .ok()
+                .filter(|v| !v.trim().is_empty())
+                .ok_or_else(|| "Set CURSOR_API_KEY to a user Cloud Agents API key.".into())
+        })
+    }
+
+    fn connect_with(resolve_key: impl FnOnce() -> runs::Result<String>) -> runs::Result<Self> {
         const PORT: &str = "ARGMAX_VERIFICATION_CURSOR_PORT";
         let client = http_client(LAUNCH_TIMEOUT)?;
         if cfg!(feature = "verification")
@@ -216,10 +226,7 @@ impl RunApi {
                 key: "fixture".into(),
             });
         }
-        let key = std::env::var("CURSOR_API_KEY")
-            .ok()
-            .filter(|v| !v.trim().is_empty())
-            .ok_or("Set CURSOR_API_KEY to a user Cloud Agents API key.")?;
+        let key = resolve_key()?;
         Ok(Self {
             client,
             base: CURSOR_API_BASE_URL.into(),

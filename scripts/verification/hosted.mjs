@@ -7,6 +7,33 @@ import { join, resolve } from "node:path";
 import { runChecked, writeTripwires } from "./common.mjs";
 import { startCloudFixture } from "./provider-fixture.mjs";
 
+async function desktopBinary() {
+  const { stdout } = await runChecked(
+    "cargo",
+    [
+      "test",
+      "--no-run",
+      "--locked",
+      "--manifest-path",
+      "src-tauri/Cargo.toml",
+      "--features",
+      "verification",
+      "--test",
+      "integration",
+      "--message-format=json-render-diagnostics",
+    ],
+    { timeoutMs: 900000 },
+  );
+  const target = stdout
+    .trim()
+    .split("\n")
+    .map((line) => JSON.parse(line))
+    .find((item) => item.target?.name === "integration" && item.executable);
+  assert.ok(target);
+  return target.executable;
+}
+const desktop = process.argv.includes("--desktop") ? await desktopBinary() : null;
+const operationId = "3136ec63-95da-4930-8e57-99f17dd6ae42";
 const root = await mkdtemp(join(tmpdir(), "argmax-hosted-"));
 const checkout = join(root, "checkout");
 const source = join(root, "source");
@@ -145,20 +172,21 @@ esac
 `,
     { mode: 0o700 },
   );
-  const profile = await mkdtemp(join(root, "run-"));
+  const profile = desktop
+    ? join(root, "cursor-runs", operationId)
+    : await mkdtemp(join(root, "run-"));
   const receipt = join(profile, "cursor-run.json");
+  const clientEnv = (offline) => ({
+    ...env,
+    PATH: tools + ":" + env.PATH,
+    ARGMAX_VERIFICATION: "1",
+    ARGMAX_VERIFICATION_HOME: root,
+    ARGMAX_VERIFICATION_CURSOR_BINARY: resolve("scripts/verification/provider-fixture.mjs"),
+    ...(offline ? {} : { ARGMAX_VERIFICATION_CURSOR_PORT: String(server.address().port) }),
+  });
   const call = async (command, args = [], input, dir = profile) => {
     const { stdout } = await runChecked(binary, ["cursor-cloud", command, dir, ...args], {
-      env: {
-        ...env,
-        PATH: tools + ":" + env.PATH,
-        ARGMAX_VERIFICATION: "1",
-        ARGMAX_VERIFICATION_HOME: root,
-        ARGMAX_VERIFICATION_CURSOR_BINARY: resolve("scripts/verification/provider-fixture.mjs"),
-        ...(command === "return"
-          ? {}
-          : { ARGMAX_VERIFICATION_CURSOR_PORT: String(server.address().port) }),
-      },
+      env: clientEnv(command === "return"),
       input,
     });
     assert.doesNotMatch(stdout, /brief-private|secret-tool-data/);
@@ -167,15 +195,103 @@ esac
       .split("\n")
       .map((line) => JSON.parse(line));
   };
+  const invoke = async (input) => {
+    const { stdout } = await runChecked(
+      desktop,
+      ["--ignored", "--exact", "hosted::desktop_receipt", "--nocapture"],
+      {
+        env: clientEnv(input.kind === "lookup"),
+        input: JSON.stringify(input),
+      },
+    );
+    assert.doesNotMatch(stdout, /brief-private|briefDigest|desktopRequest|secret-tool-data/);
+    const match = /^hosted=(.*)$/m.exec(stdout);
+    assert.ok(match, stdout);
+    return JSON.parse(match[1]);
+  };
+  const start = {
+    kind: "start",
+    operationId,
+    userId: "42",
+    launch: {
+      provider: "cursor",
+      projectId: "project-1",
+      repository,
+      branch: "main",
+      commit: base,
+      environmentId: "cursor-cloud",
+      brief: "brief-private",
+    },
+  };
+  const refresh = { kind: "refresh", operationId };
+  const lookup = { kind: "lookup", operationId };
   const args = [checkout, repository, base];
-  await assert.rejects(call("start", [checkout, repository, head], "brief-private"), /pushed HEAD/);
-  await assert.rejects(call("start", args, "brief-private"), /Creation uncertain/);
+  if (desktop) {
+    const reject = async (input, code) => {
+      const result = await invoke(input);
+      assert.equal(result.error?.sub_code, code, JSON.stringify(result));
+    };
+    await reject({ ...lookup, operationId: "../checkout" }, "CLOUD_OPERATION_INVALID");
+    await reject(lookup, "CLOUD_RECEIPT_UNAVAILABLE");
+    assert.deepEqual(await invoke({ kind: "account" }), {
+      kind: "account",
+      userId: "42",
+      environmentId: "cursor-cloud",
+    });
+    await reject({ ...start, userId: "99" }, "CLOUD_CURSOR_ACCOUNT_REQUIRED");
+    const change = (fields) => ({ ...start, launch: { ...start.launch, ...fields } });
+    await reject(change({ provider: "codex" }), "CLOUD_HOST_UNSUPPORTED");
+    await reject(change({ commit: head }), "CLOUD_HANDOFF_CHANGED");
+    assert.equal(creates, 0);
+    await reject(start, "CLOUD_LAUNCH_DELIVERY_UNKNOWN");
+    const { run: pending } = await invoke(lookup);
+    assert.deepEqual(pending, {
+      operationId,
+      userId: "42",
+      environmentId: "cursor-cloud",
+      agentId: agent.id,
+      repository,
+      commit: base,
+      runId: null,
+      status: null,
+      live: null,
+    });
+    await reject(change({ brief: "changed" }), "CLOUD_REQUEST_CHANGED");
+    userId++;
+    await reject(refresh, "CLOUD_CURSOR_ACCOUNT_REQUIRED");
+    userId--;
+    agent.repos[0].startingRef = head;
+    await reject(refresh, "CLOUD_RUN_UNCONFIRMED");
+    agent.repos[0].startingRef = base;
+    multiple = true;
+    await reject(refresh, "CLOUD_RUN_UNCONFIRMED");
+    multiple = false;
+    const recovered = await invoke(refresh);
+    assert.deepEqual(recovered, {
+      kind: "run",
+      run: {
+        ...pending,
+        runId: run.id,
+        status: "RUNNING",
+        live: { latestRunId: run.id, agentBranches: [], result: null },
+      },
+    });
+    assert.deepEqual(await invoke(start), recovered);
+    assert.equal(creates, 1);
+    assert.doesNotMatch(await readFile(receipt, "utf8"), /brief-private|secret-tool-data/);
+  } else {
+    await assert.rejects(
+      call("start", [checkout, repository, head], "brief-private"),
+      /pushed HEAD/,
+    );
+    await assert.rejects(call("start", args, "brief-private"), /Creation uncertain/);
+    multiple = true;
+    await assert.rejects(call("status"), /unambiguously/);
+    multiple = false;
+    assert.equal((await call("start", args, "brief-private"))[0].runId, "run-1");
+  }
   assert.equal(JSON.parse(await readFile(receipt, "utf8")).agentId, agent.id);
   assert.equal((await stat(receipt)).mode & 0o777, 0o600);
-  multiple = true;
-  await assert.rejects(call("status"), /unambiguously/);
-  multiple = false;
-  assert.equal((await call("start", args, "brief-private"))[0].runId, "run-1");
   await assert.rejects(call("start", args, "other"), /another request/);
   assert.equal(creates, 1);
   userId++;
@@ -200,6 +316,17 @@ esac
   await call("watch");
   assert.equal(streams, 3);
   agent.latestRunId = "run-other";
+  if (desktop) {
+    const { run: finished } = await invoke(refresh);
+    assert.equal(finished.runId, "run-1");
+    assert.equal(finished.status, "FINISHED");
+    assert.deepEqual(finished.live, {
+      latestRunId: "run-other",
+      agentBranches: [branch],
+      result: "fixture complete",
+    });
+    assert.deepEqual((await invoke(lookup)).run, { ...finished, live: null });
+  }
   await assert.rejects(call("review", [checkout, branch]), /latest finished/);
   agent.latestRunId = run.id;
   run.git.branches[0].repoUrl = "github.com/fixture/other";
@@ -249,8 +376,18 @@ esac
     await readFile(receipt, "utf8"),
     /brief-private|secret-tool-data|fixture complete/,
   );
-  const next = await mkdtemp(join(root, "cancel-"));
-  await call("start", args, "brief-private", next);
+  const createsBeforeCancellationCase = creates;
+  assert.equal(createsBeforeCancellationCase, 1);
+  const cancelId = "1c0cc8cf-a073-43ec-9373-b8a788176849";
+  const next = desktop ? join(root, "cursor-runs", cancelId) : await mkdtemp(join(root, "cancel-"));
+  if (desktop) {
+    const created = await invoke({ ...start, operationId: cancelId });
+    assert.equal(created.run.runId, "run-2");
+    assert.equal(created.run.agentId, agent.id);
+    assert.equal(created.run.status, "RUNNING");
+  } else {
+    await call("start", args, "brief-private", next);
+  }
   await assert.rejects(call("cancel", [], undefined, next), /unconfirmed/);
   assert.equal((await call("cancel", [], undefined, next))[0].status, "CANCELLED");
   await call("cancel", [], undefined, next);
@@ -297,7 +434,19 @@ esac
   assert.equal(await git(checkout, "rev-parse", "HEAD"), base);
   assert.equal(await readFile(receipt, "utf8"), saved);
   assert.equal(await readFile(tripwire, "utf8"), "");
-  console.log(JSON.stringify({ ok: true, base, head, creates, cancels, streams, localBranch }));
+  console.log(
+    JSON.stringify({
+      ok: true,
+      desktop: Boolean(desktop),
+      createsBeforeCancellationCase,
+      base,
+      head,
+      creates,
+      cancels,
+      streams,
+      localBranch,
+    }),
+  );
 } finally {
   server.close();
   await rm(root, { recursive: true, force: true });

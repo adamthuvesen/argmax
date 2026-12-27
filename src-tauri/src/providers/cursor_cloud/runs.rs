@@ -1,6 +1,6 @@
 //! One managed Cloud Agents v1 run per private directory. A lost create
 //! response is recovered by reading the client-assigned agent, never by
-//! starting a replacement. The desktop handoff remains independent.
+//! starting a replacement. The desktop adapter and CLI share this receipt.
 use std::{
     ffi::OsString,
     fs::{self, File},
@@ -17,10 +17,11 @@ use uuid::Uuid;
 use super::{create_request, response_json, RunApi, StatusCode};
 use crate::providers::cloud;
 
+pub(crate) mod desktop;
 mod review;
 mod stream;
 
-pub(super) type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+pub(super) type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
 const USAGE: &str = "argmax cursor-cloud start DIR CHECKOUT OWNER/REPO SHA < brief.txt\nargmax cursor-cloud status|watch|cancel DIR\nargmax cursor-cloud review DIR CHECKOUT BRANCH\nargmax cursor-cloud return DIR CHECKOUT [--create-branch PUSHED_HEAD]";
 const UNKNOWN: &str =
     "Creation uncertain. Keep this directory and use status to recover. Do not send another task.";
@@ -59,8 +60,10 @@ struct Receipt {
     repository: String,
     commit: String,
     brief_digest: [u8; 32],
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    desktop_request: Option<[u8; 32]>,
     run_id: Option<String>,
-    last_status: Option<String>,
+    last_status: Option<HostedStatus>,
     cursor: Option<String>,
     stream_gap: bool,
     review: Option<review::Pin>,
@@ -89,18 +92,29 @@ impl Job<'_> {
 struct Run {
     id: String,
     agent_id: String,
-    status: String,
+    status: HostedStatus,
     result: Option<String>,
     git: Option<Value>,
 }
 
-impl Run {
-    fn active(&self) -> Result<bool> {
-        match self.status.as_str() {
-            "CREATING" | "RUNNING" | "WAITING_FOR_BACKGROUND_WORK" => Ok(true),
-            "FINISHED" | "ERROR" | "CANCELLED" | "EXPIRED" => Ok(false),
-            _ => Err("Unknown cloud run status.".into()),
-        }
+#[derive(Clone, Copy, PartialEq, Eq, Deserialize, Serialize, specta::Type)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum HostedStatus {
+    Creating,
+    Running,
+    WaitingForBackgroundWork,
+    Finished,
+    Error,
+    Cancelled,
+    Expired,
+}
+
+impl HostedStatus {
+    fn active(self) -> bool {
+        matches!(
+            self,
+            Self::Creating | Self::Running | Self::WaitingForBackgroundWork
+        )
     }
 }
 
@@ -115,6 +129,36 @@ fn checked_id<'a>(id: &'a str, prefix: &str) -> Result<&'a str> {
         return Err("Invalid cloud identifier.".into());
     }
     Ok(id)
+}
+
+fn open_receipt(directory: &Path) -> Result<(File, Option<Receipt>)> {
+    let metadata = fs::symlink_metadata(directory)?;
+    if !metadata.is_dir() || metadata.mode() & 0o077 != 0 {
+        return Err("Use a private directory created with mktemp -d.".into());
+    }
+    let lock = File::open(directory)?;
+    lock.try_lock()
+        .map_err(|_| "Another command is using this receipt. Stop watching first.")?;
+    let path = directory.join("cursor-run.json");
+    let saved: Option<Receipt> = if path.try_exists()? {
+        let meta = fs::symlink_metadata(&path)?;
+        if !meta.is_file() || meta.mode() & 0o077 != 0 || meta.len() > 65536 {
+            return Err("Expected a private, regular run receipt.".into());
+        }
+        Some(serde_json::from_reader(File::open(path)?)?)
+    } else {
+        None
+    };
+    Ok((lock, saved))
+}
+
+impl RunApi {
+    async fn user_id(&self) -> Result<u64> {
+        let me: Value = self.read("me").await?;
+        me["userId"]
+            .as_u64()
+            .ok_or_else(|| "A user-scoped Cloud Agents key is required.".into())
+    }
 }
 
 async fn execute(args: &[OsString]) -> Result<Value> {
@@ -133,25 +177,10 @@ async fn execute(args: &[OsString]) -> Result<Value> {
     {
         return Err(USAGE.into());
     }
-    let metadata = fs::symlink_metadata(directory)?;
-    if !metadata.is_dir() || metadata.mode() & 0o077 != 0 {
-        return Err("Use a private directory created with mktemp -d.".into());
-    }
-    let lock = File::open(directory)?;
-    lock.try_lock()
-        .map_err(|_| "Another command is using this receipt. Stop watching first.")?;
-    let path = directory.join("cursor-run.json");
-    let saved: Option<Receipt> = if path.try_exists()? {
-        let meta = fs::symlink_metadata(&path)?;
-        if !meta.is_file() || meta.mode() & 0o077 != 0 || meta.len() > 65536 {
-            return Err("Expected a private, regular run receipt.".into());
-        }
-        Some(serde_json::from_reader(File::open(path)?)?)
-    } else if command == "start" {
-        None
-    } else {
+    let (lock, saved) = open_receipt(directory)?;
+    if saved.is_none() && command != "start" {
         return Err("No run receipt in this directory.".into());
-    };
+    }
     // A reviewed Git commit can be recovered even after account access expires.
     // This path never builds an API client or updates the provider receipt.
     if local_return {
@@ -162,10 +191,7 @@ async fn execute(args: &[OsString]) -> Result<Value> {
     }
 
     let api = RunApi::connect()?;
-    let me: Value = api.read("me").await?;
-    let user_id = me["userId"]
-        .as_u64()
-        .ok_or("A user-scoped Cloud Agents key is required.")?;
+    let user_id = api.user_id().await?;
     let existing = saved.is_some();
     let receipt = match saved {
         Some(receipt) => receipt,
@@ -183,16 +209,14 @@ async fn execute(args: &[OsString]) -> Result<Value> {
     if command == "start" {
         job.start(&api, rest, existing).await?;
     }
-    let latest = job.agent(&api, &agent).await?;
-    let id = job.run_id(&api, &agent, &latest).await?;
-    let path = format!("{agent}/runs/{id}");
+    let (latest, id, path) = job.resolve(&api, &agent).await?;
     let stream = if command == "watch" {
         Some(job.watch(&api, &path, &id).await?)
     } else {
         None
     };
     let mut run = job.run(&api, &path, &id).await?;
-    if command == "cancel" && run.active()? {
+    if command == "cancel" && run.status.active() {
         let response = api.post(&format!("{path}/cancel"))?.send().await;
         if let Ok(response) = response {
             if !response.status().is_success() && response.status() != StatusCode::CONFLICT {
@@ -204,7 +228,7 @@ async fn execute(args: &[OsString]) -> Result<Value> {
             }
         }
         run = job.run(&api, &path, &id).await?;
-        if run.active()? {
+        if run.status.active() {
             return Err("Cancellation unconfirmed. Check status.".into());
         }
     }
@@ -235,18 +259,23 @@ impl Receipt {
         if rest[1] != snapshot.repository.as_str() || rest[2] != snapshot.commit.as_str() {
             return Err("The checkout must match the requested repository and pushed HEAD.".into());
         }
-        Ok(Self {
+        Ok(Self::new(user_id, snapshot))
+    }
+
+    fn new(user_id: u64, snapshot: cloud::CheckoutSnapshot) -> Self {
+        Self {
             agent_id: format!("bc-{}", Uuid::new_v4()),
             user_id,
             repository: snapshot.repository,
             commit: snapshot.commit,
             brief_digest: [0; 32],
+            desktop_request: None,
             run_id: None,
             last_status: None,
             cursor: None,
             stream_gap: false,
             review: None,
-        })
+        }
     }
 }
 
@@ -254,11 +283,12 @@ impl Job<'_> {
     async fn start(&mut self, api: &RunApi, rest: &[OsString], existing: bool) -> Result<()> {
         let mut brief = String::new();
         std::io::stdin().take(262145).read_to_string(&mut brief)?;
+
         if brief.trim().is_empty() || brief.len() > 262144 || brief.contains('\0') {
             return Err("Supply a nonempty UTF-8 brief of at most 256 KiB.".into());
         }
-        let digest: [u8; 32] = Sha256::digest(brief.as_bytes()).into();
         if existing {
+            let digest: [u8; 32] = Sha256::digest(brief.as_bytes()).into();
             if digest != self.receipt.brief_digest
                 || rest[1] != self.receipt.repository.as_str()
                 || rest[2] != self.receipt.commit.as_str()
@@ -268,13 +298,17 @@ impl Job<'_> {
             return Ok(());
         }
 
-        self.receipt.brief_digest = digest;
+        self.create(api, &brief).await
+    }
+
+    async fn create(&mut self, api: &RunApi, brief: &str) -> Result<()> {
+        self.receipt.brief_digest = Sha256::digest(brief.as_bytes()).into();
         self.save()?;
         let url = format!("https://github.com/{}", self.receipt.repository);
         let body = create_request(
             &url,
             &self.receipt.commit,
-            &brief,
+            brief,
             Some(&self.receipt.agent_id),
         );
         let response = api
@@ -301,6 +335,13 @@ impl Job<'_> {
         self.receipt.run_id = Some(checked_id(&created.run.id, "run-")?.into());
         self.save()?;
         Ok(())
+    }
+
+    async fn resolve(&mut self, api: &RunApi, agent: &str) -> Result<(String, String, String)> {
+        let latest = self.agent(api, agent).await?;
+        let id = self.run_id(api, agent, &latest).await?;
+        let path = format!("{agent}/runs/{id}");
+        Ok((latest, id, path))
     }
 
     async fn run_id(&mut self, api: &RunApi, agent: &str, latest: &str) -> Result<String> {
@@ -350,9 +391,8 @@ impl Job<'_> {
         if run.agent_id != self.receipt.agent_id || run.id != id {
             return Err("Run identity mismatch.".into());
         }
-        run.active()?;
-        if self.receipt.last_status.as_deref() != Some(run.status.as_str()) {
-            self.receipt.last_status = Some(run.status.clone());
+        if self.receipt.last_status != Some(run.status) {
+            self.receipt.last_status = Some(run.status);
             self.save()?;
         }
         Ok(run)
@@ -395,6 +435,7 @@ mod tests {
             repository: "fixture/hosted".into(),
             commit: "a".repeat(40),
             brief_digest: [0; 32],
+            desktop_request: None,
             run_id: None,
             cursor: None,
             last_status: None,

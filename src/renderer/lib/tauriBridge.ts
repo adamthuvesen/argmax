@@ -14,6 +14,7 @@ import type {
   BrowserPageCommandEvent,
   BrowserStateEvent,
   BrowserTabInfo,
+  CloudHostedInput,
   CloudLaunchInput,
   CloudPrepareInput,
   DashboardDelta,
@@ -338,6 +339,7 @@ function createArgmaxApi(transport: BridgeTransport): ArgmaxApi {
     },
     cloud: {
       prepare: (input: CloudPrepareInput) => invokeCommand("cloud:prepare", input),
+      hosted: (input: CloudHostedInput) => invokeCommand("cloud:hosted", input),
       launch: (input: CloudLaunchInput) => invokeCommand("cloud:launch", input),
     },
     attachments: {

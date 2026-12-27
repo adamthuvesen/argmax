@@ -46,7 +46,7 @@ export function checkpointActions():
   return window.argmax?.checkpoints;
 }
 
-export function cloudActions(): Actions<"cloud", "launch"> | undefined {
+export function cloudActions(): Actions<"cloud", "launch" | "hosted"> | undefined {
   return window.argmax?.cloud;
 }
 

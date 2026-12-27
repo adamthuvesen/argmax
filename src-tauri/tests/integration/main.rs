@@ -12,6 +12,8 @@ mod arcs;
 mod git_exec;
 mod git_review;
 mod health_smoke;
+#[cfg(feature = "verification")]
+mod hosted;
 mod ipc_inventory;
 mod multitask;
 mod provider_real_cli;

@@ -146,6 +146,8 @@ A post-commit push hint asks the subscribed timeline to read its durable feed. T
 
 [SessionTimelines](../src/renderer/lib/sessionTimelines.ts) retains transcripts per session, with caps. Late reads cannot restore an evicted history, and live pushes take precedence over stale copies. Dashboard metadata holds no second copy.
 
+[The snapshot merge](../src/renderer/lib/snapshot.ts) still checks row cursors and IDs on each append. For a tail that has passed eviction and supersession checks, it remembers how many more answer chunks the fullest session can accept. A batch of strictly newer answer chunks within that bound skips both history passes. Completions, other event types, replacements, and batches over the bound take the full merge path. The bound belongs to the immutable event array, so filtering or replacing that array discards it.
+
 [SessionConversation](../src/renderer/components/SessionConversation.tsx) mounts nested tail windows (`CONVERSATION_WINDOW`, then per-turn and per-group limits), each with a Show earlier control. The nesting matters for a provider that keeps one turn open for hours. Without it, one long turn re-reconciled thousands of subtrees on every delta.
 
 The outer window fills after the first paint. An opened chat mounts its last `FIRST_PAINT_ITEMS` items, and each later frame mounts `MOUNT_GROWTH_STEP` more above them, in a transition, until the window is full. Following places the latest prompt at the top of the viewport, so the first frame shows all that the reader can see. The restore window (`data-restoring`) stays open until the fill ends, so rows that mount late do not play their entrance motion. Rules for the fill:

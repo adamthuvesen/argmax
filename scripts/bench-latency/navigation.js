@@ -13,7 +13,10 @@ const h1 = () =>
     .map((e) => e.textContent.trim())
     .join("|");
 const overlays = () => $$("[role=listbox],[role=menu],[role=dialog],[role=tooltip]").length;
-const rowsAll = () => $$(".session-link").filter((e) => !/archived/.test(e.title));
+const rowsAll = () =>
+  $$(".session-row[data-workspace-id] .session-link").filter(
+    (e) => e.dataset.status !== "archived",
+  );
 const expandAll = async () => {
   for (const b of $$("[aria-label^='Show '][aria-label$=' chats']"))
     if (!/Archived/.test(b.getAttribute("aria-label"))) {
@@ -26,20 +29,30 @@ const expandAll = async () => {
     await P.sleep(100);
   }
 };
-const activeTitle = () =>
-  (rowsAll().find((r) => /in view/.test(r.title))?.title ?? "").split(" — ")[0];
-const openRow = (row) => {
-  const t = row.title.split(" — ")[0];
-  row.click();
-  return t;
+const workspaceId = (row) => row.closest(".session-row").dataset.workspaceId;
+const activeWorkspace = () => $('.session-row[data-active="true"]')?.dataset.workspaceId;
+const sessionReady = (row) => {
+  const target = workspaceId(row);
+  return () => {
+    if (activeWorkspace() !== target) return false;
+    // During backfill retained rows still have layout, even though the list is
+    // hidden. Wait for reveal in the focused pane, not for the later window fill.
+    const list = $(
+      '.session-multigrid-cell[data-focused="true"] .conversation-scroll:not([data-loading="true"]) > .conversation-list',
+    );
+    return (
+      !!list &&
+      Array.from(list.querySelectorAll(".chat-bubble, .turn-block, .user-message-group")).some(
+        (el) => vis(el) && getComputedStyle(el).visibility === "visible",
+      )
+    );
+  };
 };
-const sessionReady = (t) => () =>
-  activeTitle() === t && $$(".chat-bubble, .turn-block, .user-message-group").length > 0;
 const goHome = async () => {
   P.key("Escape");
   await P.sleep(150);
   const r = rowsAll()[0];
-  if (r && activeTitle() !== r.title.split(" — ")[0]) {
+  if (r && activeWorkspace() !== workspaceId(r)) {
     r.click();
   }
   await P.sleep(500);
@@ -167,8 +180,7 @@ await scen("session.switch.first-visit", async () => {
   const rows = rowsAll();
   for (let i = 1; i < rows.length && runs.length < Math.max(N, 12); i++) {
     const row = rowsAll()[i];
-    const t = row.title.split(" — ")[0];
-    runs.push(await P.measure("x", () => row.click(), sessionReady(t)));
+    runs.push(await P.measure("x", () => row.click(), sessionReady(row)));
     await P.sleep(300);
   }
   return runs;
@@ -177,12 +189,11 @@ await scen("session.switch.revisit", async () => {
   const runs = [];
   for (let i = 0; i < N * 2; i++) {
     const row = rowsAll()[i % 2];
-    const t = row.title.split(" — ")[0];
-    if (activeTitle() === t) {
+    if (activeWorkspace() === workspaceId(row)) {
       rowsAll()[(i + 1) % 2].click();
       await P.sleep(600);
     }
-    runs.push(await P.measure("x", () => row.click(), sessionReady(t)));
+    runs.push(await P.measure("x", () => row.click(), sessionReady(row)));
     await P.sleep(300);
   }
   return runs;
@@ -195,7 +206,7 @@ if (arg?.longTitle)
       const other = rowsAll().find((r) => r !== row);
       other.click();
       await P.sleep(700);
-      runs.push(await P.measure("x", () => row.click(), sessionReady(arg.longTitle)));
+      runs.push(await P.measure("x", () => row.click(), sessionReady(row)));
     }
     return runs;
   });
@@ -352,11 +363,11 @@ for (const tab of ["Changes", "Files", "Terminal", "Pull requests"]) {
   await scen("workspace.tab." + tab, async () => {
     const runs = [];
     const row = rowsAll()[0];
-    const t = row.title.split(" — ")[0];
+    const ready = sessionReady(row);
     rowsAll()[1].click();
     await P.sleep(700);
     row.click();
-    for (let k = 0; k < 100 && !sessionReady(t)(); k++) await P.sleep(50);
+    for (let k = 0; k < 100 && !ready(); k++) await P.sleep(50);
     await P.sleep(800);
     // An open workspace tab carries a "Close <tab>" button; that is the shown signal and the closer.
     const closer = () => lab("Close " + tab);

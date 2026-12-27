@@ -85,6 +85,13 @@ fix the filters in `precheck.mjs` and `.github/workflows/ci.yml`.
 
 ### CI execution
 
+Path detection releases the applicable jobs together. A main push needs
+every check, so it does not fetch Git history to classify files. Static
+checks share their install with the existing renderer build and bundle
+budget on JS changes. Native work can start before a lint failure, so track
+total runner time along with verdict time. The final job still waits for
+all selected checks, including both dependency audits.
+
 CI distributes the complete Vitest suite across eight shards. The first shard
 also runs the performance budgets. The js-static job runs `npm run check`
 with no lint cache.
@@ -97,6 +104,27 @@ the existing binary so this list remains complete. CI enables incremental
 compilation for both tests and Clippy and
 omits debug symbols through environment overrides. Local Cargo profiles retain
 their existing debug information.
+
+A fresh checkout makes even unchanged sources newer than a cached build.
+Before compiling, each Rust lane compares tracked inputs with a manifest in
+its restored target directory. Only identical paths, contents and modes get
+their original timestamp. A changed path set or missing manifest keeps the
+checkout times. Cargo still checks fingerprints and runs every test. The
+unit lane checks that an unchanged test reruns and a planted defect fails.
+
+On [main #263](https://github.com/adamthuvesen/argmax/actions/runs/52131995561/job/161201168058)
+the unit lane restored a build but recompiled all four workspace crates
+in 39 s. A later push cancelled the run. To isolate checkout overhead on
+Linux at 3e3cb12f, touch tracked files in a disposable checkout before
+each warm `cargo test --locked -p argmax-store --lib --no-run` invocation.
+Alternate unmodified checkout times with the restore step, including its
+cost. After a warmup pair that overlapped the initial build, five pairs
+on a shared four-CPU machine took 29.59 s median (27.03–36.48) and 3.41 s
+(1.58–3.51), respectively. Three workspace crates rebuilt in each control
+and zero in each restored run. These measure local build time only.
+Compare elapsed time and summed job seconds on the same hosted gates.
+[Full PR #262](https://github.com/adamthuvesen/argmax/actions/runs/52127430701)
+took 487 s elapsed, 6 s before the first job, and 24.65 runner-minutes.
 
 Each Rust lane caches dependencies, workspace artifacts, and incremental
 state by platform, lane, dependency inputs and workspace contents. Main

@@ -39,6 +39,7 @@ import { SCRATCH_PROJECT_ID } from "../../shared/types.js";
 import { APP_VERSION } from "../../shared/appVersion.js";
 import { useDismissOnOutsideOrEscape } from "../hooks/useDismissOnOutsideOrEscape.js";
 import { useAnchoredPopover } from "../hooks/useAnchoredPopover.js";
+import { DecisionInbox } from "./DecisionInbox.js";
 import { PickerLead } from "./PickerLead.js";
 import { WORKSPACE_DRAG_MIME } from "../lib/gridState.js";
 import { isInArchivedSection } from "../lib/archivedSection.js";
@@ -244,6 +245,7 @@ export function Sidebar({
   onOpenLauncher,
   onOpenProject,
   onOpenWorkspaceChat,
+  onOpenDecision,
   onOpenBrowser,
   onOpenClaudeArtifacts,
   onOpenArc,
@@ -283,6 +285,7 @@ export function Sidebar({
   onOpenInWindow?: (workspaceId: string) => void;
   onOpenLauncher: () => void;
   onOpenProject: (projectId: string) => void;
+  onOpenDecision?: (sessionId: string) => void;
   onOpenWorkspaceChat: (workspaceId: string, modifiers: WorkspaceClickModifiers) => void;
   onOpenBrowser?: () => void;
   onOpenClaudeArtifacts?: () => void;
@@ -1801,6 +1804,9 @@ export function Sidebar({
 
         <div className="project-list-scroll scroll-fade">
           <div className="project-list">
+            {onOpenDecision && snapshot.approvals.length > 0 ? (
+              <DecisionInbox snapshot={snapshot} onOpen={onOpenDecision} />
+            ) : null}
             {viewMode !== "projects" && leadListGroupKey === null ? (
               <div className="rail-heading" data-testid="rail-heading">
                 {sidebarActions}

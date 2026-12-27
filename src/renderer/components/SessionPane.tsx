@@ -329,6 +329,21 @@ export function SessionPane({
     preloadChanges: isFocused,
     sessionId,
   });
+  const [decisionReview, setDecisionReview] = useState<{
+    id: string;
+    trigger: HTMLButtonElement;
+  } | null>(null);
+  const reviewingDecision =
+    decisionReview &&
+    visibleApprovals.some((item) => item.id === decisionReview.id && item.status === "pending");
+  useEffect(() => {
+    if (!decisionReview) return;
+    if (!reviewState.isPanelOpen || !reviewingDecision) {
+      if (isFocused && reviewingDecision && decisionReview.trigger.isConnected)
+        decisionReview.trigger.focus();
+      setDecisionReview(null);
+    }
+  }, [decisionReview, reviewState.isPanelOpen, reviewingDecision, isFocused]);
   const [isLogOpen, setIsLogOpen] = useState(false);
   const [isReviewExpanded, setIsReviewExpanded] = useState(false);
   useEffect(() => {
@@ -834,6 +849,28 @@ export function SessionPane({
       ) : null}
       <div className="session-main-column">
         <SessionConversation
+          approvalSurface={
+            visibleApprovals.length ? (
+              <ApprovalSurface
+                approvals={visibleApprovals}
+                review={
+                  workspace?.kind === "git"
+                    ? {
+                        branch: workspace.branch,
+                        base: workspace.baseRef,
+                        onOpen: (id, trigger) => {
+                          setDecisionReview({ id, trigger });
+                          reviewState.projectFolderChanges?.clearSelection();
+                          reviewState.openChangesPanel();
+                        },
+                      }
+                    : undefined
+                }
+                events={visibleEvents}
+                onResolveApproval={onResolveApproval}
+              />
+            ) : null
+          }
           isFocused={isFocused}
           chatFontSize={chatFontSize}
           checks={checks}
@@ -888,12 +925,6 @@ export function SessionPane({
           goalMaxTurns={goalMaxTurns}
           revertEnabled={revertEnabled}
         />
-
-        <ApprovalSurface
-          approvals={visibleApprovals}
-          events={visibleEvents}
-          onResolveApproval={onResolveApproval}
-        />
       </div>
       {reviewState.isPanelOpen ? (
         <Suspense fallback={null}>
@@ -922,6 +953,7 @@ export function SessionPane({
             isFocused={isFocused}
             onAddDiffNote={session ? handleAddDiffNote : undefined}
             isExpanded={isReviewExpanded}
+            returningToApproval={Boolean(reviewingDecision)}
             onToggleExpanded={() => setIsReviewExpanded((expanded) => !expanded)}
             onResizePanelMouseDown={isReviewExpanded ? undefined : onReviewPanelResizeMouseDown}
           />

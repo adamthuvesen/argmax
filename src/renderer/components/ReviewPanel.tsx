@@ -1,5 +1,8 @@
+import { executionHostLabel } from "../data/bridgeActions.js";
 import {
   Bot,
+  GitBranch,
+  ShieldQuestion,
   ChevronDown,
   ChevronRight,
   Copy,
@@ -1244,6 +1247,7 @@ export function ReviewPanel({
   onAddDiffNote,
   onResizePanelMouseDown,
   isExpanded = false,
+  returningToApproval = false,
   onToggleExpanded,
   review,
 }: {
@@ -1253,6 +1257,7 @@ export function ReviewPanel({
   onAddDiffNote?: (input: DiffNoteInput) => void;
   onResizePanelMouseDown?: (event: ReactMouseEvent) => void;
   isExpanded?: boolean;
+  returningToApproval?: boolean;
   onToggleExpanded?: () => void;
   review: ReviewState;
 }): JSX.Element {
@@ -1333,6 +1338,16 @@ export function ReviewPanel({
   });
   const activeTabId = tabs?.paneTabIds[tabs.activeIndex] ?? null;
   const panelElementRef = useRef<HTMLElement>(null);
+  const returnRef = useRef<HTMLButtonElement>(null);
+  const scope =
+    review.mode === "changes" &&
+    !review.projectFolderChanges?.selection &&
+    agents?.workspace?.kind === "git"
+      ? agents.workspace
+      : null;
+  useEffect(() => {
+    if (returningToApproval) returnRef.current?.focus();
+  }, [returningToApproval]);
   useEffect(() => {
     if (!tabs || !isFocused) return;
     registerReviewFileTabCloseHandler(() => {
@@ -1571,6 +1586,27 @@ export function ReviewPanel({
               <PanelRightClose size={16} strokeWidth={1.75} />
             </button>
           </div>
+          {returningToApproval || scope ? (
+            <div className="decision-return">
+              {returningToApproval ? (
+                <button type="button" ref={returnRef} onClick={review.closePanel}>
+                  <ShieldQuestion size={15} aria-hidden="true" />
+                  Back to approval
+                </button>
+              ) : null}
+              {scope ? (
+                <span className="decision-source" title={scope.path}>
+                  <GitBranch size={14} aria-hidden="true" />
+                  <span>
+                    {executionHostLabel()} ·{" "}
+                    {scope.branch === scope.baseRef
+                      ? `Changes on ${scope.branch}`
+                      : `${scope.branch} vs ${scope.baseRef}`}
+                  </span>
+                </span>
+              ) : null}
+            </div>
+          ) : null}
           <FileTabStrip state={review.workspaceFiles} hideTabs />
         </>
       ) : null}

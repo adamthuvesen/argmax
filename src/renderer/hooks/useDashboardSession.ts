@@ -18,12 +18,13 @@ import type {
   WorkspaceSummary,
 } from "../../shared/types.js";
 import { SCRATCH_PROJECT_ID } from "../../shared/types.js";
-import { errorMessage } from "../../shared/error.js";
+import { errorMessage, errorSubCode } from "../../shared/error.js";
 import { logger } from "../../shared/logger.js";
 import { decodeTimelineEvent } from "../lib/canonicalTimeline.js";
 import { emptySnapshot, mergeDashboardDelta, mergeProjectSummary } from "../lib/snapshot.js";
 import { SessionTimelines } from "../lib/sessionTimelines.js";
 import { sessionMoveDestination, type SessionMoveDestination } from "../lib/projectMove.js";
+import { uncertainApprovalResponse } from "../lib/approvalAction.js";
 import { chatSessionFor } from "../lib/workspaceChat.js";
 
 function isTerminalTimelineEvent(event: TimelineEvent): boolean {
@@ -206,7 +207,17 @@ export function useDashboardSession(
     workspaces: Set<string>;
     metadata: DashboardSnapshot;
   } | null>(null);
-  const resolveApprovalTokens = useRef(new Map<string, number>());
+  const submittingApprovals = useRef(new Set<string>());
+  // A lost acknowledgement must survive a pane remount or a second
+  // surface. Only the host can settle this request now.
+  const unconfirmedApprovals = useRef(new Map<string, Error>());
+  useEffect(() => {
+    for (const id of unconfirmedApprovals.current.keys()) {
+      if (!snapshot.approvals.some((item) => item.id === id && item.status === "pending")) {
+        unconfirmedApprovals.current.delete(id);
+      }
+    }
+  }, [snapshot.approvals]);
   const pendingSelectionRef = useRef<{ sessionId: string; workspaceId: string } | null>(null);
 
   const registerLaunchedSession = useCallback(
@@ -933,20 +944,24 @@ export function useDashboardSession(
 
   const resolveApproval = useCallback(
     async (approvalId: string, status: "approved" | "rejected"): Promise<void> => {
-      const token = (resolveApprovalTokens.current.get(approvalId) ?? 0) + 1;
-      resolveApprovalTokens.current.set(approvalId, token);
-
-      if (!window.argmax) {
-        resolveApprovalTokens.current.delete(approvalId);
-        throw new Error("Approvals are unavailable in preview mode.");
+      if (!window.argmax) throw new Error("Approvals are unavailable in preview mode.");
+      if (
+        !snapshotRef.current.approvals.some(
+          (item) => item.id === approvalId && item.status === "pending",
+        )
+      ) {
+        throw new Error("This request is no longer pending.");
       }
-
+      // The pane can remount during a response, and Details can show a
+      // second copy. Protect the bridge call, not just the clicked button.
+      const unconfirmed = unconfirmedApprovals.current.get(approvalId);
+      if (unconfirmed) throw unconfirmed;
+      if (submittingApprovals.current.has(approvalId)) {
+        throw new Error("A response is already in progress.");
+      }
+      submittingApprovals.current.add(approvalId);
       try {
         const resolved = await window.argmax.approvals.resolve({ approvalId, status });
-        if (token !== resolveApprovalTokens.current.get(approvalId)) {
-          return;
-        }
-        resolveApprovalTokens.current.delete(approvalId);
         // Keep the pending request visible until the backend acknowledges the
         // decision. The returned row is authoritative and can update the card
         // before the pending-list refresh removes it.
@@ -958,12 +973,15 @@ export function useDashboardSession(
         }));
         await refresh();
       } catch (error) {
-        if (token !== resolveApprovalTokens.current.get(approvalId)) {
-          return;
+        if (uncertainApprovalResponse(error)) {
+          unconfirmedApprovals.current.set(
+            approvalId,
+            Object.assign(new Error("Response unconfirmed."), { sub_code: errorSubCode(error) }),
+          );
         }
-        resolveApprovalTokens.current.delete(approvalId);
-        onErrorToastRef.current?.(errorMessage(error) || "Could not resolve approval.");
         throw error;
+      } finally {
+        submittingApprovals.current.delete(approvalId);
       }
     },
     [refresh],

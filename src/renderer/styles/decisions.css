@@ -1,0 +1,266 @@
+/* Decisions use the app's type scale and intensity preferences. Keep the
+   action color separate from the severity of the request. */
+.decision-inbox,
+.decision-return,
+.approval-surface {
+  --decision-label: var(--text-sm);
+  --decision-body: var(--text-base);
+  --decision-edge: color-mix(in oklab, var(--text) 17%, var(--panel));
+  --decision-ink: color-mix(in oklab, var(--text) 80%, var(--muted-strong));
+  min-width: 0;
+  color: var(--text);
+  font-size: var(--decision-body);
+}
+.decision-inbox {
+  display: grid;
+  gap: var(--space-1);
+  margin: var(--space-2) 0 var(--space-3);
+}
+.decision-heading,
+.approval-heading,
+.approval-location,
+.decision-return {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--decision-label);
+  color: var(--muted-strong);
+}
+.decision-heading {
+  padding: 0 var(--space-2_5);
+  font-weight: var(--weight-medium);
+  color: var(--decision-ink);
+}
+.decision-heading span,
+.approval-risk {
+  padding: 1px var(--space-1_5);
+  border-radius: var(--radius-control);
+  background: color-mix(in oklab, var(--risk, var(--amber)) 14%, transparent);
+  color: var(--decision-ink);
+}
+.decision-entry {
+  display: flex;
+  align-items: flex-start;
+  text-align: left;
+  min-width: 0;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-2_5);
+  background: color-mix(in oklab, var(--amber) 8%, transparent);
+  border: 1px solid transparent;
+  color: var(--text);
+  border-radius: var(--radius-control);
+  cursor: pointer;
+}
+.decision-entry > span {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+.decision-entry strong,
+.decision-entry span span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.decision-entry strong {
+  font-size: var(--decision-body);
+  font-weight: var(--weight-medium);
+}
+.decision-entry span span {
+  font-size: var(--decision-label);
+  color: var(--muted-strong);
+}
+.decision-entry svg {
+  flex: none;
+  margin-top: 1px;
+  color: var(--amber);
+}
+.decision-entry:hover {
+  background: color-mix(in oklab, var(--amber) 14%, transparent);
+}
+.approval-surface {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  margin-inline: var(--session-inline-padding, 0px) var(--session-inline-padding-end, 0px);
+  margin-top: var(--space-2);
+  padding: 1px;
+  max-height: min(40vh, 360px);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.approval-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2_5);
+  padding: var(--space-4);
+  border: 1px solid var(--decision-edge);
+  border-radius: var(--radius-chat);
+  background: var(--panel);
+}
+.approval-row[data-risk="high"] {
+  --risk: var(--rose);
+}
+.approval-row[data-risk="medium"] {
+  --risk: var(--amber);
+}
+.approval-row[data-risk="low"] {
+  --risk: var(--sage);
+}
+.approval-heading,
+.approval-actions,
+.decision-return {
+  flex-wrap: wrap;
+}
+.approval-heading svg {
+  color: var(--risk);
+}
+.approval-heading strong {
+  font-size: var(--text-base-plus);
+  font-weight: var(--weight-medium);
+  color: var(--text);
+}
+.approval-risk {
+  margin-left: auto;
+  text-transform: capitalize;
+}
+.approval-details {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-2);
+}
+.approval-command,
+.approval-location code,
+.approval-args dd,
+.approval-reason,
+.approval-status {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  min-width: 0;
+}
+.approval-command,
+.approval-location code {
+  font-family: var(--font-mono);
+  font-size: inherit;
+  line-height: 1.55;
+}
+.approval-command {
+  border-radius: var(--radius-control);
+  padding: var(--space-2) var(--space-3);
+  background: var(--review-sidebar);
+}
+.approval-args {
+  gap: 0 var(--space-2_5);
+}
+.approval-reason {
+  margin: 0;
+  color: var(--decision-ink);
+  line-height: 1.5;
+}
+.approval-location {
+  align-items: baseline;
+}
+.approval-location svg {
+  align-self: flex-start;
+  margin-top: 2px;
+  flex: none;
+}
+.approval-location span {
+  flex: none;
+}
+.approval-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+.approval-status {
+  font-size: var(--decision-label);
+  color: var(--decision-ink);
+  flex-basis: 100%;
+}
+.approval-status:empty {
+  display: none;
+}
+.approval-actions button,
+.decision-return button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1_5);
+  min-height: 32px;
+  min-width: 80px;
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-control);
+  color: var(--text);
+  font-size: var(--decision-body);
+  font-weight: var(--weight-medium);
+  background: var(--panel);
+  cursor: pointer;
+}
+.approval-actions .approval-review,
+.decision-return button {
+  margin-right: auto;
+  padding-inline: var(--space-1);
+  background: transparent;
+  border-color: transparent;
+  color: var(--decision-ink);
+}
+.approval-actions .approval-review {
+  width: fit-content;
+  min-width: min(100%, 152px);
+  max-width: 100%;
+  white-space: nowrap;
+}
+.approval-review span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--muted-strong);
+  font-size: var(--decision-label);
+  font-weight: normal;
+}
+.approval-actions button:hover:not(:disabled),
+.decision-return button:hover {
+  background: var(--row-selected);
+  border-color: var(--decision-edge);
+}
+.approval-actions button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.decision-return {
+  justify-content: space-between;
+  border-bottom: 1px solid var(--line);
+  padding: var(--space-1) var(--space-3);
+  overflow-wrap: anywhere;
+}
+.decision-entry:focus-visible,
+.approval-actions button:focus-visible,
+.decision-return button:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 1px;
+}
+
+.approval-surface + .session-composer-stack {
+  margin-top: var(--space-2_5);
+}
+.approval-actions button:focus-visible {
+  outline-offset: -2px;
+}
+
+.decision-source {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1_5);
+  min-width: 0;
+  line-height: 1.5;
+}
+.decision-source svg {
+  flex: none;
+}
+.decision-source span {
+  overflow-wrap: anywhere;
+  max-height: 4.5em;
+  overflow: auto;
+}

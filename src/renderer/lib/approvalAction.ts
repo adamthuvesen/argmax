@@ -7,7 +7,13 @@
  *  request fills twelve wrapped mono lines with escaped quotes. Chat never
  *  prints tool input that way (see toolArguments), and neither does this.
  */
+import { errorSubCode } from "../../shared/error.js";
 import { toolArguments, type ToolArgument } from "./toolArguments.js";
+
+export function uncertainApprovalResponse(error: unknown): boolean {
+  const code = errorSubCode(error);
+  return code === "REMOTE_OUTCOME_UNKNOWN" || code === "REMOTE_OPERATION_PENDING";
+}
 
 type ApprovalAction = {
   /** The command, or the tool name when the command is a tool request. */

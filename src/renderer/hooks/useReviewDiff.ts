@@ -7,6 +7,8 @@ import { nextDiffContext } from "../lib/diff.js";
 import type { AsyncState } from "./useReviewState.js";
 import { forgetRetained, retainedReply, startRetainedRead } from "../data/retainedReads.js";
 
+const rememberedSelections = new Map<string, string>();
+
 interface UseReviewDiffResult {
   files: ChangedFileSummary[];
   filesState: AsyncState;
@@ -23,6 +25,7 @@ interface UseReviewDiffResult {
 }
 
 export function useReviewDiff(args: {
+  sessionId?: string | null;
   sourceId: string | null;
   sourceKind: ReviewSourceKind | null;
   changedFilesKey: string | null;
@@ -51,6 +54,12 @@ export function useReviewDiff(args: {
     onOpenChanges,
   } = args;
 
+  // A remount restores only a preference. Always validate against this
+  // source’s own changed-file list before requesting any contents.
+  const selectionKey =
+    args.sessionId && sourceId
+      ? JSON.stringify([args.sessionId, sourceKind, sourceId, comparison])
+      : null;
   const [files, setFiles] = useState<ChangedFileSummary[]>([]);
   const [filesState, setFilesState] = useState<AsyncState>("idle");
   const [filesError, setFilesError] = useState<string | null>(null);
@@ -234,9 +243,11 @@ export function useReviewDiff(args: {
       if (currentPath && files.some((file) => file.path === currentPath)) {
         return currentPath;
       }
-      return autoSelectFirstFile ? (files[0]?.path ?? null) : null;
+      if (!autoSelectFirstFile) return null;
+      const previous = selectionKey ? rememberedSelections.get(selectionKey) : undefined;
+      return files.find((file) => file.path === previous)?.path ?? files[0]?.path ?? null;
     });
-  }, [autoSelectFirstFile, files]);
+  }, [autoSelectFirstFile, files, selectionKey]);
 
   const requestedFilePath =
     selectedFilePath ?? (preloadFirstFile ? (files[0]?.path ?? null) : null);
@@ -354,10 +365,18 @@ export function useReviewDiff(args: {
 
   const openFile = useCallback(
     (filePath: string): void => {
+      if (selectionKey) {
+        rememberedSelections.delete(selectionKey);
+        rememberedSelections.set(selectionKey, filePath);
+        if (rememberedSelections.size > 100) {
+          const oldest = rememberedSelections.keys().next().value;
+          if (oldest) rememberedSelections.delete(oldest);
+        }
+      }
       setSelectedFilePath(filePath);
       onOpenChanges();
     },
-    [onOpenChanges],
+    [onOpenChanges, selectionKey],
   );
 
   const refreshChanges = useCallback((): void => {

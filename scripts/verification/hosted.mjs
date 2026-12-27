@@ -129,13 +129,17 @@ try {
     "brew",
     "systemctl",
   ]);
-  // Keep Git's origin identity checks, map only the two network operations
-  // to the disposable local source and disable every other protocol.
+  // Remote reads and lazy blob fetches can only reach the disposable source.
+  // Keep the URL intact for origin identity checks.
   await writeFile(
     join(tools, "git"),
     `#!/bin/sh
 case " $* " in
-*" ls-remote "*|*" fetch "*) exec /usr/bin/git -c protocol.allow=never -c protocol.file.allow=always -c "url.$HOME/source.insteadOf=${url}" "$@" ;;
+*" diff "*)
+  exec /usr/bin/git -c protocol.allow=never -c protocol.file.allow=always -c "url.$HOME/source.insteadOf=${url}" "$@" ;;
+*" ls-remote "*|*" fetch "*)
+  if test -f "$HOME/offline"; then echo remote >> "$HOME/tripwire"; exit 1; fi
+  exec /usr/bin/git -c protocol.allow=never -c protocol.file.allow=always -c "url.$HOME/source.insteadOf=${url}" "$@" ;;
 *) exec /usr/bin/git -c protocol.allow=never "$@" ;;
 esac
 `,
@@ -151,7 +155,9 @@ esac
         ARGMAX_VERIFICATION: "1",
         ARGMAX_VERIFICATION_HOME: root,
         ARGMAX_VERIFICATION_CURSOR_BINARY: resolve("scripts/verification/provider-fixture.mjs"),
-        ARGMAX_VERIFICATION_CURSOR_PORT: String(server.address().port),
+        ...(command === "return"
+          ? {}
+          : { ARGMAX_VERIFICATION_CURSOR_PORT: String(server.address().port) }),
       },
       input,
     });
@@ -206,6 +212,7 @@ esac
     call("review", [checkout, "cursor/unrelated"]),
     /Cannot verify the Git result/,
   );
+  await assert.rejects(call("return", [checkout]), /Review a finished run/);
   const refs = await git(checkout, "show-ref");
   const [review] = await call("review", [checkout, branch]);
   assert.equal(await git(checkout, "show-ref"), refs);
@@ -215,6 +222,27 @@ esac
   assert.doesNotMatch(review.diff, /dirty local file/);
   assert.equal(await readFile(join(checkout, "file.txt"), "utf8"), "dirty local file\n");
   assert.equal(await git(checkout, "rev-parse", "HEAD"), base);
+  // A partial clone can have both commits and neither blob. A fetch by
+  // commit ID alone won't hydrate them. Only online review may do that.
+  const partial = join(root, "partial");
+  await git(source, "config", "uploadpack.allowFilter", "true");
+  await git(
+    root,
+    "clone",
+    "-q",
+    "--no-local",
+    "--filter=blob:none",
+    "--no-checkout",
+    source,
+    partial,
+  );
+  await git(partial, "remote", "set-url", "origin", url);
+  const missingBlobs = () => git(partial, "rev-list", "--objects", "--missing=print", head);
+  assert.match(await missingBlobs(), /^\?/m);
+  await assert.rejects(call("return", [partial]), /Cannot verify the Git result/);
+  assert.match(await missingBlobs(), /^\?/m);
+  assert.deepEqual(await call("review", [partial, branch]), [review]);
+  assert.doesNotMatch(await missingBlobs(), /^\?/m);
   await git(source, "commit", "--allow-empty", "-qm", "later change");
   await assert.rejects(call("review", [checkout, branch]), /HEAD changed/);
   assert.doesNotMatch(
@@ -227,8 +255,49 @@ esac
   assert.equal((await call("cancel", [], undefined, next))[0].status, "CANCELLED");
   await call("cancel", [], undefined, next);
   assert.deepEqual([creates, cancels], [2, 2]);
+
+  // Reopen the review after the remote tip changed and credentials expired.
+  // No API port, Git transport, provider state or fresh checkout is needed.
+  await writeFile(join(root, "offline"), "");
+  const saved = await readFile(receipt, "utf8");
+  const [offline] = await call("return", [checkout]);
+  assert.deepEqual(offline, { ...review, source: "localReview", localBranch: null });
+  const localBranch = "argmax/hosted/" + head;
+  const ref = "refs/heads/" + localBranch;
+  const createBranch = (repo = checkout, expected = head) =>
+    call("return", [repo, "--create-branch", expected]);
+  await assert.rejects(createBranch(checkout, base), /full pushed HEAD/);
+  await assert.rejects(createBranch(checkout, head.slice(0, 8)), /full pushed HEAD/);
+  await git(source, "remote", "add", "origin", "https://github.com/fixture/other");
+  await assert.rejects(createBranch(source), /does not match/);
+  const missing = join(root, "missing");
+  await git(root, "clone", "-q", "--no-local", "--single-branch", "-b", "main", source, missing);
+  await git(missing, "remote", "set-url", "origin", url);
+  const before = await git(missing, "show-ref");
+  await assert.rejects(createBranch(missing), /Cannot verify the Git result/);
+  assert.equal(await git(missing, "show-ref"), before);
+  const other = join(root, "linked");
+  await git(checkout, "worktree", "add", "--detach", other, base);
+  await git(other, "symbolic-ref", "HEAD", ref);
+  await assert.rejects(createBranch(), /worktree already uses/);
+  await git(other, "symbolic-ref", "HEAD", "refs/heads/unborn");
+  assert.equal(await git(checkout, "show-ref"), refs);
+  const [created] = await createBranch();
+  assert.deepEqual(created, { ...offline, localBranch });
+  assert.equal(await git(checkout, "rev-parse", ref), head);
+  assert.deepEqual(await createBranch(), [created]); // new client after a lost reply
+  assert.equal(await git(checkout, "rev-parse", "HEAD"), base);
+  assert.equal(await git(checkout, "diff", "--cached"), "");
+  assert.equal(await readFile(join(checkout, "file.txt"), "utf8"), "dirty local file\n");
+  await git(checkout, "update-ref", ref, base, head);
+  await assert.rejects(createBranch(), /branch has moved/);
+  assert.equal(await git(checkout, "rev-parse", ref), base);
+  await git(checkout, "symbolic-ref", ref, "refs/heads/main");
+  await assert.rejects(createBranch(), /symbolic reference/);
+  assert.equal(await git(checkout, "rev-parse", "HEAD"), base);
+  assert.equal(await readFile(receipt, "utf8"), saved);
   assert.equal(await readFile(tripwire, "utf8"), "");
-  console.log(JSON.stringify({ ok: true, base, head, creates, cancels, streams }));
+  console.log(JSON.stringify({ ok: true, base, head, creates, cancels, streams, localBranch }));
 } finally {
   server.close();
   await rm(root, { recursive: true, force: true });

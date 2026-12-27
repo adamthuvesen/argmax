@@ -33,9 +33,9 @@ cargo build --locked --manifest-path src-tauri/Cargo.toml --features verificatio
 node scripts/verification/hosted.mjs
 ```
 
-Each command starts a fresh process. The fixture disconnects after accepting a create, replays part of a stream, expires the cursor, then checks the real Git diff, branch drift, account changes and cancellation. It uses a disposable home, a loopback server with a fixed dummy key and local Git repositories. A verification build refuses live hosted requests.
+Each command starts a fresh process. The fixture disconnects after accepting a create, replays part of a stream, expires the cursor, then checks the real Git diff, branch drift, account changes and cancellation. It uses a disposable home, a loopback server with a fixed dummy key and local Git repositories. A verification build refuses live hosted requests. The fixture then removes the API port, blocks Git transport and reopens the reviewed diff. It checks branch creation, replay, conflicting branches and an unborn branch in a linked worktree.
 
-For a separately authorized live qualification, use a disposable GitHub repository with a known base SHA, a provider user with repository access and an agreed spend cap. Start one small file change, close the client, then recover the run and compare its pushed SHA and diff with GitHub. Confirm the original checkout remains unchanged. A live cancellation test requires a separately budgeted second run.
+For a separately authorized live qualification, use a disposable GitHub repository with a known base SHA, a provider user with repository access and an agreed spend cap. Start one small file change, close the client, then recover the run and compare its pushed SHA and diff with GitHub. Reopen the pinned diff without the key. Create the local return branch at the exact reviewed SHA and confirm the original checkout and index remain unchanged. A live cancellation test requires a separately budgeted second run.
 
 Rules that make the evidence mean something:
 

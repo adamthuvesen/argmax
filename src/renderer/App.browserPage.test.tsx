@@ -188,6 +188,7 @@ describe("App browser page", () => {
     expect(await screen.findByRole("region", { name: "Conversation" })).toBeInTheDocument();
 
     fireEvent.keyDown(document, { key: "b", metaKey: true });
+    await act(async () => {});
     const review = await screen.findByRole("complementary", { name: "Review panel" });
     fireEvent.click(within(review).getByRole("button", { name: "New workspace tab" }));
     fireEvent.change(within(review).getByRole("textbox", { name: "Search or enter a URL" }), {

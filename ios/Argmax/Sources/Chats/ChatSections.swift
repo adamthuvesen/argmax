@@ -406,8 +406,11 @@ struct ChatSections: Hashable, Sendable {
     var pinned: [ChatRow] = []
     var priority: [ChatRow] = []
     var chats: [ChatRow] = []
+    /// A separate session filter. Pinning, reading, and clearing Priority
+    /// affect placement but cannot answer a question or resolve an approval.
+    var decisions: [ChatRow] = []
 
-    var isEmpty: Bool { pinned.isEmpty && priority.isEmpty && chats.isEmpty }
+    var isEmpty: Bool { pinned.isEmpty && priority.isEmpty && chats.isEmpty && decisions.isEmpty }
 }
 
 /// The one session a workspace shows as its chat.
@@ -498,9 +501,39 @@ func groupChatRows(
 
     let promoted = Set(priority.map(\.id))
     let rest = sortedNewestFirst(rows.filter { !promoted.contains($0.id) }) { $0.session.lastActivityAt }
+    // A row's workspace-level badge may describe a different session from
+    // the most recent one. Route decisions to their actual owner, including
+    // delegated chats which have no ordinary list row.
+    let requests = snapshot.sessions.filter {
+        $0.attention == .approvalNeeded || $0.attention == .questionAsked
+    }
+    var decisions: [ChatRow] = []
+    if !requests.isEmpty {
+        let eligible = snapshot.workspaces.filter {
+            isInPlay($0) && $0.state != .archiving && $0.kind != .popup
+        }
+        let workspaces = Dictionary(eligible.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        for session in requests {
+            guard let workspace = workspaces[session.workspaceId] else { continue }
+            decisions.append(ChatRow(
+                workspace: workspace,
+                session: session,
+                projectName: projectNameByID[workspace.projectId],
+                attention: session.attention,
+                working: session.state == .running
+            ))
+        }
+        decisions.sort {
+            if $0.attention != $1.attention { return $0.attention == .approvalNeeded }
+            let lhs = $0.session.attentionChangedAt ?? $0.session.lastActivityAt
+            let rhs = $1.session.attentionChangedAt ?? $1.session.lastActivityAt
+            return lhs == rhs ? $0.session.id < $1.session.id : lhs < rhs
+        }
+    }
     return ChatSections(
         pinned: rest.filter { $0.workspace.pinned },
         priority: priority,
-        chats: rest.filter { !$0.workspace.pinned }
+        chats: rest.filter { !$0.workspace.pinned },
+        decisions: decisions
     )
 }

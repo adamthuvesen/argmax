@@ -20,7 +20,7 @@ struct PrimaryButton: View {
                     // a second waiting shape for no gain.
                     ProgressView()
                         .controlSize(.small)
-                        .tint(accent.onAccent)
+                        .tint(Theme.ground)
                 } else if let systemImage {
                     Image(systemName: systemImage).typeSymbol(.subheadline, weight: .semibold)
                 }
@@ -32,7 +32,8 @@ struct PrimaryButton: View {
             // not off, though — a busy button is disabled so it cannot fire
             // twice, and it keeps the fill so the wait reads as this
             // button's wait.
-            .foregroundStyle(filled ? accent.onAccent : Theme.muted)
+            // Button fills are light in dark mode, unlike chat bubbles.
+            .foregroundStyle(filled ? Theme.ground : Theme.muted)
             .frame(maxWidth: .infinity, minHeight: 50)
             .background(
                 filled ? AnyShapeStyle(accent.color) : AnyShapeStyle(Theme.raised),

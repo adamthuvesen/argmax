@@ -103,6 +103,25 @@ final class ThemeTests: XCTestCase {
         XCTAssertEqual(hex(AccentTint.black.onAccentColor, dark), "#131312")
     }
 
+    func testFilledButtonLabelContrastAcrossAllAccents() {
+        func luminance(_ color: UIColor, _ traits: UITraitCollection) -> CGFloat {
+            var (r, g, b, a): (CGFloat, CGFloat, CGFloat, CGFloat) = (0, 0, 0, 0)
+            XCTAssertTrue(color.resolvedColor(with: traits).getRed(&r, green: &g, blue: &b, alpha: &a))
+            func linear(_ value: CGFloat) -> CGFloat {
+                value <= 0.04045 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4)
+            }
+            return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b)
+        }
+        for traits in [light, dark] {
+            let ink = luminance(Theme.groundColor, traits)
+            for tint in AccentTint.allCases {
+                let fill = luminance(tint.uiColor, traits)
+                let contrast = (max(ink, fill) + 0.05) / (min(ink, fill) + 0.05)
+                XCTAssertGreaterThanOrEqual(contrast, 4.5, "\(tint) in \(traits)")
+            }
+        }
+    }
+
     // MARK: - Helpers
 
     private func hex(_ color: UIColor, _ traits: UITraitCollection) -> String {

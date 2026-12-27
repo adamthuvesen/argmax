@@ -218,6 +218,18 @@ dedicated signing key, updater artifacts and a published feed. See
 [Tauri's updater guide](https://v2.tauri.app/plugin/updater/) for that optional
 artifact and feed contract.
 
+### Local install
+
+Only Adam or a chat outside the installed app may replace it. This command
+quits Argmax and removes the installed copy. Never run it in a chat the app
+hosts. Use the [isolated dev instance](verification.md#the-dev-instance-next-to-the-installed-app)
+for testing.
+
+```bash
+npm run tauri:build && osascript -e 'quit app "Argmax"' && rm -rf /Applications/Argmax.app \
+  && ditto src-tauri/target/release/bundle/macos/Argmax.app /Applications/Argmax.app && open /Applications/Argmax.app
+```
+
 ## Verification
 
 1. Build the app and DMG.

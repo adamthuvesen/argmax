@@ -206,3 +206,50 @@ Run only the integration binary, or only the unit tests:
 cargo test --manifest-path src-tauri/Cargo.toml --test integration
 cargo test --manifest-path src-tauri/Cargo.toml --workspace --lib
 ```
+
+## Enforced rules
+
+Use this table to find the source of a failed check. The [root guide](../AGENTS.md#enforced-rules)
+groups related checks by task. [check-docs.mjs](../scripts/check-docs.mjs) validates the
+file and symbol references in that guide. Keep both tables in sync.
+
+[Agent hooks](../scripts/agent-hooks/) give feedback after edits and run
+`check:changed` at the end of a turn. Add path guidance to
+[feedback-rules.json](../scripts/agent-hooks/feedback-rules.json).
+Clients without hooks still run `npm run check:changed` before finishing.
+See [ratchets](#ratchets) before changing an enforcement baseline.
+
+| Rule | Enforced by |
+|---|---|
+| Do not hand-edit generated files | [`scripts/agent-hooks/pre-tool-use.mjs`](../scripts/agent-hooks/pre-tool-use.mjs), list in [`scripts/generated-files.json`](../scripts/generated-files.json) |
+| Do not use blanket staging, stash, or restore in a shared checkout | [`scripts/agent-hooks/pre-tool-use.mjs`](../scripts/agent-hooks/pre-tool-use.mjs) |
+| No AI attribution in commit messages | [`.githooks/commit-msg`](../.githooks/commit-msg), [`src/test/gitHooks.test.ts::refuses an AI attribution trailer`](../src/test/gitHooks.test.ts) |
+| Decode timeline semantics with `decodeTimelineEvent()` | [`.oxlintrc.json::overrides.rules.argmax/no-timeline-payload-access`](../.oxlintrc.json) |
+| The store, process, and contracts crates cannot import upward | Crate graph in [`src-tauri/Cargo.toml::members`](../src-tauri/Cargo.toml), compile errors E0432 and E0433, [`scripts/check-rust-boundaries.mjs`](../scripts/check-rust-boundaries.mjs) |
+| SQL lives in `argmax-store` | [`scripts/rust-boundaries-baseline.json::sql-outside-store`](../scripts/rust-boundaries-baseline.json) |
+| Run git through `argmax_process::git_exec` | [`scripts/rust-boundaries-baseline.json::git-outside-exec`](../scripts/rust-boundaries-baseline.json) |
+| Only `ipc/` and `remote/` import `crate::ipc` | [`scripts/rust-boundaries-baseline.json::lower-layer-imports-ipc`](../scripts/rust-boundaries-baseline.json) |
+| Only a person IPC handler mints a `PersonAttestation` | [`scripts/rust-boundaries-baseline.json::person-attestation-outside-ipc`](../scripts/rust-boundaries-baseline.json), [`src-tauri/src/ipc/mod.rs::person_attestation_is_minted_only_by_the_person_handlers`](../src-tauri/src/ipc/mod.rs) |
+| A route lands only on a provider the availability probe reported | [`src-tauri/src/providers/discovery.rs::AvailableProvider`](../src-tauri/src/providers/discovery.rs) |
+| A turn ends only through `commit_turn_end` | [`scripts/rust-boundaries-baseline.json::turn-end-outside-owner`](../scripts/rust-boundaries-baseline.json) |
+| Renderer layers from bottom to top are shared, lib and state, hooks, components. Import downward. | [`.dependency-cruiser.cjs`](../.dependency-cruiser.cjs) |
+| No secrets in staged files. The hook warns and skips scanning if gitleaks is missing. | [`.githooks/pre-commit::gitleaks`](../.githooks/pre-commit) |
+| Components read with `useBridgeQuery` and write through `data/bridgeActions.ts`, never `window.argmax` | [`.oxlintrc.json::overrides.rules.no-restricted-properties`](../.oxlintrc.json) |
+| Do not hand-edit the appearance script in `index.html` | [`scripts/build-appearance-bootstrap.mjs`](../scripts/build-appearance-bootstrap.mjs), [`scripts/static-checks.mjs::CHECKS`](../scripts/static-checks.mjs) |
+| Model facts live in `src/shared/providerModels.ts`. Rust and the phone read generated copies | [`package.json::scripts.check:provider-models`](../package.json), [`scripts/generated-files.json`](../scripts/generated-files.json) |
+| Production code does not name a retired model id | [`scripts/export-provider-models.mjs::RETIRED_ID_ROOTS`](../scripts/export-provider-models.mjs) |
+| Every catalogue model has a price and a routing answer | [`src-tauri/src/providers/pricing.rs::every_catalogue_model_and_retired_id_has_a_price`](../src-tauri/src/providers/pricing.rs), [`src-tauri/src/routing/table.rs::every_catalogue_model_has_a_routing_answer`](../src-tauri/src/routing/table.rs) |
+| Use fake timers and dates in Vitest | [`.oxlintrc.json::overrides.rules.no-restricted-globals`](../.oxlintrc.json), [`.oxlintrc.json::overrides.rules.argmax/no-real-time`](../.oxlintrc.json) |
+| A stored model id reaches a launch or a route only as a resolved id | [`src-tauri/src/providers/model_catalogue.rs::ModelId`](../src-tauri/src/providers/model_catalogue.rs), [`src/shared/providerModels.ts::ResolvedModelId`](../src/shared/providerModels.ts), [`.oxlintrc.json::overrides.rules.argmax/no-raw-model-id`](../.oxlintrc.json) |
+| A dispatch on a provider names every provider | [`src-tauri/crates/argmax-contracts/src/validation.rs::ProviderId`](../src-tauri/crates/argmax-contracts/src/validation.rs) |
+| Chat-detail levels, inline-math pairing, and the workspace's chat agree on desktop and phone | [`src/renderer/lib/parityTables.test.ts`](../src/renderer/lib/parityTables.test.ts), [`ios/Argmax/Tests/ParityTableTests.swift`](../ios/Argmax/Tests/ParityTableTests.swift) |
+| The phone's chat-list and transcript responses come from the Rust bindings | [`scripts/export-swift-contracts.mjs`](../scripts/export-swift-contracts.mjs), [`scripts/static-checks.mjs::CHECKS`](../scripts/static-checks.mjs) |
+| A change the phone's suite can see runs that suite | [`scripts/precheck.mjs`](../scripts/precheck.mjs), [`.github/workflows/ci.yml::ios`](../.github/workflows/ci.yml), [`package.json::scripts.test:ios`](../package.json) |
+| Keep transcript scroll decisions in `TranscriptScrollModel` | [`ios/Argmax/Tests/TranscriptScrollModelTests.swift`](../ios/Argmax/Tests/TranscriptScrollModelTests.swift) |
+| IPC channels match between Rust and the bridge | [`scripts/check-tauri-bridge.mjs`](../scripts/check-tauri-bridge.mjs), list in [`src-tauri/tests/fixtures/channels.txt`](../src-tauri/tests/fixtures/channels.txt) |
+| iPhone type goes through the roles in `Typography.swift` | [`scripts/check-ios-fonts.mjs`](../scripts/check-ios-fonts.mjs) |
+| Never edit an applied migration | [`src-tauri/crates/argmax-store/src/migrations.rs::verify_applied_checksum`](../src-tauri/crates/argmax-store/src/migrations.rs), [`src-tauri/crates/argmax-store/src/migrations.rs::a_released_migration_body_is_never_edited`](../src-tauri/crates/argmax-store/src/migrations.rs) |
+| A mascot expression changes only its face | [`src/renderer/components/Mascot.tsx::withExpression`](../src/renderer/components/Mascot.tsx) |
+| Pair `npm run verify` with `npm run verify -- control` and require the deliberate FAIL | [`.agents/skills/verify-argmax/verify.mjs::CONTROL`](../.agents/skills/verify-argmax/verify.mjs) |
+| A new module cannot start a process or open a socket outside a named owner | [`scripts/check-process-imports.mjs`](../scripts/check-process-imports.mjs), [`scripts/check-rust-boundaries.mjs`](../scripts/check-rust-boundaries.mjs) |
+| A payload that crosses to the renderer or the phone stays inside a byte and row budget (sizes only, never timing) | [`src-tauri/src/remote/transcript_trim.rs::the_heaviest_first_page_stays_inside_the_trim_and_wire_budgets`](../src-tauri/src/remote/transcript_trim.rs), [`src-tauri/crates/argmax-store/src/dashboard.rs::a_full_dashboard_snapshot_stays_inside_its_byte_and_row_budgets`](../src-tauri/crates/argmax-store/src/dashboard.rs), [`src-tauri/src/event_delivery.rs::a_burst_of_large_deltas_leaves_in_pushes_inside_the_conflation_cap`](../src-tauri/src/event_delivery.rs) |

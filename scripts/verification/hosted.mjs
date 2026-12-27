@@ -129,12 +129,14 @@ try {
     "brew",
     "systemctl",
   ]);
-  // Keep Git's origin identity checks, map only the two network operations
-  // to the disposable local source and disable every other protocol.
+  // Remote reads and lazy blob fetches can only reach the disposable source.
+  // Keep the URL intact for origin identity checks.
   await writeFile(
     join(tools, "git"),
     `#!/bin/sh
 case " $* " in
+*" diff "*)
+  exec /usr/bin/git -c protocol.allow=never -c protocol.file.allow=always -c "url.$HOME/source.insteadOf=${url}" "$@" ;;
 *" ls-remote "*|*" fetch "*)
   if test -f "$HOME/offline"; then echo remote >> "$HOME/tripwire"; exit 1; fi
   exec /usr/bin/git -c protocol.allow=never -c protocol.file.allow=always -c "url.$HOME/source.insteadOf=${url}" "$@" ;;
@@ -220,6 +222,27 @@ esac
   assert.doesNotMatch(review.diff, /dirty local file/);
   assert.equal(await readFile(join(checkout, "file.txt"), "utf8"), "dirty local file\n");
   assert.equal(await git(checkout, "rev-parse", "HEAD"), base);
+  // A partial clone can have both commits and neither blob. A fetch by
+  // commit ID alone won't hydrate them. Only online review may do that.
+  const partial = join(root, "partial");
+  await git(source, "config", "uploadpack.allowFilter", "true");
+  await git(
+    root,
+    "clone",
+    "-q",
+    "--no-local",
+    "--filter=blob:none",
+    "--no-checkout",
+    source,
+    partial,
+  );
+  await git(partial, "remote", "set-url", "origin", url);
+  const missingBlobs = () => git(partial, "rev-list", "--objects", "--missing=print", head);
+  assert.match(await missingBlobs(), /^\?/m);
+  await assert.rejects(call("return", [partial]), /Cannot verify the Git result/);
+  assert.match(await missingBlobs(), /^\?/m);
+  assert.deepEqual(await call("review", [partial, branch]), [review]);
+  assert.doesNotMatch(await missingBlobs(), /^\?/m);
   await git(source, "commit", "--allow-empty", "-qm", "later change");
   await assert.rejects(call("review", [checkout, branch]), /HEAD changed/);
   assert.doesNotMatch(

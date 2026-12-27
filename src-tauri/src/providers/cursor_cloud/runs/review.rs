@@ -31,13 +31,17 @@ fn offline() -> GitExecOptions {
         .with_env("GIT_NO_LAZY_FETCH", "1")
 }
 
+fn online() -> GitExecOptions {
+    GitExecOptions::default()
+        .remote_access()
+        .with_env("GIT_NO_REPLACE_OBJECTS", "1")
+}
+
 async fn git(repo: &Path, args: &[&str]) -> Result<String> {
-    let options = match args.first() {
-        Some(&"ls-remote") | Some(&"fetch") => GitExecOptions::default()
-            .remote_access()
-            .with_env("GIT_NO_REPLACE_OBJECTS", "1"),
-        _ => offline(),
-    };
+    git_with_options(repo, args, offline()).await
+}
+
+async fn git_with_options(repo: &Path, args: &[&str], options: GitExecOptions) -> Result<String> {
     run_git_text_with_options(repo, args, options)
         .await
         .map_err(|_| {
@@ -46,7 +50,8 @@ async fn git(repo: &Path, args: &[&str]) -> Result<String> {
 }
 
 async fn remote_head(repo: &Path, origin: &str, reference: &str) -> Result<String> {
-    let output = git(repo, &["ls-remote", "--refs", origin, reference]).await?;
+    let output =
+        git_with_options(repo, &["ls-remote", "--refs", origin, reference], online()).await?;
     let (head, name) = output
         .trim_end()
         .split_once('\t')
@@ -77,7 +82,7 @@ impl Job<'_> {
                 "Choose a pushed branch from the latest finished run in this repository.".into(),
             );
         }
-        let origin = self.receipt.origin(repo).await?;
+        let origin = self.receipt.origin(repo, online()).await?;
         let origin = origin.as_str();
         let reference = format!("refs/heads/{branch}");
         git(repo, &["check-ref-format", &reference]).await?;
@@ -95,7 +100,7 @@ impl Job<'_> {
             return Err("The reviewed branch or HEAD changed. Inspect it manually.".into());
         }
         // Fetch only objects. No tracking ref, FETCH_HEAD or worktree update.
-        git(
+        git_with_options(
             repo,
             &[
                 "fetch",
@@ -107,9 +112,12 @@ impl Job<'_> {
                 origin,
                 &head,
             ],
+            online(),
         )
         .await?;
-        let diff = self.receipt.diff_for_review(repo, &head).await?;
+        // A partial clone may still need promised blobs even after the tip
+        // was fetched. Allow those reads here, never during local return.
+        let diff = self.receipt.diff_for_review(repo, &head, online()).await?;
         if remote_head(repo, origin, &reference).await? != head
             || self.agent(api, agent).await? != run.id
         {
@@ -125,8 +133,8 @@ impl Job<'_> {
 }
 
 impl Receipt {
-    async fn origin(&self, repo: &Path) -> Result<String> {
-        let origin = git(repo, &["remote", "get-url", "origin"]).await?;
+    async fn origin(&self, repo: &Path, options: GitExecOptions) -> Result<String> {
+        let origin = git_with_options(repo, &["remote", "get-url", "origin"], options).await?;
         let origin = origin.trim_end();
         if cloud::parse_github_repository(origin).as_deref() != Some(&self.repository)
             || !cloud::is_sha(&self.commit)
@@ -136,10 +144,20 @@ impl Receipt {
         Ok(origin.to_owned())
     }
 
-    async fn diff_for_review(&self, repo: &Path, head: &str) -> Result<String> {
+    async fn diff_for_review(
+        &self,
+        repo: &Path,
+        head: &str,
+        options: GitExecOptions,
+    ) -> Result<String> {
         let base = &self.commit;
-        git(repo, &["merge-base", "--is-ancestor", base, head]).await?;
-        git(
+        git_with_options(
+            repo,
+            &["merge-base", "--is-ancestor", base, head],
+            options.clone(),
+        )
+        .await?;
+        git_with_options(
             repo,
             &[
                 "diff",
@@ -151,6 +169,7 @@ impl Receipt {
                 head,
                 "--",
             ],
+            options,
         )
         .await
     }
@@ -173,8 +192,8 @@ impl Receipt {
         if expected.is_some_and(|sha| sha != pin.head.as_str()) {
             return Err("Provide the full pushed HEAD from the reviewed diff.".into());
         }
-        self.origin(repo).await?;
-        let diff = self.diff_for_review(repo, &pin.head).await?;
+        self.origin(repo, offline()).await?;
+        let diff = self.diff_for_review(repo, &pin.head, offline()).await?;
         let branch = if expected.is_some() {
             Some(create_branch(repo, &pin.head).await?)
         } else {

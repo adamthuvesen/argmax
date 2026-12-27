@@ -201,6 +201,22 @@ final class TranscriptStoreTests: XCTestCase {
         XCTAssertEqual(tool.filePath, path)
     }
 
+    func testApprovalReviewNeedsTheSameLiveChat() throws {
+        let store = try makeStore()
+        let location = ApprovalLocation(sessionID: "one", title: "Title", checkout: "App · main")
+        store.preview(page: page(events: []), metadata: sessionMetadata(id: "one"))
+        XCTAssertFalse(location.canRespond(in: store))
+        store.receive(connection: .live)
+        XCTAssertTrue(location.canRespond(in: store))
+        store.receive(connection: .reconnecting(since: Date()))
+        XCTAssertFalse(location.canRespond(in: store))
+        store.receive(connection: .live)
+        store.preview(page: page(events: []), metadata: sessionMetadata(id: "one"), isLoading: true)
+        XCTAssertFalse(location.canRespond(in: store))
+        store.preview(page: page(events: []), metadata: sessionMetadata(id: "other"))
+        XCTAssertFalse(location.canRespond(in: store))
+    }
+
     func testRecentChatPaintsImmediatelyAndRemovalCancelsCachedWrite() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -218,6 +234,7 @@ final class TranscriptStoreTests: XCTestCase {
         store.receive(connection: .live)
         store.ingest(page: page(events: [event("a", "message.completed", "Changed answer", 2)]), for: "session-1")
         XCTAssertTrue(store.showingCachedContent, "Cached rows remain on screen until projection finishes")
+        XCTAssertFalse(store.isLive, "A reconnected socket does not make cached approvals live")
         await store.waitForProjection()
         XCTAssertFalse(store.showingCachedContent)
         XCTAssertEqual(assistantTexts(store.items), ["Changed answer"])

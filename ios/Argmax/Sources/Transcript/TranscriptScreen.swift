@@ -35,6 +35,9 @@ struct TranscriptScreen: View {
                 draft = draft.isEmpty ? prompt : draft + "\n\n" + prompt
                 focusRequest += 1
             })
+            .environment(\.approvalLocation, ApprovalLocation(
+                sessionID: row.session.id, title: title, checkout: checkout
+            ))
             .environment(\.transcriptWorkspacePath,
                          store.snapshot.workspaces.first { $0.id == row.workspace.id }?.path ?? row.workspace.path)
             .background(Theme.ground.ignoresSafeArea())
@@ -201,6 +204,10 @@ struct TranscriptScreen: View {
         // Refresh status must not change the transcript's safe-area height.
         if case .reconnecting = store.connection { return "Reconnecting to your Mac…" }
         if transcript.showingCachedContent { return "Saved on this iPhone · Waiting for your Mac" }
+        return checkout
+    }
+
+    private var checkout: String {
         let workspace = store.snapshot.workspaces.first { $0.id == row.workspace.id } ?? row.workspace
         guard workspace.kind == .git else { return "Chat" }
         let project = store.snapshot.projects.first { $0.id == workspace.projectId }?.name ?? row.projectName

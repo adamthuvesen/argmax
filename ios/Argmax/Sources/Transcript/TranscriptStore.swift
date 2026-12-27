@@ -36,6 +36,7 @@ final class TranscriptStore: ObservableObject {
         if thinkingStart == start { thinkingStart = nil }
     }
 
+    var isLive: Bool { phase == .ready && connection == .live && !showingCachedContent }
     var isLoading: Bool { phase == .loading }
     var failure: String? {
         guard case .failed(let message) = phase else { return nil }

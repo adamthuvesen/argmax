@@ -80,13 +80,31 @@ func transcriptApprovalAction(_ command: String) -> TranscriptApprovalAction {
     return TranscriptApprovalAction(title: title, arguments: arguments)
 }
 
+struct ApprovalLocation: Equatable, Sendable {
+    let sessionID: String
+    let title: String
+    let checkout: String
+
+    @MainActor
+    func canRespond(in transcript: TranscriptStore) -> Bool {
+        transcript.sessionID == sessionID && transcript.isLive
+    }
+}
+
+extension EnvironmentValues {
+    @Entry var approvalLocation: ApprovalLocation? = nil
+}
+
 struct TranscriptApprovalCard: View {
     let approval: TranscriptApproval
+    var location: ApprovalLocation?
+    var canReviewLive = false
     let onResolve: (TranscriptApprovalResolution) async -> Bool
 
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var submitting: TranscriptApprovalResolution?
     @State private var submitted: TranscriptApprovalResolution?
+    @State private var reviewing = false
     @State private var failure: String?
 
     private var action: TranscriptApprovalAction {
@@ -101,20 +119,10 @@ struct TranscriptApprovalCard: View {
                 ? AnyLayout(VStackLayout(alignment: .leading, spacing: Spacing.tight))
                 : AnyLayout(HStackLayout(alignment: .firstTextBaseline))
             header {
-                Label {
-                    Text("Approval needed").typeSubtitle(weight: .semibold)
-                } icon: {
-                    Image(systemName: "lock.shield").typeSymbol(.subheadline, weight: .semibold)
-                        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-                }
+                Text("Approval needed").typeSubtitle(weight: .semibold)
                     .foregroundStyle(Theme.ink)
                 if !typeSize.isAccessibilitySize { Spacer(minLength: Spacing.snug) }
-                if let riskLevel = approval.riskLevel, riskLevel != "low" {
-                    AttentionCapsule(
-                        label: riskLevel.capitalized,
-                        color: riskLevel == "high" ? Theme.rose : Theme.amber
-                    )
-                }
+                if approval.riskLevel != nil { risk }
             }
 
             Text(action.title)
@@ -140,7 +148,8 @@ struct TranscriptApprovalCard: View {
                 }
             }
 
-            if let workingDirectory = approval.workingDirectory, !workingDirectory.isEmpty {
+            if let workingDirectory = approval.workingDirectory, !workingDirectory.isEmpty,
+               !(typeSize.isAccessibilitySize && location != nil && isPending) {
                 Label {
                     Text(workingDirectory).typeStyle(.caption, mono: true)
                 } icon: {
@@ -161,22 +170,14 @@ struct TranscriptApprovalCard: View {
             }
 
             if isPending {
-                let actions = typeSize.isAccessibilitySize
-                    ? AnyLayout(VStackLayout(spacing: Spacing.snug))
-                    : AnyLayout(HStackLayout(spacing: Spacing.snug))
-                actions {
-                    QuietButton(title: submitting == .rejected ? "Rejecting…" : "Reject") {
-                        resolve(.rejected)
-                    }
-                    .disabled(submitting != nil)
-
-                    PrimaryButton(
-                        title: submitting == .approved ? "Approving…" : "Approve",
-                        busy: submitting == .approved
-                    ) {
-                        resolve(.approved)
-                    }
-                    .disabled(submitting != nil)
+                if typeSize.isAccessibilitySize, let location {
+                    PrimaryButton(title: "Review") { reviewing = true }
+                        .accessibilityHint("Read the full request before approving or rejecting it")
+                        .sheet(isPresented: $reviewing) {
+                            review(location)
+                        }
+                } else {
+                    decisionButtons
                 }
             } else {
                 Label {
@@ -192,6 +193,99 @@ struct TranscriptApprovalCard: View {
         .background(Theme.raised, in: .rect(cornerRadius: Radius.card, style: .continuous))
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Command approval")
+        .onChange(of: approval) { reviewing = false }
+        .onChange(of: location) { reviewing = false }
+    }
+
+    private var risk: some View {
+        Text(approval.riskLevel.map { "\($0.capitalized) risk" } ?? "Risk unknown")
+            .typeStyle(.footnote, weight: .semibold)
+            .foregroundStyle(approval.riskLevel == "high" ? Theme.rose : Theme.mutedStrong)
+    }
+
+    private var decisionButtons: some View {
+        let actions = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(spacing: Spacing.snug))
+            : AnyLayout(HStackLayout(spacing: Spacing.snug))
+        return actions {
+            QuietButton(title: submitting == .rejected ? "Rejecting…" : "Reject") {
+                resolve(.rejected)
+            }
+            .disabled(submitting != nil)
+
+            PrimaryButton(
+                title: submitting == .approved ? "Approving…" : "Approve",
+                busy: submitting == .approved
+            ) {
+                resolve(.approved)
+            }
+            .disabled(submitting != nil)
+        }
+    }
+
+    // The full-size request can exceed the transcript viewport on its own.
+    // Keep the risk and choices together while the reader inspects the details.
+    private func review(_ location: ApprovalLocation) -> some View {
+        VStack(spacing: 0) {
+            ScreenHeader(title: "Review") {
+                Button { reviewing = false } label: {
+                    Image(systemName: "xmark")
+                        .typeSymbol(.body, weight: .medium)
+                        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                        .foregroundStyle(Theme.ink)
+                        .frame(width: 44, height: 44)
+                        .contentShape(.rect)
+                }
+                .accessibilityLabel("Close")
+                .disabled(submitting != nil)
+            }
+            .padding(.top, Spacing.row)
+            ScrollView {
+                VStack(alignment: .leading, spacing: Spacing.gutter) {
+                    detail("Command", approval.command, mono: true)
+                    if let directory = approval.workingDirectory, !directory.isEmpty {
+                        detail("Directory", directory, mono: true)
+                    }
+                    detail("Chat", location.title)
+                    detail("Workspace", location.checkout)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .screenGutter()
+                .padding(.vertical, Spacing.row)
+            }
+            Divider()
+            VStack(spacing: Spacing.snug) {
+                if canReviewLive {
+                    risk
+                    decisionButtons
+                } else {
+                    Text("Reconnect to your Mac to respond.")
+                        .typeStyle(.footnote)
+                }
+            }
+            .screenGutter()
+            .padding(.vertical, Spacing.row)
+        }
+        .background(Theme.ground)
+        .interactiveDismissDisabled(submitting != nil)
+        .alert("Could not send response", isPresented: Binding(
+            get: { failure != nil }, set: { if !$0 { failure = nil } }
+        )) {
+            Button("OK") {}
+        } message: {
+            Text(failure ?? "")
+        }
+    }
+
+    private func detail(_ name: String, _ value: String, mono: Bool = false) -> some View {
+        VStack(alignment: .leading, spacing: Spacing.tight) {
+            Text(name).typeStyle(.footnote, ink: Theme.mutedStrong)
+            Text(value).typeStyle(.footnote, mono: mono)
+                .foregroundStyle(Theme.ink)
+                .fixedSize(horizontal: false, vertical: true)
+                .textSelection(.enabled)
+        }
+        .accessibilityElement(children: .combine)
     }
 
     private var statusLabel: String {
@@ -214,12 +308,13 @@ struct TranscriptApprovalCard: View {
     }
 
     private func resolve(_ resolution: TranscriptApprovalResolution) {
-        guard submitting == nil else { return }
+        guard isPending, submitting == nil, !reviewing || canReviewLive else { return }
         submitting = resolution
         failure = nil
         Task {
             let ok = await onResolve(resolution)
             if ok {
+                reviewing = false
                 submitted = resolution
                 Haptics.success()
             } else {

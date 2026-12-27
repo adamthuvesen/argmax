@@ -21,7 +21,7 @@ mod review;
 mod stream;
 
 pub(super) type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
-const USAGE: &str = "argmax cursor-cloud start DIR CHECKOUT OWNER/REPO SHA < brief.txt\nargmax cursor-cloud status|watch|cancel DIR\nargmax cursor-cloud review DIR CHECKOUT BRANCH";
+const USAGE: &str = "argmax cursor-cloud start DIR CHECKOUT OWNER/REPO SHA < brief.txt\nargmax cursor-cloud status|watch|cancel DIR\nargmax cursor-cloud review DIR CHECKOUT BRANCH\nargmax cursor-cloud return DIR CHECKOUT [--create-branch PUSHED_HEAD]";
 const UNKNOWN: &str =
     "Creation uncertain. Keep this directory and use status to recover. Do not send another task.";
 
@@ -123,10 +123,14 @@ async fn execute(args: &[OsString]) -> Result<Value> {
     };
     let command = command.to_str().ok_or(USAGE)?;
     let directory = Path::new(directory);
-    if !matches!(
-        (command, rest.len()),
-        ("start", 3) | ("status" | "watch" | "cancel", 0) | ("review", 2)
-    ) {
+    let local_return = command == "return"
+        && (rest.len() == 1 || (rest.len() == 3 && rest[1] == "--create-branch"));
+    if !local_return
+        && !matches!(
+            (command, rest.len()),
+            ("start", 3) | ("status" | "watch" | "cancel", 0) | ("review", 2)
+        )
+    {
         return Err(USAGE.into());
     }
     let metadata = fs::symlink_metadata(directory)?;
@@ -137,22 +141,35 @@ async fn execute(args: &[OsString]) -> Result<Value> {
     lock.try_lock()
         .map_err(|_| "Another command is using this receipt. Stop watching first.")?;
     let path = directory.join("cursor-run.json");
+    let saved: Option<Receipt> = if path.try_exists()? {
+        let meta = fs::symlink_metadata(&path)?;
+        if !meta.is_file() || meta.mode() & 0o077 != 0 || meta.len() > 65536 {
+            return Err("Expected a private, regular run receipt.".into());
+        }
+        Some(serde_json::from_reader(File::open(path)?)?)
+    } else if command == "start" {
+        None
+    } else {
+        return Err("No run receipt in this directory.".into());
+    };
+    // A reviewed Git commit can be recovered even after account access expires.
+    // This path never builds an API client or updates the provider receipt.
+    if local_return {
+        return saved
+            .ok_or("No reviewed run.")?
+            .return_local(Path::new(&rest[0]), rest.get(2))
+            .await;
+    }
+
     let api = RunApi::connect()?;
     let me: Value = api.read("me").await?;
     let user_id = me["userId"]
         .as_u64()
         .ok_or("A user-scoped Cloud Agents key is required.")?;
-    let existing = path.try_exists()?;
-    let receipt = if existing {
-        let meta = fs::symlink_metadata(&path)?;
-        if !meta.is_file() || meta.mode() & 0o077 != 0 || meta.len() > 65536 {
-            return Err("Expected a private, regular run receipt.".into());
-        }
-        serde_json::from_reader(File::open(path)?)?
-    } else if command == "start" {
-        Receipt::prepare(user_id, rest).await?
-    } else {
-        return Err("No run receipt in this directory.".into());
+    let existing = saved.is_some();
+    let receipt = match saved {
+        Some(receipt) => receipt,
+        None => Receipt::prepare(user_id, rest).await?,
     };
     let mut job = Job {
         directory,

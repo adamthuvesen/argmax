@@ -1,8 +1,10 @@
-use super::{cloud, Job, Result, Run, RunApi};
-use argmax_process::git_exec::{run_git_text_with_options, GitExecOptions};
+use super::{cloud, Job, Receipt, Result, Run, RunApi};
+use argmax_process::git_exec::{
+    run_git_text_with_allowed_exit_codes_and_options, run_git_text_with_options, GitExecOptions,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::path::Path;
+use std::{ffi::OsString, path::Path};
 
 #[derive(Serialize, Deserialize, PartialEq)]
 pub(super) struct Pin {
@@ -22,10 +24,20 @@ pub(super) fn branches<'a>(run: &'a Run, repository: &str) -> Vec<&'a str> {
         .collect()
 }
 
+fn offline() -> GitExecOptions {
+    GitExecOptions::default()
+        .with_env("GIT_NO_REPLACE_OBJECTS", "1")
+        .with_env("GIT_ALLOW_PROTOCOL", "")
+        .with_env("GIT_NO_LAZY_FETCH", "1")
+}
+
 async fn git(repo: &Path, args: &[&str]) -> Result<String> {
-    let options = GitExecOptions::default()
-        .remote_access()
-        .with_env("GIT_NO_REPLACE_OBJECTS", "1");
+    let options = match args.first() {
+        Some(&"ls-remote") | Some(&"fetch") => GitExecOptions::default()
+            .remote_access()
+            .with_env("GIT_NO_REPLACE_OBJECTS", "1"),
+        _ => offline(),
+    };
     run_git_text_with_options(repo, args, options)
         .await
         .map_err(|_| {
@@ -65,13 +77,8 @@ impl Job<'_> {
                 "Choose a pushed branch from the latest finished run in this repository.".into(),
             );
         }
-        let origin = git(repo, &["remote", "get-url", "origin"]).await?;
-        let origin = origin.trim_end();
-        if cloud::parse_github_repository(origin).as_deref() != Some(&self.receipt.repository)
-            || !cloud::is_sha(&self.receipt.commit)
-        {
-            return Err("The local repository does not match the receipt.".into());
-        }
+        let origin = self.receipt.origin(repo).await?;
+        let origin = origin.as_str();
         let reference = format!("refs/heads/{branch}");
         git(repo, &["check-ref-format", &reference]).await?;
         let head = remote_head(repo, origin, &reference).await?;
@@ -102,22 +109,7 @@ impl Job<'_> {
             ],
         )
         .await?;
-        let base = &self.receipt.commit;
-        git(repo, &["merge-base", "--is-ancestor", base, &head]).await?;
-        let diff = git(
-            repo,
-            &[
-                "diff",
-                "--no-ext-diff",
-                "--no-textconv",
-                "--no-color",
-                "--binary",
-                base,
-                &head,
-                "--",
-            ],
-        )
-        .await?;
+        let diff = self.receipt.diff_for_review(repo, &head).await?;
         if remote_head(repo, origin, &reference).await? != head
             || self.agent(api, agent).await? != run.id
         {
@@ -129,5 +121,165 @@ impl Job<'_> {
             json!({"agentId":run.agent_id,"runId":run.id,"repository":self.receipt.repository,
             "commit":self.receipt.commit,"branch":branch,"pushedHead":head,"diff":diff}),
         )
+    }
+}
+
+impl Receipt {
+    async fn origin(&self, repo: &Path) -> Result<String> {
+        let origin = git(repo, &["remote", "get-url", "origin"]).await?;
+        let origin = origin.trim_end();
+        if cloud::parse_github_repository(origin).as_deref() != Some(&self.repository)
+            || !cloud::is_sha(&self.commit)
+        {
+            return Err("The local repository does not match the receipt.".into());
+        }
+        Ok(origin.to_owned())
+    }
+
+    async fn diff_for_review(&self, repo: &Path, head: &str) -> Result<String> {
+        let base = &self.commit;
+        git(repo, &["merge-base", "--is-ancestor", base, head]).await?;
+        git(
+            repo,
+            &[
+                "diff",
+                "--no-ext-diff",
+                "--no-textconv",
+                "--no-color",
+                "--binary",
+                base,
+                head,
+                "--",
+            ],
+        )
+        .await
+    }
+
+    pub(super) async fn return_local(
+        &self,
+        repo: &Path,
+        expected: Option<&OsString>,
+    ) -> Result<Value> {
+        let pin = self
+            .review
+            .as_ref()
+            .ok_or("Review a finished run before returning it.")?;
+        if self.last_status.as_deref() != Some("FINISHED")
+            || self.run_id.is_none()
+            || !cloud::is_sha(&pin.head)
+        {
+            return Err("Invalid finished run receipt.".into());
+        }
+        if expected.is_some_and(|sha| sha != pin.head.as_str()) {
+            return Err("Provide the full pushed HEAD from the reviewed diff.".into());
+        }
+        self.origin(repo).await?;
+        let diff = self.diff_for_review(repo, &pin.head).await?;
+        let branch = if expected.is_some() {
+            Some(create_branch(repo, &pin.head).await?)
+        } else {
+            None
+        };
+        Ok(json!({
+            "source": "localReview", "agentId": self.agent_id, "runId": self.run_id,
+            "repository": self.repository, "commit": self.commit, "branch": pin.branch,
+            "pushedHead": pin.head, "diff": diff, "localBranch": branch
+        }))
+    }
+}
+
+// The name and expected value come from the same reviewed object. A retry
+// after a lost response can reuse that branch, but can never move it.
+async fn create_branch(repo: &Path, head: &str) -> Result<String> {
+    let branch = format!("argmax/hosted/{head}");
+    let reference = format!("refs/heads/{branch}");
+    let symbolic = run_git_text_with_allowed_exit_codes_and_options(
+        repo,
+        ["symbolic-ref", "-q", &reference],
+        &[1],
+        offline(),
+    )
+    .await?;
+    if symbolic.exit_code == 0 {
+        return Err("The return branch is a symbolic reference.".into());
+    }
+    let current = run_git_text_with_allowed_exit_codes_and_options(
+        repo,
+        ["show-ref", "--verify", "--quiet", &reference],
+        &[1],
+        offline(),
+    )
+    .await?;
+    if current.exit_code == 0 {
+        if git(repo, &["show-ref", "--verify", "--hash", &reference])
+            .await?
+            .trim_end()
+            != head
+        {
+            return Err("The return branch has moved. Inspect it manually.".into());
+        }
+        return Ok(branch);
+    }
+    // Creating an unborn branch selected in a linked worktree changes its HEAD.
+    let selected = format!("branch {reference}");
+    if git(repo, &["worktree", "list", "--porcelain", "-z"])
+        .await?
+        .split('\0')
+        .any(|field| field == selected)
+    {
+        return Err("A worktree already uses the return branch.".into());
+    }
+    // An empty old value requires a new ref, even if another writer raced us.
+    git(repo, &["update-ref", "--no-deref", &reference, head, ""]).await?;
+    Ok(branch)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn return_replays_only_the_exact_commit_without_occupying_an_unborn_branch() {
+        let dir = tempfile::tempdir().unwrap();
+        let repo = dir.path();
+        git(repo, &["init", "-q", "-b", "main"]).await.unwrap();
+        for message in ["base", "result"] {
+            git(
+                repo,
+                &[
+                    "-c",
+                    "user.name=Fixture",
+                    "-c",
+                    "user.email=fixture@example.invalid",
+                    "commit",
+                    "-q",
+                    "--allow-empty",
+                    "-m",
+                    message,
+                ],
+            )
+            .await
+            .unwrap();
+        }
+        let head = git(repo, &["rev-parse", "HEAD"]).await.unwrap();
+        let head = head.trim_end();
+        let reference = format!("refs/heads/argmax/hosted/{head}");
+        git(repo, &["symbolic-ref", "HEAD", &reference])
+            .await
+            .unwrap();
+        assert!(create_branch(repo, head).await.is_err());
+        git(repo, &["symbolic-ref", "HEAD", "refs/heads/main"])
+            .await
+            .unwrap();
+        let branch = create_branch(repo, head).await.unwrap();
+        assert_eq!(create_branch(repo, head).await.unwrap(), branch);
+        git(repo, &["update-ref", &reference, "HEAD~1", head])
+            .await
+            .unwrap();
+        assert!(create_branch(repo, head).await.is_err());
+        assert_eq!(
+            git(repo, &["rev-parse", &reference]).await.unwrap(),
+            git(repo, &["rev-parse", "HEAD~1"]).await.unwrap()
+        );
     }
 }

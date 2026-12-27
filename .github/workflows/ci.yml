@@ -88,10 +88,11 @@ jobs:
           toolchain: "1.100.0"
           components: clippy, rustfmt
 
-      # Each lane caches only the artifacts its own commands produce.
-      # Preserve Cargo's workspace fingerprints and incremental state together.
-      # A source change still rebuilds affected targets. The SHA lets main
-      # refresh the immutable cache instead of retaining an old workspace build.
+      # Prefer the same workspace, then the same dependency graph. A PR can
+      # also borrow an older build from its lane after a lockfile change.
+      # Cargo still checks fingerprints and runs tests and Clippy with --locked.
+      # Keep that last fallback off main so obsolete dependencies cannot
+      # accumulate in the shared cache across successive lockfile updates.
       - id: rust-cache
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
@@ -99,9 +100,10 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             src-tauri/target
-          key: rust-build-${{ runner.os }}-${{ runner.arch }}-${{ matrix.check }}-${{ hashFiles('src-tauri/Cargo.lock', 'src-tauri/Cargo.toml', 'src-tauri/crates/*/Cargo.toml', 'rust-toolchain.toml', '.github/workflows/ci.yml') }}-${{ github.sha }}
+          key: rust-build-${{ runner.os }}-${{ runner.arch }}-${{ matrix.check }}-${{ hashFiles('src-tauri/Cargo.lock', 'src-tauri/Cargo.toml', 'src-tauri/crates/*/Cargo.toml', 'rust-toolchain.toml', '.cargo/config.toml') }}-${{ hashFiles('src-tauri/**', 'assets/browser-blocking/**', 'assets/visualization-runtime.json', 'src/shared/*.json', 'fixtures/parity/**') }}
           restore-keys: |
-            rust-build-${{ runner.os }}-${{ runner.arch }}-${{ matrix.check }}-${{ hashFiles('src-tauri/Cargo.lock', 'src-tauri/Cargo.toml', 'src-tauri/crates/*/Cargo.toml', 'rust-toolchain.toml', '.github/workflows/ci.yml') }}-
+            rust-build-${{ runner.os }}-${{ runner.arch }}-${{ matrix.check }}-${{ hashFiles('src-tauri/Cargo.lock', 'src-tauri/Cargo.toml', 'src-tauri/crates/*/Cargo.toml', 'rust-toolchain.toml', '.cargo/config.toml') }}-
+            ${{ github.event_name == 'pull_request' && format('rust-build-{0}-{1}-{2}-', runner.os, runner.arch, matrix.check) || '' }}
 
       - if: ${{ matrix.check == 'unit' }}
         run: cargo fmt --all --manifest-path src-tauri/Cargo.toml --check
@@ -134,9 +136,9 @@ jobs:
           done
           du -sh src-tauri/target/debug/incremental/* 2>/dev/null || true
 
-      # Main refreshes the shared build. A cold PR can seed its own scoped
-      # cache so verification does not require merging an unmeasured change.
-      - if: ${{ github.ref == 'refs/heads/main' || steps.rust-cache.outputs.cache-matched-key == '' }}
+      # Avoid uploading another copy for unrelated main commits. PRs only
+      # seed their own scoped cache when there was no build to restore.
+      - if: ${{ (github.ref == 'refs/heads/main' && steps.rust-cache.outputs.cache-hit != 'true') || steps.rust-cache.outputs.cache-matched-key == '' }}
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: |

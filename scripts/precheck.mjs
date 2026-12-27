@@ -103,7 +103,7 @@ function mergeBase(headRef = "HEAD", remote = null) {
 }
 
 function changedFiles(base) {
-  const tracked = git("diff", "--name-only", "-z", base.sha);
+  const tracked = git("diff", "--name-only", "--no-renames", "-z", base.sha);
   const untracked = git("ls-files", "--others", "--exclude-standard", "-z");
   if (tracked === null || untracked === null) {
     console.error("error: cannot determine changed files");
@@ -112,7 +112,14 @@ function changedFiles(base) {
   return new Set(`${tracked}${untracked}`.split("\0").filter(Boolean));
 }
 
-const IOS_PATHS = [/^ios\//, /^fixtures\/parity\//, /^scripts\/ios-tests\.mjs$/];
+const IOS_PATHS = [
+  /^ios\//,
+  /^fixtures\/parity\//,
+  /^scripts\/ios-tests\.mjs$/,
+  /^\.github\/workflows\/ci\.yml$/,
+  /^src\/shared\/(remoteReadChannels|timelineSemanticFixtures)\.json$/,
+  /^assets\/visualization-runtime\.json$/,
+];
 const RUST_PATHS = [
   /^src-tauri\/(?!target\/)/,
   /^assets\/browser-blocking\//,
@@ -204,7 +211,7 @@ function decideScope() {
 
       if (baseSha) {
         if (!vitestBase) vitestBase = baseSha;
-        const tracked = git("diff", "--name-only", "-z", baseSha, entry.localSha);
+        const tracked = git("diff", "--name-only", "--no-renames", "-z", baseSha, entry.localSha);
         if (tracked !== null) {
           for (const file of tracked.split("\0").filter(Boolean)) {
             files.add(file);

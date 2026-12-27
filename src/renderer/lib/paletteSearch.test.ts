@@ -1,8 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   highlightSegments,
   parseFtsSnippet,
   searchPaletteItems,
+  searchMatchRank,
   searchFilePaths,
   type PaletteItem,
 } from "./paletteSearch.js";
@@ -12,6 +13,25 @@ const noop = () => {};
 function item(id: string, label: string, subtitle?: string): PaletteItem {
   return { id, label, subtitle, group: "Sessions", run: noop };
 }
+
+describe("searchMatchRank", () => {
+  it.each([
+    ["  Résumé ", " résumé ", 0],
+    ["src/README.md", "src/", 1],
+    ["web/srcComponent/src.ts", "src", 2],
+    ["web/desrc/src", "src", 2],
+    ["web\\SRC-component.ts", "src", 2],
+    ["web\u00a0srcComponent", "src", 3],
+    ["web/src_test.ts", "tes sr", 3],
+    ["web/desrc.ts", "src", 4],
+    ["web/src/test.ts", "src/", 4],
+    ["web/src.test.ts", "src.test", 4],
+    ["web/src/test.ts", "test.ts sr", 5],
+    ["web/src/test.ts", "scr", 5],
+  ] as const)("ranks %s for %s as %i", (text, query, rank) => {
+    expect(searchMatchRank(text, query)).toBe(rank);
+  });
+});
 
 describe("searchPaletteItems", () => {
   it("matches terms spread across the title and project", () => {
@@ -128,6 +148,20 @@ describe("searchPaletteItems", () => {
 });
 
 describe("searchFilePaths", () => {
+  it("ranks a broad single term without splitting candidate paths into words", () => {
+    const paths = Array.from({ length: 1100 }, (_, i) => `packages/client-${i}/src/index.ts`);
+    const candidates = new Set(paths);
+    const split = vi.spyOn(String.prototype, "split");
+    try {
+      const results = searchFilePaths(paths, "src", 8);
+      const pathSplits = split.mock.contexts.filter((text) => candidates.has(String(text)));
+      expect(pathSplits).toHaveLength(0);
+      expect(results).toEqual(paths.slice(0, 8));
+    } finally {
+      split.mockRestore();
+    }
+  });
+
   it("prefers a filename match to a directory match", () => {
     expect(searchFilePaths(["app/docs/README.md", "src/App.tsx", "app/server.ts"], "app")[0]).toBe(
       "src/App.tsx",

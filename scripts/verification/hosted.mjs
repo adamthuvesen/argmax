@@ -1,0 +1,235 @@
+// Run from the repo root after building the Argmax binary with verification.
+// Every invocation is a fresh process. Only the receipt and provider survive.
+import assert from "node:assert/strict";
+import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { runChecked, writeTripwires } from "./common.mjs";
+import { startCloudFixture } from "./provider-fixture.mjs";
+
+const root = await mkdtemp(join(tmpdir(), "argmax-hosted-"));
+const checkout = join(root, "checkout");
+const source = join(root, "source");
+const tools = join(root, "bin");
+const binary = resolve("src-tauri/target/debug/argmax");
+const repository = "fixture/hosted";
+const url = "https://github.com/" + repository;
+const branch = "cursor/result";
+const env = {
+  HOME: root,
+  PATH: "/usr/bin:/bin",
+  SHELL: "/usr/bin/false",
+  GIT_CONFIG_NOSYSTEM: "1",
+  GIT_AUTHOR_DATE: "2026-01-01T00:00:00Z",
+  GIT_COMMITTER_DATE: "2026-01-01T00:00:00Z",
+  GIT_TERMINAL_PROMPT: "0",
+};
+const git = async (cwd, ...args) =>
+  (
+    await runChecked(
+      "git",
+      ["-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", ...args],
+      { cwd, env },
+    )
+  ).stdout.trim();
+
+let agent, run, base;
+let creates = 0,
+  cancels = 0,
+  streams = 0,
+  userId = 42,
+  multiple = false;
+const server = await startCloudFixture(async (req, res) => {
+  const reply = (value, code = 200) => {
+    res.writeHead(code, { "Content-Type": "application/json" });
+    res.end(JSON.stringify(value));
+  };
+  assert.equal(req.headers.authorization, "Basic " + Buffer.from("fixture:").toString("base64"));
+  const route = req.method + " " + req.url;
+  if (route === "GET /v1/me") return reply({ userId });
+  if (route === "POST /v1/agents") {
+    let text = "";
+    for await (const chunk of req) text += chunk;
+    const body = JSON.parse(text);
+    assert.match(body.agentId, /^bc-[0-9a-f-]{36}$/);
+    assert.deepEqual(body, {
+      agentId: body.agentId,
+      prompt: { text: "brief-private" },
+      repos: [{ url, startingRef: base }],
+      workOnCurrentBranch: false,
+      autoCreatePR: false,
+    });
+    creates++;
+    agent = {
+      id: body.agentId,
+      env: { type: "cloud" },
+      repos: body.repos,
+      workOnCurrentBranch: false,
+      autoCreatePR: false,
+      latestRunId: "run-" + creates,
+    };
+    run = { id: agent.latestRunId, agentId: agent.id, status: "RUNNING" };
+    if (creates === 1) return res.destroy(); // delivered, no response
+    return reply({ agent, run });
+  }
+  const path = "/v1/agents/" + agent.id;
+  const target = path + "/runs/" + run.id;
+  if (route === "GET " + path) return reply(agent);
+  if (route === "GET " + path + "/runs?limit=2")
+    return reply({ items: multiple ? [run, { ...run, id: "run-other" }] : [run] });
+  if (route === "GET " + target) return reply(run);
+  if (route === "POST " + target + "/cancel") {
+    cancels++;
+    if (cancels === 1) return reply({ id: run.id }); // an acknowledgement alone is inconclusive
+    run.status = "CANCELLED";
+    return reply({ code: "run_not_cancellable" }, 409);
+  }
+  if (route === "GET " + target + "/stream") {
+    streams++;
+    const cursor = req.headers["last-event-id"];
+    if (streams === 3) {
+      assert.equal(cursor, "opaque:b");
+      run.status = "FINISHED";
+      run.result = "fixture complete";
+      run.git = { branches: [{ repoUrl: "github.com/" + repository, branch }] };
+      return reply({ code: "stream_expired" }, 410);
+    }
+    assert.equal(cursor, streams === 1 ? undefined : "opaque:a");
+    res.writeHead(200, { "Content-Type": "text/event-stream" });
+    res.write('event: status\r\ndata: {"runId":"run-1","status":"RUNNING"}\r\n\r\n');
+    if (streams === 1)
+      res.write('id: tool\nevent: tool_call\ndata: {"args":"secret-tool-data"}\n\n');
+    res.write('id: opaque:a\nevent: assistant\ndata: {"text":"one"}\n\n');
+    if (streams === 2) res.write('id: opaque:b\nevent: assistant\ndata: {"text":"two"}\n\n');
+    return res.end('id: partial\nevent: assistant\ndata: {"te');
+  }
+  throw new Error("Unexpected cloud call " + route);
+});
+try {
+  await git(root, "init", "-q", "-b", "main", source);
+  await writeFile(join(source, "file.txt"), "base\n");
+  await git(source, "add", "file.txt");
+  await git(source, "commit", "-qm", "initial");
+  base = await git(source, "rev-parse", "HEAD");
+  await git(root, "clone", "-q", "--no-local", source, checkout);
+  await git(checkout, "remote", "set-url", "origin", url);
+  await writeFile(join(checkout, "file.txt"), "dirty local file\n");
+  await git(source, "switch", "-qc", branch);
+  await writeFile(join(source, "file.txt"), "returned change\n");
+  await git(source, "commit", "-qam", "agent result");
+  const head = await git(source, "rev-parse", "HEAD");
+  const tripwire = join(root, "tripwire");
+  await writeFile(tripwire, "");
+  await writeTripwires(tools, tripwire, [
+    "security",
+    "op",
+    "launchctl",
+    "crontab",
+    "defaults",
+    "brew",
+    "systemctl",
+  ]);
+  // Keep Git's origin identity checks, map only the two network operations
+  // to the disposable local source and disable every other protocol.
+  await writeFile(
+    join(tools, "git"),
+    `#!/bin/sh
+case " $* " in
+*" ls-remote "*|*" fetch "*) exec /usr/bin/git -c protocol.allow=never -c protocol.file.allow=always -c "url.$HOME/source.insteadOf=${url}" "$@" ;;
+*) exec /usr/bin/git -c protocol.allow=never "$@" ;;
+esac
+`,
+    { mode: 0o700 },
+  );
+  const profile = await mkdtemp(join(root, "run-"));
+  const receipt = join(profile, "cursor-run.json");
+  const call = async (command, args = [], input, dir = profile) => {
+    const { stdout } = await runChecked(binary, ["cursor-cloud", command, dir, ...args], {
+      env: {
+        ...env,
+        PATH: tools + ":" + env.PATH,
+        ARGMAX_VERIFICATION: "1",
+        ARGMAX_VERIFICATION_HOME: root,
+        ARGMAX_VERIFICATION_CURSOR_BINARY: resolve("scripts/verification/provider-fixture.mjs"),
+        ARGMAX_VERIFICATION_CURSOR_PORT: String(server.address().port),
+      },
+      input,
+    });
+    assert.doesNotMatch(stdout, /brief-private|secret-tool-data/);
+    return stdout
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line));
+  };
+  const args = [checkout, repository, base];
+  await assert.rejects(call("start", [checkout, repository, head], "brief-private"), /pushed HEAD/);
+  await assert.rejects(call("start", args, "brief-private"), /Creation uncertain/);
+  assert.equal(JSON.parse(await readFile(receipt, "utf8")).agentId, agent.id);
+  assert.equal((await stat(receipt)).mode & 0o777, 0o600);
+  multiple = true;
+  await assert.rejects(call("status"), /unambiguously/);
+  multiple = false;
+  assert.equal((await call("start", args, "brief-private"))[0].runId, "run-1");
+  await assert.rejects(call("start", args, "other"), /another request/);
+  assert.equal(creates, 1);
+  userId++;
+  await assert.rejects(call("cancel"), /another user/);
+  userId--;
+  agent.repos[0].startingRef = head;
+  await assert.rejects(call("status"), /revision mismatch/);
+  agent.repos[0].startingRef = base;
+  for (const text of ["one", "two"]) {
+    const [event, state, ...extra] = await call("watch");
+    assert.equal(event.text, text);
+    assert.equal(state.status, "RUNNING");
+    assert.equal(state.stream, "interrupted");
+    assert.equal(extra.length, 0);
+  }
+  const [result] = await call("watch");
+  assert.equal(result.status, "FINISHED");
+  assert.equal(result.result, "fixture complete");
+  assert.equal(result.streamGap, true);
+  assert.equal(result.stream, "expired");
+  assert.equal(JSON.parse(await readFile(receipt, "utf8")).lastStatus, "FINISHED");
+  await call("watch");
+  assert.equal(streams, 3);
+  agent.latestRunId = "run-other";
+  await assert.rejects(call("review", [checkout, branch]), /latest finished/);
+  agent.latestRunId = run.id;
+  run.git.branches[0].repoUrl = "github.com/fixture/other";
+  await assert.rejects(call("review", [checkout, branch]), /latest finished/);
+  run.git.branches[0].repoUrl = "github.com/" + repository;
+  const unrelated = await git(source, "commit-tree", "HEAD^{tree}", "-m", "unrelated history");
+  await git(source, "branch", "cursor/unrelated", unrelated);
+  run.git.branches.push({ repoUrl: "github.com/" + repository, branch: "cursor/unrelated" });
+  await assert.rejects(
+    call("review", [checkout, "cursor/unrelated"]),
+    /Cannot verify the Git result/,
+  );
+  const refs = await git(checkout, "show-ref");
+  const [review] = await call("review", [checkout, branch]);
+  assert.equal(await git(checkout, "show-ref"), refs);
+  assert.equal(review.commit, base);
+  assert.equal(review.pushedHead, head);
+  assert.match(review.diff, /\+returned change/);
+  assert.doesNotMatch(review.diff, /dirty local file/);
+  assert.equal(await readFile(join(checkout, "file.txt"), "utf8"), "dirty local file\n");
+  assert.equal(await git(checkout, "rev-parse", "HEAD"), base);
+  await git(source, "commit", "--allow-empty", "-qm", "later change");
+  await assert.rejects(call("review", [checkout, branch]), /HEAD changed/);
+  assert.doesNotMatch(
+    await readFile(receipt, "utf8"),
+    /brief-private|secret-tool-data|fixture complete/,
+  );
+  const next = await mkdtemp(join(root, "cancel-"));
+  await call("start", args, "brief-private", next);
+  await assert.rejects(call("cancel", [], undefined, next), /unconfirmed/);
+  assert.equal((await call("cancel", [], undefined, next))[0].status, "CANCELLED");
+  await call("cancel", [], undefined, next);
+  assert.deepEqual([creates, cancels], [2, 2]);
+  assert.equal(await readFile(tripwire, "utf8"), "");
+  console.log(JSON.stringify({ ok: true, base, head, creates, cancels, streams }));
+} finally {
+  server.close();
+  await rm(root, { recursive: true, force: true });
+}

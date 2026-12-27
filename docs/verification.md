@@ -26,6 +26,17 @@ The runner builds a verification binary and renderer from the current checkout, 
 
 `npm run verify:native -- --scenario detached-host` launches the [host CLI](remote.md#run-a-chat-on-another-mac) in separate processes. A scripted Claude writes a file in the isolated worktree after the submitting process exits. The runner checks the result and operation replay after restarting Argmax, checks a failed provider and reads the completed chat in the native window. Add `--native off` for backend checks alone. This scenario runs on one machine without an SSH server.
 
+To exercise the native [hosted run command](providers.md#track-one-hosted-run-from-the-command-line), build the verification binary and run its local HTTP and Git fixture.
+
+```sh
+cargo build --locked --manifest-path src-tauri/Cargo.toml --features verification
+node scripts/verification/hosted.mjs
+```
+
+Each command starts a fresh process. The fixture disconnects after accepting a create, replays part of a stream, expires the cursor, then checks the real Git diff, branch drift, account changes and cancellation. It uses a disposable home, a loopback server with a fixed dummy key and local Git repositories. A verification build refuses live hosted requests.
+
+For a separately authorized live qualification, use a disposable GitHub repository with a known base SHA, a provider user with repository access and an agreed spend cap. Start one small file change, close the client, then recover the run and compare its pushed SHA and diff with GitHub. Confirm the original checkout remains unchanged. A live cancellation test requires a separately budgeted second run.
+
 Rules that make the evidence mean something:
 
 - **Verification mode must never reach the host's credentials.** `routing/api_key.rs` returns no key and refuses writes. The runner puts tripwires (`security`, `defaults`, `op`, `launchctl`, `brew`, `crontab`, `systemctl`) first on the app's `PATH`. A call fails, lands in `tripwire.log`, and fails the run. A test proves the stubs fail and log a call.

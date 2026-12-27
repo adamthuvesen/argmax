@@ -109,9 +109,72 @@ Launch calls the Cursor Cloud Agents API with the GitHub repository and
 verified commit SHA. Automatic pull request creation and work on the current
 branch are disabled. Cursor's local ACP connection is separate from this API.
 
+#### Track one hosted run from the command line
+
+Use the native `argmax cursor-cloud` command to start a managed run you can
+revisit after closing Argmax. The desktop handoff still returns a link. Only
+jobs started by this command have a local receipt.
+
+The [Cloud Agents v1 API](https://docs.grok.com/build/agents-window/cloud-agent/api/endpoints)
+is in public beta. Grok Build documents the service at `api.cursor.com`.
+The command requires a user-scoped `CURSOR_API_KEY` in its process environment.
+It checks the key's user ID on every connection. Service accounts and the
+desktop key cache are outside this command's scope.
+
+**Starting work can cost money and push a new branch.** Check the account,
+[usage limits](https://docs.grok.com/build/agents-window/cloud-agent),
+default model, repository access, environment setup and available secrets
+before sending a brief. Use a trusted checkout with a pushed GitHub branch.
+Argmax sends the brief, repository, commit, agent ID and launch settings.
+Uncommitted files stay local. The provider uses a new branch. The request
+disables automatic PRs.
+
+From a shell with the new Argmax binary on your path, choose a private local
+directory outside the checkout for the receipt. Keep its path. Replace
+`owner/repository` and inspect the SHA and brief first.
+
+```sh
+job=$(mktemp -d "$HOME/argmax-run.XXXXXXXX")
+commit=$(git rev-parse HEAD)
+argmax cursor-cloud start "$job" "$PWD" owner/repository "$commit" < brief.txt
+argmax cursor-cloud status "$job"
+argmax cursor-cloud watch "$job"
+```
+
+Argmax saves a client-generated agent ID before the create request. If the
+response is lost, use `status` with the same directory. Recovery requires
+one unambiguous run on that agent. Repeating the identical start in that
+directory checks the existing job. It never posts a second create. If a
+lookup fails, inspect the provider account before creating another directory.
+A second directory would represent a separate billable task.
+
+Each command prints JSON. `watch` reads one stream connection for up to
+30 seconds and prints assistant deltas followed by the run snapshot.
+Reconnect with `watch` after an interruption. Consumers can deduplicate by
+run and event ID if a crash happens between printing and saving the cursor.
+A `streamGap` means history expired. Further watches read the specific run's
+status and result. The private receipt stores identifiers, a brief digest,
+the last observed state, a cursor and any review pin. Output can contain
+sensitive text. Only one command can use a directory at a time.
+
+To stop the run, exit any watcher and use `argmax cursor-cloud cancel "$job"`.
+Check for `CANCELLED` in the subsequent status. Closing a watcher leaves the
+hosted run active. A concurrent completion can win the race with cancellation.
+
+When the run is `FINISHED`, choose a branch from `agentBranches` and run
+`argmax cursor-cloud review "$job" "$PWD" cursor/example` with that branch.
+The command fetches Git objects into the checkout without changing its refs,
+index or files. It verifies the same repository, checks ancestry from the
+requested commit, and pins the pushed HEAD and branch on first review.
+A later run, changed HEAD or different branch invalidates that review.
+The JSON diff covers committed changes up to Git's 8 MiB output limit.
+The provider reports branches across the agent's runs. Its metadata and the
+observed branch tip cannot establish the VM's original on-disk HEAD, authorship
+of every commit, unpushed work or test results.
+
 ### Results
 
-The new cloud conversation is not synchronized back into Argmax. A successful
+The desktop handoff does not sync the cloud conversation back into Argmax. A successful
 handoff writes a provider-named hosted link as a `session.note`. A launch
 from the composer returns the hosted link directly and does not create a local
 session or agent. A timeout or an exit without a link is reported as

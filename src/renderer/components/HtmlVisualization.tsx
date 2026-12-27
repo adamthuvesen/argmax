@@ -1,7 +1,16 @@
-import { Code2, Download, Maximize2, Minimize2, SlidersHorizontal } from "lucide-react";
+import {
+  Code2,
+  Download,
+  Maximize2,
+  Minimize2,
+  Monitor,
+  SlidersHorizontal,
+  Smartphone,
+  X,
+} from "lucide-react";
 import { useBridgeQuery } from "../data/useBridgeQuery.js";
 import { visualizationActions } from "../data/bridgeActions.js";
-import { useEffect, useLayoutEffect, useRef, useState, type JSX } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type JSX } from "react";
 import type { VisualizationRead } from "../../shared/types.js";
 import type {
   VisualizationAppearance,
@@ -99,9 +108,23 @@ export function HtmlVisualization({
   const [retry, setRetry] = useState(0);
   const [height, setHeight] = useState(480);
   const [expanded, setExpanded] = useState(false);
-  const [sourceOpen, setSourceOpen] = useState(false);
-  const [controlsOpen, setControlsOpen] = useState(false);
+  const [phone, setPhone] = useState(false);
+  const [inspector, setInspector] = useState<"source" | "controls" | null>(null);
+  const inspectorId = useId();
+  const inspectorTrigger = useRef<HTMLButtonElement | null>(null);
+  const closeButton = useRef<HTMLButtonElement | null>(null);
+  const keyboardOpen = useRef(false);
+  useLayoutEffect(() => {
+    if (inspector && keyboardOpen.current) closeButton.current?.focus({ preventScroll: true });
+    keyboardOpen.current = false;
+  }, [inspector]);
   const [groups, setGroups] = useState<VisualizationControlGroup[]>([]);
+  const controlsOpen = inspector === "controls" && groups.length > 0;
+  const sourceOpen = inspector === "source";
+  const closeInspector = (): void => {
+    setInspector(null);
+    inspectorTrigger.current?.focus({ preventScroll: true });
+  };
   const [visible, setVisible] = useState(true);
   const [actionError, setActionError] = useState<string | null>(null);
   const [followUp, setFollowUp] = useState<{
@@ -157,6 +180,13 @@ export function HtmlVisualization({
     savedState.current = null;
     savedControls.current = {};
     setGroups([]);
+    setInspector(null);
+    setPhone(false);
+    setOriginal(false);
+    setExpanded(false);
+    setFollowUp(null);
+    setLink(null);
+    setActionError(null);
     setHeight(480);
     if (!visualizationActions())
       setState({ kind: "error", message: "Visualization access is unavailable." });
@@ -316,6 +346,7 @@ export function HtmlVisualization({
       setActionError(`Could not export visualization: ${String(error)}`);
     }
   };
+  const isHtml = state.kind === "ready" && state.value.artifact.format !== "image";
   const frameHeight = expanded ? Math.max(height, 900) : Math.min(height, 480);
   return (
     <figure
@@ -330,13 +361,43 @@ export function HtmlVisualization({
         </span>
         {state.kind === "ready" ? (
           <div className="html-visualization-actions">
+            {isHtml ? (
+              <div role="group" aria-label="Preview width" className="html-visualization-width">
+                <button
+                  type="button"
+                  className="html-visualization-expand"
+                  aria-label="Fit width"
+                  title="Fit width"
+                  aria-pressed={!phone}
+                  onClick={() => setPhone(false)}
+                >
+                  <Monitor size={14} aria-hidden="true" /> Fit
+                </button>
+                <button
+                  type="button"
+                  className="html-visualization-expand"
+                  aria-label="Phone width"
+                  title="Phone width (up to 390 px)"
+                  aria-pressed={phone}
+                  onClick={() => setPhone(true)}
+                >
+                  <Smartphone size={14} aria-hidden="true" /> Phone
+                </button>
+              </div>
+            ) : null}
             {groups.length > 0 ? (
               <button
                 type="button"
                 className="html-visualization-expand"
                 aria-label="Design controls"
+                title="Design controls"
+                aria-controls={controlsOpen ? inspectorId : undefined}
                 aria-expanded={controlsOpen}
-                onClick={() => setControlsOpen((value) => !value)}
+                onClick={(event) => {
+                  keyboardOpen.current = event.detail === 0;
+                  inspectorTrigger.current = event.currentTarget;
+                  setInspector(controlsOpen ? null : "controls");
+                }}
               >
                 <SlidersHorizontal size={14} />
               </button>
@@ -345,8 +406,14 @@ export function HtmlVisualization({
               type="button"
               className="html-visualization-expand"
               aria-label="View visualization source"
+              title="View visualization source"
+              aria-controls={sourceOpen ? inspectorId : undefined}
               aria-expanded={sourceOpen}
-              onClick={() => setSourceOpen((value) => !value)}
+              onClick={(event) => {
+                keyboardOpen.current = event.detail === 0;
+                inspectorTrigger.current = event.currentTarget;
+                setInspector(sourceOpen ? null : "source");
+              }}
             >
               <Code2 size={14} />
             </button>
@@ -354,6 +421,7 @@ export function HtmlVisualization({
               type="button"
               className="html-visualization-expand"
               aria-label="Download visualization"
+              title="Download visualization"
               onClick={() => {
                 void exportDocument();
               }}
@@ -364,6 +432,7 @@ export function HtmlVisualization({
               type="button"
               className="html-visualization-expand"
               aria-label={expanded ? "Collapse visualization" : "Expand visualization"}
+              title={expanded ? "Collapse visualization" : "Expand visualization"}
               aria-expanded={expanded}
               onClick={() => setExpanded((value) => !value)}
             >
@@ -437,164 +506,210 @@ export function HtmlVisualization({
       {state.kind === "ready" ? (
         <>
           <figcaption className="sr-only">{state.value.artifact.summary}</figcaption>
-          {state.value.artifact.format === "image" ? (
-            <img
-              className="html-visualization-image"
-              src={state.value.source}
-              alt={state.value.artifact.summary}
-              style={{ maxHeight: expanded ? undefined : 480 }}
-            />
-          ) : visible || expanded ? (
-            <iframe
-              ref={iframeRef}
-              title={state.value.artifact.title}
-              className="html-visualization-frame"
-              sandbox="allow-scripts"
-              referrerPolicy="no-referrer"
-              srcDoc={state.value.document}
-              style={{ height: frameHeight }}
-              onLoad={() => {
-                const id = state.value.artifact.id;
-                if (figureRef.current)
-                  send({
-                    type: "argmax:visualization-appearance",
-                    instanceId: id,
-                    appearance: readAppearance(figureRef.current),
-                  });
-                const snapshot = savedState.current ?? state.value.state;
-                send({
-                  type: "argmax:visualization-state",
-                  instanceId: id,
-                  state: {
-                    modelContent: snapshot.modelContent ?? null,
-                    privateContent: snapshot.privateContent ?? null,
-                  },
-                });
-                send({ type: "argmax:visualization-reset", instanceId: id });
-                for (const [controlId, value] of Object.entries(savedControls.current)) {
-                  if (
-                    typeof value === "string" ||
-                    typeof value === "number" ||
-                    typeof value === "boolean"
-                  )
-                    send({
-                      type: "argmax:visualization-control",
-                      instanceId: id,
-                      id: controlId,
-                      value,
-                    });
-                }
-              }}
-            />
-          ) : (
-            <div className="html-visualization-placeholder" style={{ height: frameHeight }}>
-              <button type="button" onClick={() => setVisible(true)}>
-                Activate visualization
-              </button>
-            </div>
-          )}
-          {controlsOpen ? (
-            <div className="html-visualization-controls">
-              {groups.map((group) => (
-                <fieldset key={group.id}>
-                  <legend>{group.label}</legend>
-                  {group.controls.map((control) => (
-                    <label key={control.id}>
-                      {control.label}
-                      {control.kind === "slider" ? (
-                        <>
-                          <input
-                            type="range"
-                            aria-label={control.label}
-                            min={control.min}
-                            max={control.max}
-                            step={control.step ?? 1}
-                            value={Number(control.value)}
-                            onChange={(event) => updateControl(control, Number(event.target.value))}
-                          />
-                          <output>
-                            {String(control.value)}
-                            {control.unit}
-                          </output>
-                        </>
-                      ) : control.kind === "toggle" ? (
-                        <input
-                          type="checkbox"
-                          checked={Boolean(control.value)}
-                          onChange={(event) => updateControl(control, event.target.checked)}
-                        />
-                      ) : control.kind === "color" ? (
-                        <input
-                          type="color"
-                          value={String(control.value).replace(
-                            /^#([\da-f])([\da-f])([\da-f])$/i,
-                            "#$1$1$2$2$3$3",
-                          )}
-                          onChange={(event) => updateControl(control, event.target.value)}
-                        />
-                      ) : (
-                        <select
-                          value={String(control.value)}
-                          onChange={(event) => updateControl(control, event.target.value)}
-                        >
-                          {control.options?.map((option) => (
-                            <option key={option.value} value={option.value}>
-                              {option.label}
-                            </option>
-                          ))}
-                        </select>
-                      )}
-                    </label>
-                  ))}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      for (const control of group.controls)
-                        delete savedControls.current[control.id];
-                      persistControls();
+          <div
+            className="html-visualization-layout"
+            data-inspecting={controlsOpen || sourceOpen ? "true" : undefined}
+          >
+            <div
+              className="html-visualization-stage"
+              data-phone={isHtml && phone ? "true" : undefined}
+            >
+              {state.value.artifact.format === "image" ? (
+                <img
+                  className="html-visualization-image"
+                  src={state.value.source}
+                  alt={state.value.artifact.summary}
+                  style={{ maxHeight: expanded ? undefined : 480 }}
+                />
+              ) : visible || expanded ? (
+                <iframe
+                  ref={iframeRef}
+                  title={state.value.artifact.title}
+                  className="html-visualization-frame"
+                  sandbox="allow-scripts"
+                  referrerPolicy="no-referrer"
+                  srcDoc={state.value.document}
+                  style={{ height: frameHeight }}
+                  onLoad={() => {
+                    const id = state.value.artifact.id;
+                    if (figureRef.current)
                       send({
-                        type: "argmax:visualization-reset",
-                        instanceId: state.value.artifact.id,
-                        groupId: group.id,
+                        type: "argmax:visualization-appearance",
+                        instanceId: id,
+                        appearance: readAppearance(figureRef.current),
                       });
-                    }}
-                  >
-                    Reset {group.label}
+                    const snapshot = savedState.current ?? state.value.state;
+                    send({
+                      type: "argmax:visualization-state",
+                      instanceId: id,
+                      state: {
+                        modelContent: snapshot.modelContent ?? null,
+                        privateContent: snapshot.privateContent ?? null,
+                      },
+                    });
+                    send({ type: "argmax:visualization-reset", instanceId: id });
+                    for (const [controlId, value] of Object.entries(savedControls.current)) {
+                      if (
+                        typeof value === "string" ||
+                        typeof value === "number" ||
+                        typeof value === "boolean"
+                      )
+                        send({
+                          type: "argmax:visualization-control",
+                          instanceId: id,
+                          id: controlId,
+                          value,
+                        });
+                    }
+                  }}
+                />
+              ) : (
+                <div className="html-visualization-placeholder" style={{ height: frameHeight }}>
+                  <button type="button" onClick={() => setVisible(true)}>
+                    Activate visualization
                   </button>
-                </fieldset>
-              ))}
-              <button
-                type="button"
-                aria-pressed={original}
-                onClick={() => {
-                  send({
-                    type: "argmax:visualization-original",
-                    instanceId: state.value.artifact.id,
-                    active: !original,
-                  });
-                  setOriginal((value) => !value);
+                </div>
+              )}
+            </div>
+            {controlsOpen || sourceOpen ? (
+              <section
+                id={inspectorId}
+                className="html-visualization-inspector"
+                aria-label={controlsOpen ? "Design inspector" : "Source inspector"}
+                onKeyDown={(event) => {
+                  if (
+                    event.key === "Escape" &&
+                    !event.defaultPrevented &&
+                    !event.nativeEvent.isComposing
+                  ) {
+                    event.stopPropagation();
+                    closeInspector();
+                  }
                 }}
               >
-                Preview original
-              </button>
-              <button
-                type="button"
-                onClick={() =>
-                  restoreDraft(sessionId, {
-                    text: `Apply these visualization design changes:\n${groups.flatMap((group) => group.controls.map((control) => `${group.label}: ${control.label} = ${String(control.value)}`)).join("\n")}`,
-                    attachments: [],
-                  })
-                }
-              >
-                Use changes in chat
-              </button>
-            </div>
-          ) : null}
-          {sourceOpen ? (
-            <pre className="html-visualization-source" aria-label="Visualization source">
-              {state.value.source}
-            </pre>
-          ) : null}
+                <div className="html-visualization-inspector-heading">
+                  <span>{controlsOpen ? "Design" : "Source"}</span>
+                  <button
+                    type="button"
+                    className="html-visualization-expand"
+                    ref={closeButton}
+                    aria-label="Close inspector"
+                    onClick={closeInspector}
+                  >
+                    <X size={14} aria-hidden="true" />
+                  </button>
+                </div>
+                {controlsOpen ? (
+                  <div className="html-visualization-controls">
+                    {groups.map((group) => (
+                      <fieldset key={group.id}>
+                        <legend>{group.label}</legend>
+                        {group.controls.map((control) => (
+                          <label key={control.id}>
+                            {control.label}
+                            {control.kind === "slider" ? (
+                              <>
+                                <input
+                                  type="range"
+                                  aria-label={control.label}
+                                  min={control.min}
+                                  max={control.max}
+                                  step={control.step ?? 1}
+                                  value={Number(control.value)}
+                                  onChange={(event) =>
+                                    updateControl(control, Number(event.target.value))
+                                  }
+                                />
+                                <output>
+                                  {String(control.value)}
+                                  {control.unit}
+                                </output>
+                              </>
+                            ) : control.kind === "toggle" ? (
+                              <input
+                                type="checkbox"
+                                checked={Boolean(control.value)}
+                                onChange={(event) => updateControl(control, event.target.checked)}
+                              />
+                            ) : control.kind === "color" ? (
+                              <input
+                                type="color"
+                                value={String(control.value).replace(
+                                  /^#([\da-f])([\da-f])([\da-f])$/i,
+                                  "#$1$1$2$2$3$3",
+                                )}
+                                onChange={(event) => updateControl(control, event.target.value)}
+                              />
+                            ) : (
+                              <select
+                                value={String(control.value)}
+                                onChange={(event) => updateControl(control, event.target.value)}
+                              >
+                                {control.options?.map((option) => (
+                                  <option key={option.value} value={option.value}>
+                                    {option.label}
+                                  </option>
+                                ))}
+                              </select>
+                            )}
+                          </label>
+                        ))}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            for (const control of group.controls)
+                              delete savedControls.current[control.id];
+                            persistControls();
+                            send({
+                              type: "argmax:visualization-reset",
+                              instanceId: state.value.artifact.id,
+                              groupId: group.id,
+                            });
+                          }}
+                        >
+                          Reset {group.label}
+                        </button>
+                      </fieldset>
+                    ))}
+                    <button
+                      type="button"
+                      aria-pressed={original}
+                      onClick={() => {
+                        send({
+                          type: "argmax:visualization-original",
+                          instanceId: state.value.artifact.id,
+                          active: !original,
+                        });
+                        setOriginal((value) => !value);
+                      }}
+                    >
+                      Preview original
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        restoreDraft(sessionId, {
+                          text: `Apply these visualization design changes:\n${groups.flatMap((group) => group.controls.map((control) => `${group.label}: ${control.label} = ${String(control.value)}`)).join("\n")}`,
+                          attachments: [],
+                        })
+                      }
+                    >
+                      Use changes in chat
+                    </button>
+                  </div>
+                ) : null}
+                {sourceOpen ? (
+                  <pre
+                    tabIndex={0}
+                    className="html-visualization-source"
+                    aria-label="Visualization source"
+                  >
+                    {state.value.source}
+                  </pre>
+                ) : null}
+              </section>
+            ) : null}
+          </div>
           {state.value.artifact.externalDependencies.length > 0 ? (
             <details className="html-visualization-dependencies">
               <summary>External resources</summary>

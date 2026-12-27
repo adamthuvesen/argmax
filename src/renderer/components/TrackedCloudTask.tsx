@@ -1,7 +1,7 @@
 import { ExternalLink, X } from "lucide-react";
 import { useEffect, useEffectEvent, useRef, useState, type JSX } from "react";
 import { createPortal } from "react-dom";
-import { errorMessage } from "../../shared/error.js";
+import { errorMessage, errorSubCode } from "../../shared/error.js";
 import type { CloudHostedInput, CloudLaunchInput } from "../../shared/types.js";
 import { cloudActions, systemActions } from "../data/bridgeActions.js";
 import { useBridgeQuery } from "../data/useBridgeQuery.js";
@@ -38,7 +38,7 @@ export function TrackedCloudTask({
   const [tasks, setTasks] = useState(() => hostedHistory(key));
   const [id, setId] = useState<string | undefined>(tasks?.[0]);
   const [run, setRun] = useState<HostedRun | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ message: string; localReadFailed?: boolean } | null>(null);
   const [operation, setOperation] = useState<Action["kind"] | "start" | null>(null);
   const working = operation !== null;
   const lock = useRef(false);
@@ -129,7 +129,9 @@ export function TrackedCloudTask({
       setRun(response);
       if (response.runId && response.live) onLaunched?.();
     } catch (cause) {
-      setError(errorMessage(cause) || "Could not confirm delivery. Refresh the same task.");
+      setError({
+        message: errorMessage(cause) || "Could not confirm delivery. Refresh the same task.",
+      });
     } finally {
       // A transport error can arrive after delivery. Keep the original identity
       // even when there is no reply to render.
@@ -154,7 +156,13 @@ export function TrackedCloudTask({
       if (lookup.isCurrent()) setRun(next);
     } catch (cause) {
       setRun((current) => current && { ...current, live: null, review: null });
-      setError(errorMessage(cause) || "Could not verify the task. Refresh to check its status.");
+      setError({
+        message: errorMessage(cause) || "Could not verify the task. Refresh to check its status.",
+        localReadFailed:
+          input.kind === "return" &&
+          !input.createBranchAt &&
+          errorSubCode(cause) === "CLOUD_RETURN_UNVERIFIED",
+      });
     } finally {
       lock.current = false;
       setOperation(null);
@@ -163,11 +171,17 @@ export function TrackedCloudTask({
   const launch = preview.data?.launch;
   const status = run?.status ? hostedStatuses[run.status] : "Delivery unconfirmed";
   const canStart = !!(source.sessionId || instruction);
+  const restore =
+    error?.localReadFailed && run?.status === "FINISHED" && run.reviewedHead && run.reviewedBranch
+      ? { branch: run.reviewedBranch, restoreAt: run.reviewedHead }
+      : null;
   const issue = !tasks
     ? "Cannot access saved task IDs. Check local storage before sending."
     : !preview.isAvailable
       ? "Cloud tasks require the desktop app."
-      : error || (id ? !run && lookup.error : preview.error);
+      : restore
+        ? "Can’t open the diff locally. Fetching checks the run with Cursor and the saved commit with GitHub."
+        : error?.message || (id ? !run && lookup.error : preview.error);
   const reviewing = run?.review;
   const active =
     run?.live &&
@@ -183,6 +197,7 @@ export function TrackedCloudTask({
       return "Cursor can push a new branch and may charge for this run. Unpushed changes stay on this Mac.";
     }
     if (lookup.isLoading) return "Reading your saved task…";
+    if (restore) return null;
     if (localBranch) return "The branch is ready. Your checkout and index are unchanged.";
     if (reviewing) return "Review the changes before creating a local branch.";
     if (!run?.status)
@@ -266,6 +281,7 @@ export function TrackedCloudTask({
               {!id || !run?.reviewedHead ? (
                 <Row name="Source SHA" value={run?.commit ?? launch?.commit} code />
               ) : null}
+              {restore ? <Row name="Pushed to" value={restore.branch} /> : null}
               <Row name="Pushed SHA" value={run?.reviewedHead} code />
             </dl>
           ) : null}
@@ -274,6 +290,7 @@ export function TrackedCloudTask({
               <summary>Task details</summary>
               <dl className="cloud-task-dialog-details">
                 {run?.reviewedHead ? <Row name="Source SHA" value={run.commit} code /> : null}
+                {!restore ? <Row name="Pushed branch" value={run?.reviewedBranch} /> : null}
                 <Row name="Operation" value={id} code />
                 <Row name="Agent" value={run?.agentId} code />
                 <Row name="Run" value={run?.runId} code />
@@ -339,12 +356,12 @@ export function TrackedCloudTask({
         <footer className="cloud-task-dialog-actions">
           {id ? (
             <>
-              {canStart && !reviewing ? (
+              {canStart && !reviewing && !restore ? (
                 <button type="button" disabled={busy} onClick={() => choose()}>
                   New task
                 </button>
               ) : null}
-              {run?.runId && !reviewing ? (
+              {run?.runId && !reviewing && !restore ? (
                 <WebLink href={"https://cursor.com/agents/" + run.agentId}>
                   Open in Cursor Cloud <ExternalLink size={13} aria-hidden="true" />
                 </WebLink>
@@ -372,9 +389,15 @@ export function TrackedCloudTask({
                     ? undefined
                     : "cloud-task-dialog-launch"
                 }
-                onClick={() => void act({ kind: "refresh", operationId: id })}
+                onClick={() =>
+                  void act(
+                    restore
+                      ? { kind: "return", operationId: id, checkout: source }
+                      : { kind: "refresh", operationId: id },
+                  )
+                }
               >
-                Refresh
+                {restore ? "Try locally" : "Refresh"}
               </button>
               {localBranch ? (
                 <button
@@ -385,7 +408,18 @@ export function TrackedCloudTask({
                   {copyState === "copied" ? "Copied" : "Copy branch"}
                 </button>
               ) : null}
-              {run?.reviewedHead && !reviewing ? (
+              {restore ? (
+                <button
+                  type="button"
+                  className="cloud-task-dialog-launch"
+                  disabled={busy}
+                  onClick={() =>
+                    void act({ kind: "review", operationId: id, checkout: source, ...restore })
+                  }
+                >
+                  Fetch saved diff
+                </button>
+              ) : run?.reviewedHead && !reviewing ? (
                 <button
                   type="button"
                   className="cloud-task-dialog-launch"

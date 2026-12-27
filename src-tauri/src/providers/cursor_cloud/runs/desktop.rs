@@ -47,6 +47,8 @@ pub struct HostedRun {
     /// require a separate Git review even when this is the latest run.
     live: Option<HostedObservation>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    reviewed_branch: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     reviewed_head: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     review: Option<review::HostedReview>,
@@ -111,6 +113,7 @@ pub(crate) enum Operation<'a> {
     Review {
         checkout: PathBuf,
         branch: String,
+        restore_at: Option<String>,
     },
     Return {
         checkout: PathBuf,
@@ -202,6 +205,24 @@ pub(crate) async fn run(
             ));
         }
     }
+    if let Operation::Review {
+        branch,
+        restore_at: Some(head),
+        ..
+    } = &operation
+    {
+        if !job
+            .receipt
+            .review
+            .as_ref()
+            .is_some_and(|pin| pin.head == *head && pin.branch == *branch)
+        {
+            return Err(ArgmaxError::service(
+                "CLOUD_REVIEW_CHANGED",
+                "The saved review changed. Reopen this task.",
+            ));
+        }
+    }
     let agent = format!(
         "agents/{}",
         checked_id(&job.receipt.agent_id, "bc-").map_err(|_| unavailable())?
@@ -228,7 +249,9 @@ pub(crate) async fn run(
                     )
                 })?;
             }
-            Operation::Review { checkout, branch } => {
+            Operation::Review {
+                checkout, branch, ..
+            } => {
                 let verified = job
                     .review(&api, &agent, &run, &latest_run_id, &checkout, &branch)
                     .await
@@ -278,6 +301,7 @@ pub(crate) async fn run(
         run_id: receipt.run_id,
         status: receipt.last_status,
         live,
+        reviewed_branch: receipt.review.as_ref().map(|pin| pin.branch.clone()),
         reviewed_head: receipt.review.map(|pin| pin.head),
         review,
     })

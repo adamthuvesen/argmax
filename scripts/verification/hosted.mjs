@@ -148,6 +148,12 @@ async function verify() {
   await writeFile(join(source, "file.txt"), "returned change\n");
   await git(source, "commit", "-qam", "agent result");
   const head = await git(source, "rev-parse", "HEAD");
+  const pruneReview = async () => {
+    // Only this disposable clone. The reviewed tip has no ref or reflog.
+    await git(checkout, "cat-file", "-e", head);
+    await git(checkout, "-c", "gc.cruftPacks=false", "gc", "--prune=now");
+    await assert.rejects(git(checkout, "cat-file", "-e", head));
+  };
   const tripwire = join(root, "tripwire");
   await writeFile(tripwire, "");
   await writeTripwires(tools, tripwire, [
@@ -189,7 +195,7 @@ esac
   });
   const call = async (command, args = [], input, dir = profile) => {
     const { stdout } = await runChecked(binary, ["cursor-cloud", command, dir, ...args], {
-      env: clientEnv(command === "return"),
+      env: clientEnv(command === "return" || command === "lookup"),
       input,
     });
     assert.doesNotMatch(stdout, /brief-private|secret-tool-data/);
@@ -217,7 +223,21 @@ esac
     let refreshes = 0;
     const stage = process.argv.find((arg) => arg.startsWith("--stage="))?.slice(8) ?? "returned";
     const follow = stage === "following" || process.argv.includes("--follow");
-    assert.ok(["preview", "recovery", "saved", "following", "review", "returned"].includes(stage));
+    const prune = ["missing", "restored"].includes(stage) || process.argv.includes("--prune");
+    let pruned = false;
+    let restores = 0;
+    assert.ok(
+      [
+        "preview",
+        "recovery",
+        "saved",
+        "following",
+        "review",
+        "missing",
+        "restored",
+        "returned",
+      ].includes(stage),
+    );
     const bridge = await startCloudFixture(async (req, res) => {
       if (
         req.url !== path ||
@@ -239,7 +259,20 @@ esac
             run.git = { branches: [{ repoUrl: "github.com/" + repository, branch }] };
           }
         }
-        if (input.kind === "return") await writeFile(join(root, "offline"), "");
+        if (input.kind === "return") {
+          if (prune && !pruned) {
+            assert.equal(input.createBranchAt, undefined);
+            await pruneReview();
+            pruned = true;
+          }
+          await writeFile(join(root, "offline"), "");
+        }
+        if (input.kind === "review" && pruned) {
+          assert.equal(input.restoreAt, head);
+          assert.equal(input.branch, branch);
+          await rm(join(root, "offline"));
+          restores++;
+        }
         res.end(JSON.stringify(await invoke(input)));
       } catch (error) {
         res.writeHead(500).end(JSON.stringify({ error: String(error) }));
@@ -261,7 +294,7 @@ esac
           "scratch/" + name + ".png",
           "--eval",
           'import("/scripts/verification/hosted-ui.jsx").then(m=>m.drive(...' +
-            JSON.stringify([endpoint, head, stage, brief, follow]) +
+            JSON.stringify([endpoint, head, stage, brief, follow, prune]) +
             "))",
         ],
         { timeoutMs: 120000 },
@@ -278,12 +311,16 @@ esac
             ? 3
             : 2,
       );
+      assert.equal(restores, prune && ["restored", "returned"].includes(stage) ? 1 : 0);
       if (stage === "returned")
         assert.equal(await git(checkout, "rev-parse", "refs/heads/argmax/hosted/" + head), head);
+      else assert.equal(await git(checkout, "branch", "--list", "argmax/hosted/*"), "");
       assert.equal(await git(checkout, "rev-parse", "HEAD"), base);
       assert.equal(await readFile(join(checkout, "file.txt"), "utf8"), "dirty local file\n");
       assert.equal(await readFile(tripwire, "utf8"), "");
-      console.log(JSON.stringify({ ok: true, theme, ...captured, creates, refreshes, base, head }));
+      console.log(
+        JSON.stringify({ ok: true, theme, ...captured, creates, refreshes, restores, base, head }),
+      );
     } finally {
       bridge.close();
     }
@@ -308,6 +345,27 @@ esac
   const refresh = { kind: "refresh", operationId };
   const lookup = { kind: "lookup", operationId };
   const args = [checkout, repository, base];
+  const checkLookup = async (reviewed) => {
+    const saved = await readFile(receipt, "utf8");
+    const [state] = await call("lookup");
+    assert.deepEqual(state, {
+      source: "localReceipt",
+      provider: "cursor-cloud",
+      userId: 42,
+      agentId: agent.id,
+      repository,
+      commit: base,
+      runId: reviewed ? run.id : null,
+      status: reviewed ? "FINISHED" : null,
+      streamGap: reviewed,
+      reviewedBranch: reviewed ? branch : null,
+      reviewedHead: reviewed ? head : null,
+    });
+    assert.equal(await readFile(receipt, "utf8"), saved);
+    return state;
+  };
+  await assert.rejects(call("lookup", [], undefined, root), /No run receipt/);
+  await assert.rejects(call("lookup", [branch]), /argmax cursor-cloud/);
   if (desktop) {
     const reject = async (input, code) => {
       const result = await invoke(input);
@@ -329,6 +387,7 @@ esac
     await reject(change({ commit: head }), "CLOUD_HANDOFF_CHANGED");
     assert.equal(creates, 0);
     await reject(start, "CLOUD_LAUNCH_DELIVERY_UNKNOWN");
+    await checkLookup(false);
     const { run: pending } = await invoke(lookup);
     assert.deepEqual(pending, {
       operationId,
@@ -371,6 +430,7 @@ esac
       /pushed HEAD/,
     );
     await assert.rejects(call("start", args, "brief-private"), /Creation uncertain/);
+    await checkLookup(false);
     multiple = true;
     await assert.rejects(call("status"), /unambiguously/);
     multiple = false;
@@ -429,6 +489,10 @@ esac
   await assert.rejects(call("return", [checkout]), /Review a finished run/);
   const refs = await git(checkout, "show-ref");
   if (desktop) {
+    assert.equal(
+      (await invoke({ ...inspect, restoreAt: head })).error.sub_code,
+      "CLOUD_REVIEW_CHANGED",
+    );
     const { run: verified } = await invoke(inspect);
     assert.equal(verified.reviewedHead, head);
     assert.equal(verified.review.branch, branch);
@@ -446,6 +510,38 @@ esac
   assert.doesNotMatch(review.diff, /dirty local file/);
   assert.equal(await readFile(join(checkout, "file.txt"), "utf8"), "dirty local file\n");
   assert.equal(await git(checkout, "rev-parse", "HEAD"), base);
+  await pruneReview();
+  await assert.rejects(call("return", [checkout]), /Cannot verify the Git result/);
+  const pin = await checkLookup(true);
+  const restore = { ...inspect, branch: pin.reviewedBranch, restoreAt: pin.reviewedHead };
+  if (desktop) {
+    const { run: cached } = await invoke(lookup);
+    assert.equal(cached.reviewedBranch, branch);
+    assert.equal(cached.reviewedHead, head);
+    assert.equal((await invoke(local)).error.sub_code, "CLOUD_RETURN_UNVERIFIED");
+    assert.equal(
+      (await invoke({ ...restore, restoreAt: base })).error.sub_code,
+      "CLOUD_REVIEW_CHANGED",
+    );
+    assert.equal(
+      (await invoke({ ...restore, branch: "cursor/unrelated" })).error.sub_code,
+      "CLOUD_REVIEW_CHANGED",
+    );
+    userId++;
+    assert.equal((await invoke(restore)).error.sub_code, "CLOUD_CURSOR_ACCOUNT_REQUIRED");
+    userId--;
+    agent.latestRunId = "run-other";
+    assert.equal((await invoke(restore)).error.sub_code, "CLOUD_REVIEW_UNVERIFIED");
+    agent.latestRunId = run.id;
+    await assert.rejects(git(checkout, "cat-file", "-e", head));
+    const { run: restored } = await invoke(restore);
+    assert.equal(restored.review.diff, review.diff);
+    assert.equal(restored.review.localBranch, null);
+  } else {
+    assert.deepEqual(await call("review", [checkout, pin.reviewedBranch]), [review]);
+  }
+  assert.equal(await git(checkout, "show-ref"), refs);
+  assert.equal((await call("return", [checkout]))[0].diff, review.diff);
   // A partial clone can have both commits and neither blob. A fetch by
   // commit ID alone won't hydrate them. Only online review may do that.
   const partial = join(root, "partial");
@@ -469,6 +565,8 @@ esac
   assert.doesNotMatch(await missingBlobs(), /^\?/m);
   await git(source, "commit", "--allow-empty", "-qm", "later change");
   await assert.rejects(call("review", [checkout, branch]), /HEAD changed/);
+  if (desktop) assert.equal((await invoke(restore)).error.sub_code, "CLOUD_REVIEW_UNVERIFIED");
+  await checkLookup(true);
   assert.doesNotMatch(
     await readFile(receipt, "utf8"),
     /brief-private|secret-tool-data|fixture complete/,

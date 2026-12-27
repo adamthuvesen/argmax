@@ -8,7 +8,7 @@ use std::{ffi::OsString, path::Path};
 
 #[derive(Serialize, Deserialize, PartialEq)]
 pub(super) struct Pin {
-    branch: String,
+    pub(super) branch: String,
     pub(super) head: String,
 }
 

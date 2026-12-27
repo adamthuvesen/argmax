@@ -87,7 +87,8 @@ uses this channel. Other handoffs use `cloud:launch`. For a tracked [Cursor Clou
    approved `CloudLaunchInput` for `launch`. Each new ID is a separate task.
 3. Send `{ kind: "lookup", operationId }` to read the receipt offline. The
    agent ID is assigned locally. A null run ID or status means unconfirmed.
-   A cached status can be stale. Lookup returns `live: null`.
+   A cached status can be stale. Lookup returns `live: null` and includes
+   `reviewedBranch` and `reviewedHead` after a successful review.
 4. Send `{ kind: "refresh", operationId }` to verify the account, environment,
    repository, requested revision and pinned run with GET requests. After a
    lost reply or failed verification, keep this ID and refresh. Never fall back
@@ -98,6 +99,9 @@ uses this channel. Other handoffs use `cloud:launch`. For a tracked [Cursor Clou
    the pushed commit for the latest finished run. `checkout` identifies a
    registered session or project and optional folder. The canonical path
    must match the digest recorded at launch. Git also checks the origin.
+   To recover missing local objects, send this request with `branch` set to
+   `reviewedBranch` and `restoreAt` set to `reviewedHead`. Both must match
+   the saved pin. Ask before connecting to Cursor and GitHub.
 7. `{ kind: "return", operationId, checkout }` reopens the saved review
    offline. After confirmation, add `createBranchAt` with the full reviewed
    SHA to create the local branch. The command never switches the checkout.

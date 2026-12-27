@@ -34,6 +34,7 @@ node scripts/verification/hosted.mjs
 node scripts/verification/hosted.mjs --desktop
 node scripts/verification/hosted.mjs --ui
 node scripts/verification/hosted.mjs --ui --light --narrow
+node scripts/verification/hosted.mjs --ui --prune
 ```
 
 The desktop variant builds the verification integration test and invokes
@@ -53,6 +54,11 @@ to stop earlier. The default `returned` stage exercises the whole flow.
 Add `--follow` to wait for a 30-second status check in the focused
 dialog. The fixture asserts one extra refresh, one create in total and
 the saved launcher status before and after review.
+
+Use `--prune` to remove the unreferenced commit from the disposable clone,
+exercise the failed offline read, fetch the same verified diff and create
+the local branch. Use `--stage=missing` or `--stage=restored` to capture
+the recovery prompt or restored diff before branch creation.
 
 Each command starts a fresh process. The fixture disconnects after accepting a create, replays part of a stream, expires the cursor, then checks the real Git diff, branch drift, account changes and cancellation. It uses a disposable home, a loopback server with a fixed dummy key and local Git repositories. A verification build refuses live hosted requests. The fixture then removes the API port, blocks Git transport and reopens the reviewed diff. It checks branch creation, replay, conflicting branches and an unborn branch in a linked worktree.
 

@@ -1272,20 +1272,35 @@ describe("useDashboardSession — refresh / delta race", () => {
     });
   });
 
+  const approvalA: ApprovalRequest = {
+    id: "approval-a",
+    sessionId: "session-existing",
+    command: "npm test",
+    cwd: "/tmp/existing",
+    provider: "claude",
+    providerInvocationId: null,
+    providerRequestId: null,
+    riskLevel: "low",
+    status: "pending",
+    createdAt: "2026-05-12T15:00:02.000Z",
+    resolvedAt: null,
+  };
+
+  it("blocks another surface from answering after an uncertain remote outcome", async () => {
+    baseSnapshot = { ...baseSnapshot, approvals: [approvalA] };
+    const error = { sub_code: "REMOTE_OUTCOME_UNKNOWN" };
+    resolveApprovalMock.mockRejectedValueOnce(error);
+    const loadSnapshot = (): Promise<DashboardSnapshot> => Promise.resolve(baseSnapshot);
+    const { result } = renderHook(() => useDashboardSession(loadSnapshot));
+    await waitFor(() => expect(result.current.snapshot.approvals).toHaveLength(1));
+    await expect(result.current.resolveApproval(approvalA.id, "approved")).rejects.toBe(error);
+    await expect(result.current.resolveApproval(approvalA.id, "rejected")).rejects.toMatchObject(
+      error,
+    );
+    expect(resolveApprovalMock).toHaveBeenCalledTimes(1);
+  });
+
   it("keeps an approval pending until the backend acknowledges it and rejects failures", async () => {
-    const approvalA: ApprovalRequest = {
-      id: "approval-a",
-      sessionId: "session-existing",
-      command: "npm test",
-      cwd: "/tmp/existing",
-      provider: "claude",
-      providerInvocationId: null,
-      providerRequestId: null,
-      riskLevel: "low",
-      status: "pending",
-      createdAt: "2026-05-12T15:00:02.000Z",
-      resolvedAt: null,
-    };
     baseSnapshot = { ...baseSnapshot, approvals: [approvalA] };
 
     let rejectA!: (error: Error) => void;
@@ -1303,6 +1318,10 @@ describe("useDashboardSession — refresh / delta race", () => {
       resolveA = result.current.resolveApproval("approval-a", "approved");
     });
     expect(result.current.snapshot.approvals[0]?.status).toBe("pending");
+    await expect(result.current.resolveApproval("approval-a", "rejected")).rejects.toThrow(
+      "already in progress",
+    );
+    expect(resolveApprovalMock).toHaveBeenCalledTimes(1);
 
     await act(async () => {
       rejectA(new Error("approval failed"));
@@ -1332,5 +1351,9 @@ describe("useDashboardSession — refresh / delta race", () => {
       await retry;
     });
     expect(result.current.snapshot.approvals).toEqual([]);
+    await expect(result.current.resolveApproval("approval-a", "approved")).rejects.toThrow(
+      "no longer pending",
+    );
+    expect(resolveApprovalMock).toHaveBeenCalledTimes(2);
   });
 });

@@ -105,6 +105,44 @@ describe("ApprovalSurface", () => {
     expect(screen.queryByText(/"header"/)).not.toBeInTheDocument();
   });
 
+  it("keeps an uncertain response blocked while branch inspection remains available", async () => {
+    const onOpen = vi.fn();
+    const resolve = vi.fn().mockRejectedValue({ sub_code: "REMOTE_OUTCOME_UNKNOWN" });
+    render(
+      <ApprovalSurface
+        approvals={[approval]}
+        events={[event]}
+        review={{ branch: "fix/filters", base: "main", onOpen }}
+        onResolveApproval={resolve}
+      />,
+    );
+    expect(screen.getByText(approval.cwd)).toBeVisible();
+    expect(screen.getByText("high risk")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: /^Approve action/ }));
+    await waitFor(() =>
+      expect(screen.getByRole("status")).toHaveTextContent("Response unconfirmed"),
+    );
+    expect(screen.getByRole("button", { name: /^Reject action/ })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /^Approve action/ })).toBeDisabled();
+    const inspect = screen.getByRole("button", { name: /Review branch.*fix\/filters vs main/ });
+    fireEvent.click(inspect);
+    expect(onOpen).toHaveBeenCalledWith(approval.id, inspect);
+    expect(resolve).toHaveBeenCalledTimes(1);
+    resetToastForTests();
+  });
+
+  it("shows the checkout once when it is also the base", () => {
+    render(
+      <ApprovalSurface
+        approvals={[approval]}
+        events={[event]}
+        review={{ branch: "main", base: "main", onOpen: vi.fn() }}
+        onResolveApproval={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole("button", { name: "Review branch main" })).toBeVisible();
+  });
+
   it("shows stale requests without response actions", () => {
     render(
       <ApprovalSurface

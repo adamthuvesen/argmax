@@ -1,14 +1,17 @@
+import { FileDiff, ShieldQuestion, Monitor } from "lucide-react";
+import { PROVIDER_DISPLAY_NAMES } from "../../shared/providerModels.js";
+import { executionHostLabel } from "../data/bridgeActions.js";
 import { Fragment, useState, type JSX } from "react";
 import type { ApprovalRequest, TimelineEvent } from "../../shared/types.js";
 import { errorMessage } from "../../shared/error.js";
-import { approvalAction } from "../lib/approvalAction.js";
+import { approvalAction, uncertainApprovalResponse } from "../lib/approvalAction.js";
 import { showErrorToast } from "../state/toast.js";
 
 type ApprovalResolution = "approved" | "rejected";
 type ResolutionState =
   | { phase: "submitting"; resolution: ApprovalResolution }
   | { phase: "submitted"; resolution: ApprovalResolution }
-  | { phase: "failed" };
+  | { phase: "failed"; detail: string; uncertain: boolean };
 
 /** The timeline line Argmax writes for every native request
  *  (approvals/service.rs). It reads as a reason but names none, so the row
@@ -64,6 +67,7 @@ function statusLabel(approval: ApprovalRequest, resolution: ResolutionState | un
   if (approval.status === "approved") return "Approved";
   if (approval.status === "rejected") return "Rejected";
   if (approval.status === "cancelled") return "No longer active";
+  if (resolution?.phase === "failed") return resolution.detail;
   if (resolution?.phase === "submitting") {
     return resolution.resolution === "approved" ? "Approving…" : "Rejecting…";
   }
@@ -75,7 +79,15 @@ export function ApprovalSurface({
   approvals,
   events,
   onResolveApproval,
+  review,
 }: {
+  review?:
+    | {
+        branch: string;
+        base: string;
+        onOpen: (requestId: string, trigger: HTMLButtonElement) => void;
+      }
+    | undefined;
   approvals: ApprovalRequest[];
   events: TimelineEvent[];
   onResolveApproval: (approvalId: string, status: ApprovalResolution) => Promise<void>;
@@ -83,6 +95,9 @@ export function ApprovalSurface({
   const [resolutionById, setResolutionById] = useState<Record<string, ResolutionState>>({});
 
   if (approvals.length === 0) return null;
+  const branchLabel =
+    review &&
+    (review.branch === review.base ? review.branch : `${review.branch} vs ${review.base}`);
 
   const resolve = async (
     approval: ApprovalRequest,
@@ -99,13 +114,14 @@ export function ApprovalSurface({
         [approval.id]: { phase: "submitted", resolution },
       }));
     } catch (error) {
-      const detail = errorMessage(error);
-      showErrorToast(
-        `Could not send your response. ${detail || "The provider did not accept the response. Try again."}`,
-      );
+      const uncertain = uncertainApprovalResponse(error);
+      const detail = uncertain
+        ? "Response unconfirmed. Check the host before taking another action."
+        : errorMessage(error) || "The provider did not accept the response. Try again.";
+      showErrorToast(`Could not send your response. ${detail}`);
       setResolutionById((current) => ({
         ...current,
-        [approval.id]: { phase: "failed" },
+        [approval.id]: { phase: "failed", detail, uncertain },
       }));
     }
   };
@@ -118,7 +134,11 @@ export function ApprovalSurface({
         const isPending = approval.status === "pending";
         const isSubmitting = resolution?.phase === "submitting";
         const isSubmitted = resolution?.phase === "submitted";
-        const canRespond = isPending && !isSubmitting && !isSubmitted;
+        const canRespond =
+          isPending &&
+          !isSubmitting &&
+          !isSubmitted &&
+          !(resolution?.phase === "failed" && resolution.uncertain);
         const action = approvalAction(approval.command);
         const status = statusLabel(approval, resolution);
 
@@ -129,6 +149,12 @@ export function ApprovalSurface({
             aria-busy={isSubmitting || undefined}
             key={approval.id}
           >
+            <div className="approval-heading">
+              <ShieldQuestion size={16} aria-hidden="true" />
+              <strong>{isPending ? "Approval needed" : "Approval"}</strong>
+              <span>{PROVIDER_DISPLAY_NAMES[approval.provider]}</span>
+              <span className="approval-risk">{approval.riskLevel} risk</span>
+            </div>
             <div className="approval-details">
               <code className="approval-command">{action.title}</code>
               {action.args.length > 0 ? (
@@ -144,7 +170,24 @@ export function ApprovalSurface({
               {reason ? <p className="approval-reason">{reason}</p> : null}
             </div>
 
+            <div className="approval-location">
+              <Monitor size={14} aria-hidden="true" />
+              <span>{executionHostLabel()}</span>
+              <code>{approval.cwd}</code>
+            </div>
             <div className="approval-actions">
+              {review && isPending ? (
+                <button
+                  className="approval-review"
+                  type="button"
+                  onClick={(event) => review.onOpen(approval.id, event.currentTarget)}
+                  title={`Review the whole branch ${branchLabel}`}
+                >
+                  <FileDiff size={15} aria-hidden="true" />
+                  Review branch
+                  <span>{branchLabel}</span>
+                </button>
+              ) : null}
               <span className="approval-status" role="status">
                 {status}
               </span>

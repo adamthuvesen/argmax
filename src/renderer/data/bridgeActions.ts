@@ -1,3 +1,4 @@
+import { isRemoteEnvironment } from "../../shared/remoteProtocol.js";
 import type { ArgmaxApi, WorkspaceSummary } from "../../shared/types.js";
 import { warmLedgerPagesOnIntent } from "../lib/ledgerPrefetch.js";
 import { resolveOpenablePath } from "../lib/openableFile.js";
@@ -16,6 +17,11 @@ type Actions<
   Domain extends keyof ArgmaxApi,
   Method extends keyof NonNullable<ArgmaxApi[Domain]>,
 > = Pick<NonNullable<ArgmaxApi[Domain]>, Method>;
+
+export function executionHostLabel(): string {
+  if (!bridgeAvailable()) return "Preview";
+  return isRemoteEnvironment() ? window.location.hostname || "Remote host" : "This computer";
+}
 
 export function bridgeAvailable(): boolean {
   return typeof window !== "undefined" && Boolean(window.argmax);

@@ -723,6 +723,37 @@ describe("useReviewState — IPC fan-out resistance", () => {
     );
   });
 
+  it("restores a session's selected diff only while the file remains in that branch", async () => {
+    const files = ["one.ts", "two.ts"].map((path) => ({
+      path,
+      status: "M",
+      additions: 1,
+      deletions: 0,
+      staged: false,
+    }));
+    listChangedFiles.mockResolvedValue(files);
+    const open = (sessionId: string) => {
+      const source = workspaceSource(makeWorkspace({ id: "restore-selection" }));
+      const view = renderHook(() => useReviewState(source, { sessionId }));
+      act(() => view.result.current.openChangesPanel());
+      return view;
+    };
+    const a = open("chat-a");
+    await waitFor(() => expect(a.result.current.selectedFilePath).toBe("one.ts"));
+    act(() => a.result.current.openFile("two.ts"));
+    a.unmount();
+    const b = open("chat-b");
+    await waitFor(() => expect(b.result.current.selectedFilePath).toBe("one.ts"));
+    b.unmount();
+    const back = open("chat-a");
+    await waitFor(() => expect(back.result.current.selectedFilePath).toBe("two.ts"));
+    back.unmount();
+    listChangedFiles.mockResolvedValue(files.slice(0, 1));
+    const updated = open("chat-a");
+    await waitFor(() => expect(updated.result.current.files).toHaveLength(1));
+    expect(updated.result.current.selectedFilePath).toBe("one.ts");
+  });
+
   it("expands the first changed file when the Changes panel opens", async () => {
     listChangedFiles.mockResolvedValue([
       { path: "src/a.ts", status: "M", additions: 1, deletions: 0, staged: false },

@@ -2467,6 +2467,7 @@ export function App(): JSX.Element {
                   onOpenInWindow={secondaryWindow ? undefined : onOpenInWindowRow}
                   onOpenProject={onOpenProjectRow}
                   onOpenWorkspaceChat={onOpenWorkspaceChatRow}
+                  onOpenDecision={setNotifiedSessionId}
                   onOpenArc={onOpenArcRow}
                   onResizeMouseDown={onResizeMouseDown}
                   selectedProjectId={sidebarProject?.id ?? null}

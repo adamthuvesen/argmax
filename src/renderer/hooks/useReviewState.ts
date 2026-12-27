@@ -745,6 +745,7 @@ export function useReviewState(
   );
 
   const reviewDiff = useReviewDiff({
+    sessionId: paneSessionId,
     sourceId,
     sourceKind,
     changedFilesKey,

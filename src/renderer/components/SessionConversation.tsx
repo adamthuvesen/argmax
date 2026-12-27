@@ -205,6 +205,7 @@ function remainingDelayMs(fullMs: number, startedAtMs: number | null): number {
 
 export function SessionConversation({
   checks,
+  approvalSurface,
   chatFontSize,
   defaultToolCallsDisplay,
   defaultToolCallGroupsExpanded,
@@ -264,6 +265,7 @@ export function SessionConversation({
 }: {
   checks?: CheckRun[];
   /** Settings → Appearance: the font scale shared by the transcript and composer. */
+  approvalSurface?: JSX.Element | null;
   chatFontSize?: FontSize;
   defaultToolCallsDisplay?: ToolCallsDisplay;
   defaultToolCallGroupsExpanded?: boolean;
@@ -1872,6 +1874,7 @@ export function SessionConversation({
             ) : null}
             <PrWatchPill prs={workspace?.prs ?? []} chatFontSize={chatFontSize} />
           </div>
+          {approvalSurface}
           {questionDocked && liveQuestion ? (
             <div
               className="session-composer-stack"

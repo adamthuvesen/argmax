@@ -1,4 +1,4 @@
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -130,5 +130,92 @@ describe("changed checks", () => {
     expect(run("src/owned.ts", "src/peer.ts(1,1): error TS2322: Type mismatch").status).toBe(0);
     const owned = "src/owned.ts(1,1): error TS2322: Type mismatch";
     expect(run("src/owned.ts", owned).stderr).toContain(owned);
+  });
+});
+function history() {
+  const root = mkdtempSync(path.join(tmpdir(), "argmax-history-"));
+  directories.push(root);
+  const env = {
+    ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith("GIT_"))),
+    GIT_CONFIG_GLOBAL: "/dev/null",
+    GIT_CONFIG_SYSTEM: "/dev/null",
+    GIT_AUTHOR_NAME: "Test",
+    GIT_AUTHOR_EMAIL: "test@example.invalid",
+    GIT_COMMITTER_NAME: "Test",
+    GIT_COMMITTER_EMAIL: "test@example.invalid",
+  };
+  const git = (...args: string[]) =>
+    execFileSync("git", args, { cwd: root, env, encoding: "utf8" }).trim();
+  const write = (name: string, body = "file") => writeFileSync(path.join(root, name), body);
+  mkdirSync(path.join(root, "scripts"));
+  write(
+    "scripts/check-changed.mjs",
+    readFileSync(new URL("../../scripts/check-changed.mjs", import.meta.url), "utf8"),
+  );
+  // A generated-file diagnostic reveals exactly which paths reached checkFile.
+  write(
+    "scripts/generated-files.json",
+    JSON.stringify([{ pattern: "^marker", run: "regenerate" }]),
+  );
+  git("init", "-q", "-b", "main");
+  git("add", "scripts");
+  git("commit", "-qm", "base");
+  git("switch", "-qc", "topic");
+  return {
+    git,
+    write,
+    check: () =>
+      spawnSync(process.execPath, ["scripts/check-changed.mjs"], {
+        cwd: root,
+        env,
+        encoding: "utf8",
+      }),
+  };
+}
+
+describe("automatic changed-file selection", () => {
+  it("uses main's tracked remote and checks committed, staged, dirty and untracked paths", () => {
+    const { git, write, check } = history();
+    git("remote", "add", "team", ".");
+    git("update-ref", "refs/remotes/origin/main", "main");
+    write("marker-upstream");
+    write("marker-dirty");
+    git("add", "marker-upstream", "marker-dirty");
+    git("commit", "-qm", "already merged");
+    git("update-ref", "refs/remotes/team/main", "HEAD");
+    git("branch", "--set-upstream-to=team/main", "main");
+    expect(check().status).toBe(0);
+    write("marker-committed");
+    git("add", "marker-committed");
+    git("commit", "-qm", "topic");
+    write("marker-staged");
+    git("add", "marker-staged");
+    write("marker-dirty", "edited");
+    write("marker-café");
+    const result = check();
+    expect(result.status).toBe(1);
+    expect(result.stderr).not.toContain("marker-upstream");
+    for (const name of ["marker-committed", "marker-staged", "marker-dirty", "marker-café"])
+      expect(result.stderr).toContain(name);
+  });
+
+  it("falls back to local main and uses origin/main when present without tracking config", () => {
+    const { git, write, check } = history();
+    write("marker-branch");
+    git("add", "marker-branch");
+    git("commit", "-qm", "change");
+    expect(check().stderr).toContain("marker-branch");
+    git("update-ref", "refs/remotes/origin/main", "HEAD");
+    expect(check().status).toBe(0);
+  });
+
+  it("does not report a clean checkout when remote history is disconnected", () => {
+    const { git, check } = history();
+    const unrelated = git("commit-tree", "HEAD^{tree}", "-m", "unrelated");
+    git("update-ref", "refs/remotes/origin/main", unrelated);
+    const result = check();
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("merge base");
+    expect(result.stdout).not.toContain("pass");
   });
 });

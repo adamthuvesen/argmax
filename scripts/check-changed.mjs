@@ -2,7 +2,7 @@
 // The fast feedback loop for any agent client. Checks only what changed, and
 // each line of output says what is wrong and what to do.
 //
-//   npm run check:changed                # files that differ from main
+//   npm run check:changed                # files that differ from the merge base with main
 //   npm run check:changed -- src/a.ts    # named files
 //
 // The hooks in scripts/agent-hooks call the same functions.
@@ -182,11 +182,38 @@ export function checkFiles(files) {
   ];
 }
 
+function gitOutput(...args) {
+  const result = run("git", args);
+  if (result.status !== 0) {
+    const reason = result.error?.message || result.stderr?.trim() || result.signal || "no output";
+    console.error(`check:changed: git ${args[0]} failed: ${reason}`);
+    process.exit(1);
+  }
+  return result.stdout;
+}
+
 function changedFiles() {
-  const base = run("git", ["merge-base", "HEAD", "main"]).stdout.trim();
-  const tracked = run("git", ["diff", "--name-only", base]).stdout;
-  const untracked = run("git", ["ls-files", "--others", "--exclude-standard"]).stdout;
-  return [...new Set(`${tracked}\n${untracked}`.split("\n").filter(Boolean))];
+  // A sibling worktree may own a stale local main. Use its fetched upstream,
+  // never the topic branch's upstream, which can already contain the change.
+  const upstream = gitOutput("for-each-ref", "--format=%(upstream)", "refs/heads/main").trim();
+  const remote =
+    upstream.startsWith("refs/remotes/") && upstream.endsWith("/main")
+      ? upstream
+      : "refs/remotes/origin/main";
+  const ref =
+    run("git", ["show-ref", "--verify", "--quiet", remote]).status === 1
+      ? "refs/heads/main"
+      : remote;
+  const bases = run("git", ["merge-base", "--all", "HEAD", ref]);
+  if (bases.status !== 0 || !/^[a-f0-9]+$/.test(bases.stdout.trim())) {
+    console.error(
+      `check:changed: cannot determine a unique merge base with ${ref}. Fetch main and its history.`,
+    );
+    process.exit(1);
+  }
+  const tracked = gitOutput("diff", "--name-only", "--no-renames", "-z", bases.stdout.trim(), "--");
+  const untracked = gitOutput("ls-files", "--others", "--exclude-standard", "-z");
+  return [...new Set((tracked + untracked).split("\0").filter(Boolean))];
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

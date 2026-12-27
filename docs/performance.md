@@ -15,7 +15,7 @@ The bench never touches live data. It copies your profile with `VACUUM INTO`, re
 | `send` | New chat and follow-up with the fixture provider: acknowledgement, first text, and the turn waterfall |
 | `real` | New chat and follow-up with the real Claude CLI (`--real claude`): click → spawn, prompt written, first paint |
 
-- **shown:** the first frame in which the predicate holds.
+- **shown:** the first frame in which the predicate holds. Chat switches require the requested workspace to be active and a visible transcript row in the focused pane. Retained rows hidden during backfill do not count. The probe does not wait for earlier rows to finish filling in.
 - **painted:** two animation frames later. The floor is about 33 ms at 60 Hz, and each step of 16–17 ms is one frame.
 - **settled:** no DOM mutation for 150 ms and no IPC call in flight.
 

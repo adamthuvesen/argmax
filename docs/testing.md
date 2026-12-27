@@ -61,7 +61,7 @@ touches:
 | `src/**`, `src-tauri/**`, `ios/**`, `fixtures/parity/**`, assets, HTML entrypoints, package or tool config, `scripts/**` | oxlint with type check, oxfmt --check, `vitest run --changed <merge-base>`, perf budgets |
 | `src-tauri/**`, browser-blocking assets, Cargo or workflow config | `cargo fmt --check`, `cargo test`, `cargo clippy -D warnings` |
 | any JS lane change | `vite build` + the bundle budget |
-| `ios/**`, `fixtures/parity/**`, `scripts/ios-tests.mjs` | `npm run test:ios` |
+| `ios/**`, `fixtures/parity/**`, `scripts/ios-tests.mjs`, `.github/workflows/ci.yml`, `src/shared/remoteReadChannels.json`, `src/shared/timelineSemanticFixtures.json`, `assets/visualization-runtime.json` | `npm run test:ios` |
 
 `oxlint --type-aware --type-check` (run by `npm run lint`) type-checks the
 renderer with `oxlint-tsgolint` and TypeScript 7 (`typescript`, pinned exactly),
@@ -121,7 +121,9 @@ it lands.
 `npm run test:ios` ([scripts/ios-tests.mjs](../scripts/ios-tests.mjs)) regenerates
 the Xcode project, builds the `ArgmaxTests` target, and runs it on a simulator
 named "Argmax Test Lane", which it creates when it is missing. The pre-push gate runs it
-when the diff touches the paths in the table above. CI runs the same command in
+when the diff touches the paths in the table above. [precheck.test.ts](../src/test/precheck.test.ts)
+checks the external resources in [project.yml](../ios/Argmax/project.yml) against both filters.
+A rename counts as a deletion and an addition. CI runs the same command in
 a path-filtered macOS job, and on every push to `main`. The log goes to
 `node_modules/.cache/ios-tests/last-run.log`, and a failed run also prints each
 XCTest assertion line, so a CI log says what failed and not only which test.

@@ -15,6 +15,12 @@
   color-scheme: light;
   --font-ui: -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", sans-serif;
   --font-prose: var(--font-ui);
+  --font-display: ui-serif, "New York", "Iowan Old Style", Georgia, serif;
+  --weight-heading: calc(560 + var(--font-weight-offset));
+  --label-ink: color-mix(in oklab, var(--text) 20%, var(--muted-strong));
+  --selection-wash: color-mix(in oklab, var(--accent) 13%, transparent);
+  --surface-keyline: color-mix(in oklab, var(--line) 75%, var(--text) 9%);
+  --landscape-sun: color-mix(in oklab, var(--fox-fur) 35%, var(--fox-cream));
   --font-mono: ui-monospace, "SFMono-Regular", "SF Mono", "Cascadia Mono", "Segoe UI Mono", monospace;
   --font-code: "Geist Mono Variable", "Geist Mono", ui-monospace, "SFMono-Regular", "SF Mono", Menlo, "Cascadia Mono", "Segoe UI Mono", Consolas, monospace;
   /* Programming ligatures off, for surfaces showing text the app did not

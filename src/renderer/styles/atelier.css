@@ -1,0 +1,333 @@
+/* Shell hierarchy. Contrast, type, accent and corner controls still resolve
+   through the existing root theme. Keep text and status marks independent. */
+.sidebar .rail-nav-item {
+  min-height: 34px;
+  color: var(--text);
+  font-size: var(--text-base);
+}
+.sidebar .rail-nav-item .rail-nav-glyph,
+.sidebar .session-link-age,
+.sidebar .session-link-subtitle {
+  color: var(--label-ink);
+}
+
+.sidebar .rail-nav-item[aria-current="page"],
+.sidebar .session-row[data-active="true"] {
+  background: var(--selection-wash);
+}
+.sidebar .rail-nav-item[aria-current="page"],
+.sidebar .rail-nav-item[aria-current="page"] .rail-nav-glyph,
+.sidebar .session-row[data-active="true"] .session-link {
+  color: var(--accent-deep);
+  font-weight: var(--weight-heading);
+}
+.sidebar .session-row[data-active="true"] .session-link[aria-current="page"] {
+  background: transparent;
+}
+.sidebar .project-name:not(.session-date-label) .project-name-text {
+  color: var(--text);
+  font-size: var(--text-base);
+  font-weight: var(--weight-heading);
+}
+.sidebar .project-name.session-date-label .project-name-text,
+.sidebar .decision-heading {
+  color: var(--label-ink);
+  text-transform: uppercase;
+  letter-spacing: 0.085em;
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-heading);
+}
+.sidebar .project-visibility {
+  opacity: 1;
+  color: var(--label-ink);
+}
+.sidebar .decision-entry strong {
+  font-weight: var(--weight-heading);
+}
+.sidebar .sidebar-footer {
+  border-top: 1px solid var(--line);
+  padding-top: var(--space-2);
+}
+.sidebar .rail-nav-item:focus-visible,
+.sidebar .decision-entry:focus-visible {
+  outline: 2px solid var(--accent-deep);
+  outline-offset: -2px;
+}
+@media (max-height: 720px) {
+  .sidebar .rail-nav-item {
+    min-height: 29px;
+  }
+}
+
+/* The illustration shares the live fox's center. Only the fox takes input. */
+.launcher-landscape {
+  position: relative;
+  display: grid;
+  place-items: end center;
+  width: min(100%, 404px);
+  height: 146px;
+  padding-bottom: 12px;
+}
+.launcher-contours {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  color: color-mix(in oklab, var(--accent) 75%, transparent);
+  mask-image: linear-gradient(90deg, transparent, black 24%, black 76%, transparent);
+}
+.launcher-sun {
+  fill: var(--landscape-sun);
+  opacity: 0.66;
+}
+:root[data-theme="dark"] .launcher-sun {
+  opacity: 0.34;
+}
+.launcher-landscape .launcher-hero-mascot-button {
+  position: relative;
+}
+
+.launcher-scroll .launcher-surface {
+  gap: var(--space-7);
+  margin-block-start: -5dvh;
+}
+.launcher-scroll .launcher-shell:not([data-review-open]) .composer {
+  padding: var(--space-5);
+}
+.launcher-surface .composer .composer-run-location {
+  color: var(--accent-deep);
+  background: var(--selection-wash);
+  font-weight: var(--weight-medium);
+}
+.launcher-surface .composer .composer-run-location[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.launcher-surface .composer,
+.conversation-surface .session-input {
+  --composer-edge: var(--surface-keyline);
+}
+.launcher-surface .composer:focus-within,
+.conversation-surface .session-input:focus-within {
+  --composer-edge: color-mix(in oklab, var(--accent) 60%, var(--line));
+}
+@container (max-width: 700px) {
+  .launcher-landscape {
+    height: 128px;
+    padding-bottom: 6px;
+  }
+  .launcher-scroll .launcher-shell:not([data-review-open]) .composer {
+    padding: var(--space-3);
+    gap: var(--space-1);
+  }
+}
+@media (max-height: 580px) {
+  .launcher-scroll .launcher-surface {
+    margin-block-start: 0;
+    gap: var(--space-3);
+  }
+  .launcher-landscape {
+    height: auto;
+    padding: 0;
+  }
+  .launcher-contours {
+    display: none;
+  }
+  .launcher-hero-title {
+    font-size: var(--text-display);
+  }
+}
+
+/* Each pane names the conversation even with the navigation rail tucked
+   away. Yield project and provider space before truncating the chat name. */
+.conversation-path,
+.conversation-project {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2_5);
+  color: var(--label-ink);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+.conversation-project {
+  min-width: 0;
+  max-width: 32%;
+}
+.conversation-project > span:first-child,
+.conversation-surface .conversation-path h2 {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.conversation-surface .conversation-path h2 {
+  color: var(--text);
+  font-size: var(--text-base);
+  font-weight: var(--weight-heading);
+}
+.conversation-provider {
+  font-size: var(--text-xs);
+  line-height: 1;
+  padding-left: var(--space-2_5);
+  border-left: 1px solid var(--line);
+}
+.conversation-surface .conversation-header-actions {
+  flex-shrink: 0;
+}
+.conversation-surface .workspace-card {
+  background: color-mix(in oklab, var(--sidebar) 58%, var(--panel));
+  border-color: var(--surface-keyline);
+  box-shadow: none;
+}
+.workspace-card .workspace-card-branch {
+  border-bottom-color: var(--surface-keyline);
+}
+.workspace-card .workspace-card-base {
+  color: var(--label-ink);
+}
+@container (max-width: 540px) {
+  .conversation-provider {
+    display: none;
+  }
+}
+@container (max-width: 360px) {
+  .conversation-project {
+    display: none;
+  }
+}
+
+.launch-action-label {
+  display: none;
+}
+.launcher-surface .composer-context,
+.conversation-surface .session-input-toolbar {
+  --chip-ink: var(--label-ink);
+}
+@container (width > 720px) {
+  /* Keep the editable prompt and model together, then draw one rule before
+     all checkout controls. A scratch chat has no checkout and stays compact. */
+  .launcher-scroll .launcher-shell .composer[data-checkout] {
+    gap: var(--space-2_5);
+    padding-bottom: var(--space-3);
+  }
+  .launcher-scroll .composer[data-checkout] .composer-context {
+    display: grid;
+    padding: 0;
+    grid-template-columns: 28px minmax(0, 1fr) auto;
+    grid-template-areas: "attach model model" "rule rule rule" "workspace workspace behavior";
+    grid-template-rows: 34px 1px 34px;
+    row-gap: var(--space-3);
+    --composer-chip: color-mix(in oklab, var(--text) 5%, var(--composer-surface));
+  }
+  .launcher-scroll .composer[data-checkout] .composer-context::before {
+    content: "";
+    grid-area: rule;
+    height: 1px;
+    background: var(--surface-keyline);
+  }
+
+  .launcher-scroll .composer-tool {
+    grid-area: attach;
+  }
+  .launcher-scroll .composer-context-group--model {
+    grid-area: model;
+  }
+  .launcher-scroll .composer-context-group--workspace {
+    grid-area: workspace;
+  }
+  .launcher-scroll .composer-context-group--behavior {
+    grid-area: behavior;
+  }
+  .launcher-scroll .composer[data-checkout] .send-button {
+    display: inline-flex;
+    width: auto;
+    height: 34px;
+    bottom: -44px;
+    gap: var(--space-2);
+    border-radius: var(--radius-control);
+    padding: 0 var(--space-3);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-heading);
+    box-shadow: none;
+  }
+  .launcher-scroll .composer[data-checkout] .send-button:disabled {
+    background: var(--composer-chip);
+    color: var(--label-ink);
+    font-weight: var(--weight-ui);
+  }
+  .launcher-scroll .composer[data-checkout] .launch-action-label {
+    display: inline;
+  }
+  .launcher-scroll .composer[data-checkout] .composer-context-group--model {
+    justify-self: start;
+    max-width: calc(100% - 13rem);
+    min-width: 0;
+  }
+}
+
+.conversation-surface .turn-block-timestamp,
+.conversation-surface .turn-block-chip,
+.conversation-surface .workspace-card-row:not([aria-pressed="true"], :disabled),
+.conversation-surface .workspace-card-row-icon {
+  color: var(--label-ink);
+  opacity: 1;
+}
+.conversation-surface .workspace-card-row:hover:not(:disabled) {
+  color: var(--text);
+  background: var(--row-hover);
+}
+.conversation-surface .workspace-card-branch > .workspace-card-row-icon {
+  color: var(--accent-deep);
+}
+.conversation-surface .turn-block {
+  --tool-row-ink: var(--label-ink);
+}
+@container (max-width: 470px) {
+  .launcher-surface .composer .composer-run-location svg {
+    display: none;
+  }
+  .launcher-landscape {
+    height: 112px;
+    padding-bottom: 4px;
+  }
+}
+@container (max-width: 340px) {
+  .launcher-surface .launcher-landscape {
+    height: auto;
+    padding: 0;
+  }
+  .launcher-surface .launcher-contours {
+    display: none;
+  }
+  .launcher-surface .launcher-hero-title {
+    font-size: var(--text-lg);
+  }
+}
+
+/* Leave the command row usable when a narrow split has less than one
+   model label's worth of room beside the checkout choices. */
+@container (max-width: 430px) {
+  .launcher-surface .composer .composer-context {
+    grid-template-columns: 30px minmax(0, 1fr) auto;
+    grid-template-areas: "attach model model" "details behavior behavior";
+    grid-template-rows: 34px auto;
+    row-gap: var(--space-1_5);
+    padding-right: 0;
+  }
+  .launcher-surface .composer-context .composer-context-group--model {
+    margin-right: 40px;
+  }
+  .launcher-surface
+    .composer-context-group--workspace[data-compact-open="true"]
+    > .launch-workspace-pickers {
+    left: 0;
+    right: auto;
+  }
+  .launcher-surface .composer-context .composer-context-group--behavior {
+    flex-wrap: wrap;
+    max-width: 100%;
+  }
+}
+@media (max-width: 920px) {
+  .app-shell .launcher-scroll {
+    --launcher-edge: var(--space-6);
+  }
+}

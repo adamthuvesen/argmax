@@ -2555,6 +2555,16 @@ describe("Sidebar — Arcs section", () => {
     expect(screen.getByRole("button", { name: "Pricing rollout" })).toBeInTheDocument();
   });
 
+  it("marks the launcher only while selected and opens all search scopes from navigation", () => {
+    const { rerender } = render(<Sidebar {...baseProps} snapshot={arcSnapshot} launcherSelected />);
+    const nav = within(screen.getByRole("navigation", { name: "Primary" }));
+    expect(nav.getByRole("button", { name: "New chat" })).toHaveAttribute("aria-current", "page");
+    rerender(<Sidebar {...baseProps} snapshot={arcSnapshot} launcherSelected={false} />);
+    expect(nav.getByRole("button", { name: "New chat" })).not.toHaveAttribute("aria-current");
+    fireEvent.click(nav.getByRole("button", { name: "Open command palette" }));
+    expect(overlaysSnapshot()).toMatchObject({ paletteOpen: true, paletteScope: "all" });
+  });
+
   it("omits empty section headings and keeps arc creation available", () => {
     render(
       <Sidebar

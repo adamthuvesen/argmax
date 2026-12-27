@@ -94,6 +94,10 @@ Specificity traps cost real debugging here:
 
 ## Layout
 
+[Desktop shell](../src/renderer/styles/atelier.css) uses the selected accent for navigation, a shared label color for secondary text and a display serif for the launcher title. The decorative contours are separate from the interactive fox. The main conversation header shows the project, chat and provider. Narrow panes keep the chat name first.
+
+On the full launcher, a checkout gets separate model and workspace rows above 720px. At 720px and below, the workspace pickers fold into the details button. When only 430px remains, that button and run options move below the model. The same controls stay mounted across resizes.
+
 **The shell reflows by script, not by media query.** [useSidebarResize.ts](../src/renderer/hooks/useSidebarResize.ts) sizes the grid columns inline, down to a folded sidebar. `body` therefore has no `min-width`, and no stylesheet may hide `.sidebar` or re-template `.app-shell` at a viewport width. A `display: none` leaves the inline column as an empty band, and a `body` floor clips the composer.
 
 **Container queries fold the composers.** The session composer folds at 600px, and the launcher at 720px, because its row also carries the project and branch pickers. Container queries do not reliably accept `var()`, so `accentTokens.test.ts` pins the literal.

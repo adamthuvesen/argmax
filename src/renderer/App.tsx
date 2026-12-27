@@ -2459,6 +2459,12 @@ export function App(): JSX.Element {
                   showArchived={sidebarArchivedVisible}
                   showPriority={sidebarPriorityVisible}
                   onOpenLauncher={onOpenLauncherRow}
+                  launcherSelected={
+                    !standalonePageOpen &&
+                    !isBrowserPageOpen &&
+                    !isArcPageOpen &&
+                    (isFullLauncherOpen || grid.rows.length === 0)
+                  }
                   onAddProject={onAddProjectRow}
                   onNewSideChat={openSideChatLauncher}
                   onRemoveProject={onRemoveProjectRow}

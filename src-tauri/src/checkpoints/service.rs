@@ -635,22 +635,32 @@ async fn materialize_tree(
         .map(str::to_string)
         .collect::<Vec<_>>();
     validate_relative_paths(&target_paths)?;
-    let ignored = git_text(
+    // `matching` reports a directory ignored as a whole as one `dir/` entry.
+    // Listing every file of a `node_modules` or `target` outgrows git's stdout
+    // cap, and `ls-files --directory` leaves out ignored files whose parent is
+    // merely untracked.
+    let status = git_text(
         workspace_path,
         [
-            "ls-files",
-            "--others",
-            "--ignored",
-            "--exclude-standard",
+            "status",
+            "--porcelain=v1",
+            "--no-renames",
+            "--untracked-files=all",
+            "--ignored=matching",
             "-z",
         ],
     )
     .await?;
-    for ignored_path in ignored.split('\0').filter(|path| !path.is_empty()) {
-        let ignored_path = Path::new(ignored_path);
+    for entry in status
+        .split('\0')
+        .filter_map(|entry| entry.strip_prefix("!! "))
+    {
+        let ignored_path = Path::new(entry);
         if target_paths.iter().chain(delete_paths).any(|path| {
             let affected = Path::new(path);
-            ignored_path.starts_with(affected) || affected.starts_with(ignored_path)
+            ignored_path.starts_with(affected)
+                || (affected.starts_with(ignored_path)
+                    && (!entry.ends_with('/') || is_occupied(&workspace_path.join(affected))))
         }) {
             return Err(ArgmaxError::service(
                 "CHECKPOINT_IGNORED_PATH_CONFLICT",
@@ -689,6 +699,15 @@ async fn materialize_tree(
     )
     .await?;
     Ok(())
+}
+
+/// Whether something already stands at `path`, or a file stands where one of
+/// its parent directories would go.
+fn is_occupied(path: &Path) -> bool {
+    !matches!(
+        std::fs::symlink_metadata(path),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound
+    )
 }
 
 /// Checkpoints stored before the status-based capture read the branch with
@@ -1224,6 +1243,96 @@ mod tests {
         assert_eq!(
             fs::read_to_string(path.join("tracked.txt/cache.bin")).unwrap(),
             "irreplaceable ignored content"
+        );
+    }
+
+    /// `node_modules` and `target` hold tens of thousands of files. Listed one
+    /// by one they outgrow git's stdout cap, and no turn could be reverted.
+    #[tokio::test]
+    async fn rewind_works_beside_an_ignored_directory_too_large_to_list() {
+        let (repo, service) = service_with_workspace().await;
+        let path = repo.path();
+        fs::write(path.join(".git/info/exclude"), "deps/\n").unwrap();
+        let segment = "d".repeat(240);
+        let deep = path.join("deps").join(&segment).join(&segment);
+        fs::create_dir_all(&deep).unwrap();
+        let name = "f".repeat(200);
+        for index in 0..12_500 {
+            fs::File::create(deep.join(format!("{name}{index}"))).unwrap();
+        }
+        let checkpoint = service
+            .create_recovery_checkpoint("workspace".into(), None, "before".into())
+            .await
+            .unwrap();
+        fs::write(path.join("tracked.txt"), "agent edit\n").unwrap();
+        let preview = service
+            .preview_rewind("workspace", &checkpoint.id)
+            .await
+            .unwrap();
+        service
+            .rewind_files(RewindFilesInput {
+                workspace_id: "workspace".into(),
+                checkpoint_id: checkpoint.id,
+                expected_fingerprint: preview.current_fingerprint,
+            })
+            .await
+            .unwrap();
+        assert_eq!(
+            fs::read_to_string(path.join("tracked.txt")).unwrap(),
+            "base\n"
+        );
+        assert!(deep.join(format!("{name}0")).exists());
+    }
+
+    /// A checkpoint can hold a tracked file under a directory that is ignored as
+    /// a whole. Its ignored neighbours are no conflict, but ignored
+    /// content now standing at its own path is.
+    #[tokio::test]
+    async fn rewind_into_an_ignored_directory_only_refuses_an_occupied_path() {
+        let (repo, service) = service_with_workspace().await;
+        let path = repo.path();
+        fs::write(path.join(".git/info/exclude"), "build/\n").unwrap();
+        fs::create_dir(path.join("build")).unwrap();
+        fs::write(path.join("build/keep.txt"), "checkpoint\n").unwrap();
+        git(path, &["add", "--force", "build/keep.txt"]).await;
+        git(path, &["commit", "--quiet", "-m", "keep"]).await;
+        let checkpoint = service
+            .create_recovery_checkpoint("workspace".into(), None, "before".into())
+            .await
+            .unwrap();
+        git(path, &["rm", "--cached", "--quiet", "build/keep.txt"]).await;
+        fs::write(path.join("build/output.o"), "neighbour").unwrap();
+        fs::write(path.join("build/keep.txt"), "ignored now\n").unwrap();
+
+        let rewind = || async {
+            let preview = service
+                .preview_rewind("workspace", &checkpoint.id)
+                .await
+                .unwrap();
+            service
+                .rewind_files(RewindFilesInput {
+                    workspace_id: "workspace".into(),
+                    checkpoint_id: checkpoint.id.clone(),
+                    expected_fingerprint: preview.current_fingerprint,
+                })
+                .await
+        };
+        let error = rewind().await.unwrap_err();
+        assert!(error.to_string().contains("ignored content"), "{error}");
+        assert_eq!(
+            fs::read_to_string(path.join("build/keep.txt")).unwrap(),
+            "ignored now\n"
+        );
+
+        fs::remove_file(path.join("build/keep.txt")).unwrap();
+        rewind().await.unwrap();
+        assert_eq!(
+            fs::read_to_string(path.join("build/keep.txt")).unwrap(),
+            "checkpoint\n"
+        );
+        assert_eq!(
+            fs::read_to_string(path.join("build/output.o")).unwrap(),
+            "neighbour"
         );
     }
 

@@ -245,7 +245,9 @@ fn native_plan(
 /// The source's current uncommitted state as a patch, so an isolated fork
 /// starts from the files the person sees now.
 async fn current_files_patch(source_path: &Path) -> ArgmaxResult<Option<PathBuf>> {
-    use argmax_process::git_exec::{run_git_text_with_options, GitExecOptions};
+    use argmax_process::git_exec::{
+        run_git_buffer_with_options, run_git_text_with_options, GitExecOptions,
+    };
     let scratch = tempfile::tempdir().map_err(|error| {
         ArgmaxError::service(
             "FORK_SCRATCH",
@@ -261,13 +263,14 @@ async fn current_files_patch(source_path: &Path) -> ArgmaxResult<Option<PathBuf>
     };
     run_git_text_with_options(source_path, ["read-tree", "HEAD"], options()).await?;
     run_git_text_with_options(source_path, ["add", "--all"], options()).await?;
-    let patch = run_git_text_with_options(
+    // Raw bytes: the patch quotes the files as they are, in any encoding.
+    let patch = run_git_buffer_with_options(
         source_path,
         ["diff", "--cached", "--binary", "--no-color", "HEAD"],
         options(),
     )
     .await?;
-    if patch.trim().is_empty() {
+    if patch.is_empty() {
         return Ok(None);
     }
     let path = std::env::temp_dir().join(format!("argmax-fork-{}.patch", Uuid::new_v4()));
@@ -1257,5 +1260,42 @@ mod tests {
             assert!(label.len() <= MAX_TASK_LABEL_BYTES);
             assert!(!forked.workspace.shared_workspace);
         }
+    }
+
+    /// One uncommitted Latin-1 source file must not stop the whole fork.
+    #[tokio::test]
+    async fn the_file_patch_keeps_text_that_is_not_utf8() {
+        let repo = tempfile::tempdir().unwrap();
+        let git = |args: &[&str]| {
+            let output = std::process::Command::new("git")
+                .args(["-c", "user.name=t", "-c", "user.email=t@example.test"])
+                .args(args)
+                .current_dir(repo.path())
+                .output()
+                .unwrap();
+            assert!(output.status.success(), "git {args:?}: {output:?}");
+        };
+        git(&["init", "-q", "-b", "main"]);
+        let file = repo.path().join("names.txt");
+        std::fs::write(&file, "one\n").unwrap();
+        git(&["add", "."]);
+        git(&["commit", "-q", "-m", "init"]);
+        std::fs::write(&file, b"caf\xe9\n").unwrap();
+
+        let patch = current_files_patch(repo.path())
+            .await
+            .expect("patch")
+            .expect("the edit is in the patch");
+        git(&["checkout", "-q", "--", "names.txt"]);
+        let applied = std::process::Command::new("git")
+            .args(["apply", "--binary"])
+            .arg(&patch)
+            .current_dir(repo.path())
+            .status()
+            .unwrap();
+        std::fs::remove_file(&patch).unwrap();
+
+        assert!(applied.success());
+        assert_eq!(std::fs::read(&file).unwrap(), b"caf\xe9\n");
     }
 }

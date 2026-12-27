@@ -39,6 +39,9 @@ pub const DEFAULT_TIMEOUT_MS: u64 = 5 * 60 * 1000;
 /// the last 8 lines anyway; the tail drops oldest chunks once exceeded.
 const OUTPUT_TAIL_BYTES: usize = 64 * 1024;
 
+/// How long a finished command's output pipes may take to reach EOF.
+const OUTPUT_DRAIN_GRACE: Duration = Duration::from_secs(2);
+
 #[derive(Debug, Clone)]
 pub struct RunWorkspaceCheckInput {
     pub workspace_id: String,
@@ -297,12 +300,15 @@ impl CheckService {
             registry.unregister(&workspace.id, &check.id);
         }
 
-        if let Some(task) = stdout_task {
-            let _ = task.await;
-        }
-        if let Some(task) = stderr_task {
-            let _ = task.await;
-        }
+        // The command is done, but a process it left running still holds the
+        // pipes, so EOF may never come. Take what is already written, then
+        // settle; the readers keep draining so that process can go on writing.
+        let _ = time::timeout(OUTPUT_DRAIN_GRACE, async {
+            for task in [stdout_task, stderr_task].into_iter().flatten() {
+                let _ = task.await;
+            }
+        })
+        .await;
 
         let (status, summary_prefix) = if timed_out {
             ("cancelled", "[timed-out] ")
@@ -376,17 +382,20 @@ async fn read_stream<R>(
 ) where
     R: tokio::io::AsyncRead + Unpin,
 {
-    let mut buffer = String::new();
+    // Bytes, not `read_line`: that errors on output that is not UTF-8, and
+    // returning here closes the pipe under a command that is still writing.
+    let mut buffer = Vec::new();
     loop {
         buffer.clear();
-        match reader.read_line(&mut buffer).await {
+        match reader.read_until(b'\n', &mut buffer).await {
             Ok(0) => return,
             Ok(_) => {
+                let line = String::from_utf8_lossy(&buffer).into_owned();
                 if let Some(sink) = sink.as_ref() {
-                    sink(&buffer);
+                    sink(&line);
                 }
                 let mut guard = tail.lock_or_recover("output");
-                guard.push(buffer.clone());
+                guard.push(line);
             }
             Err(error) => {
                 // A read error is not EOF: log it so a broken pipe / unreadable
@@ -627,6 +636,54 @@ mod tests {
             tokio::time::sleep(Duration::from_millis(50)).await;
         }
         panic!("check descendant process {pid} survived timeout cancellation");
+    }
+
+    /// The command must survive its own Latin-1 output: closing the pipe on the
+    /// first undecodable byte kills it with SIGPIPE and fails a passing check.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn output_that_is_not_utf8_does_not_fail_the_check() {
+        let (database, workspace_id, _db, _cwd) = setup();
+        let svc = CheckService::new(database);
+        let result = svc
+            .run_workspace_check(
+                RunWorkspaceCheckInput {
+                    workspace_id,
+                    command: "printf 'caf\\351\\n'; sleep 0.3; /bin/echo done".to_string(),
+                    timeout_ms: Some(5_000),
+                },
+                None,
+            )
+            .await
+            .unwrap();
+        assert_eq!(result.status, "passed");
+        assert_eq!(result.summary.as_deref(), Some("caf\u{fffd}\ndone"));
+    }
+
+    /// A process the command leaves behind inherits its stdout, so the pipe
+    /// stays open long after the command itself has finished.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_background_process_holding_stdout_does_not_keep_the_check_running() {
+        let (database, workspace_id, _db, cwd) = setup();
+        let svc = CheckService::new(database);
+        let run = svc.run_workspace_check(
+            RunWorkspaceCheckInput {
+                workspace_id,
+                command: "sleep 20 & echo $! > server.pid; echo started".to_string(),
+                timeout_ms: Some(1_000),
+            },
+            None,
+        );
+        let result = tokio::time::timeout(Duration::from_secs(8), run).await;
+        let pid = std::fs::read_to_string(cwd.path().join("server.pid")).expect("server pid");
+        let survived = pid_is_alive(pid.trim());
+        let _ = std::process::Command::new("kill").arg(pid.trim()).status();
+
+        let result = result.expect("check settled").expect("check ran");
+        assert_eq!(result.status, "passed");
+        assert_eq!(result.summary.as_deref(), Some("started"));
+        assert!(survived, "the process the command started was killed");
     }
 
     #[tokio::test]

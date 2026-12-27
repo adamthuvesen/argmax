@@ -25,6 +25,13 @@ Argmax is pre-1.0 and every release is marked a pre-release on GitHub.
 
 - Claude's Sonnet row is Sonnet 5.5 (`claude-sonnet-5-5`) on the 1M window, at the same $2/$10 rate as Sonnet 5. Title calls use it. A stored Sonnet 5 pick or chat follows Sonnet 5.5, and old Sonnet 5 chats are labeled Sonnet 5.5.
 
+### Fixed
+
+- Revert to a turn works in checkouts with a large `node_modules` or `target`. Listing every ignored file overran git's output limit, so the revert was refused.
+- Saving an edit in the file panel keeps the file's CRLF or mixed line endings instead of rewriting every line, and undo no longer brings the previous tab's text into the file you switched to.
+- A setup command or check settles when its command exits, even if it left a server running, and output that is not UTF-8 no longer fails it.
+- Forking a chat into its own worktree works when an uncommitted file is not UTF-8.
+
 ## 0.5.1 — 2026-09-22
 
 ### Added

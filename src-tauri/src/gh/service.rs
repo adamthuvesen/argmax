@@ -467,7 +467,9 @@ fn canonical_successfully_refreshed_after(
             SELECT EXISTS (
               SELECT 1 FROM gh_pull_requests
               WHERE project_id = ?1 AND pr_number = ?2 AND refreshed_at >= ?3
-                AND refresh_error IS NULL
+                -- Evidence can create a placeholder in the same millisecond.
+                -- A successful view always supplies a nonempty head.
+                AND head_sha <> '' AND refresh_error IS NULL
             )
             "#,
         )
@@ -2761,6 +2763,31 @@ mod tests {
                 "--json",
                 "number,title,headRefOid,headRefName,headRepositoryOwner,state,statusCheckRollup,createdAt,mergedAt,url",
             ]
+        );
+    }
+
+    #[test]
+    fn only_a_real_observation_coalesces_refreshes_in_the_same_millisecond() {
+        let (_dir, database) = open_db();
+        let (session_id, _) = fixture(&database, "/tmp/argmax-gh-coalescing");
+        let conn = database.connection();
+        let at = "2026-05-24T09:00:00.123Z";
+        record_session_pr_evidence(&conn, &session_id, 42, "worked", "event", at).unwrap();
+        let refreshed = || canonical_successfully_refreshed_after(&conn, "p1", 42, at).unwrap();
+        assert!(
+            !refreshed(),
+            "evidence alone must not skip the first lookup"
+        );
+
+        let mut row = list_gh_pr_for_session(&conn, &session_id)
+            .unwrap()
+            .remove(0);
+        row.head_sha = "deadbeef".into();
+        row.updated_at = at.into();
+        store_gh_pr_observation(&conn, &row).unwrap();
+        assert!(
+            refreshed(),
+            "a concurrent successful lookup should still count"
         );
     }
 

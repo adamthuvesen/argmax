@@ -297,11 +297,24 @@
   display: flex;
   gap: var(--space-3);
   align-items: center;
-  padding: 10px 14px;
+  padding: 10px 10px 10px 14px;
+  color: var(--ink);
+  background: color-mix(in srgb, var(--toast-tone) 10%, var(--overlay-panel));
+  border: 1px solid color-mix(in srgb, var(--toast-tone) 35%, transparent);
   border-radius: var(--radius-surface);
   box-shadow: var(--shadow-2);
   font-size: var(--text-base);
   animation: msg-in 220ms var(--ease);
+}
+
+/* Leave the composer and its recovery controls available during feedback. */
+.app-shell:has(.session-composer-stack) > .toast {
+  top: 56px;
+  bottom: auto;
+  left: 16px;
+  width: max-content;
+  margin-inline: auto;
+  max-height: min(40dvh, calc(100dvh - 72px));
 }
 
 /* The action on the first line, what the backend said under it. */
@@ -314,23 +327,21 @@
 
 .toast-detail {
   font-size: var(--text-sm);
-  opacity: 0.75;
+  color: color-mix(in srgb, var(--ink) 70%, var(--overlay-panel));
 }
 
 .toast-error {
-  color: var(--rose);
-  background: var(--rose-soft);
-  border: 1px solid color-mix(in srgb, var(--rose) 35%, transparent);
+  --toast-tone: var(--rose);
 }
 
 .toast-info {
-  color: var(--sage-deep);
-  background: var(--sage-soft);
-  border: 1px solid color-mix(in srgb, var(--sage) 30%, transparent);
+  --toast-tone: var(--sage);
 }
 
 .toast button {
   flex-shrink: 0;
+  min-width: 28px;
+  min-height: 28px;
   border: 0;
   background: transparent;
   cursor: pointer;

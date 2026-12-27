@@ -68,8 +68,11 @@ export function useReviewDiff(args: {
   const contextLines =
     expandedContext && expandedContext.filePath === selectedFilePath ? expandedContext.lines : null;
 
-  const fileLoadToken = useRef(0);
-  const diffLoadToken = useRef(0);
+  // Save and close can reveal Changes while the save's refresh is pending.
+  // Reuse the same request across visibility changes. Object identity still
+  // rejects a late reply after switching away and back to the same key.
+  const fileLoadToken = useRef<{ key: string } | null>(null);
+  const diffLoadToken = useRef<{ key: string } | null>(null);
 
   // Identifies which (source, comparison) the current list belongs to. A
   // re-fetch within the same context — the workspace's changed-files signature
@@ -112,9 +115,8 @@ export function useReviewDiff(args: {
   }, []);
 
   useEffect(() => {
-    const token = ++fileLoadToken.current;
-
     if (!sourceId || !sourceKind || !dispatch || !window.argmax) {
+      fileLoadToken.current = null;
       filesContextRef.current = null;
       loadedFilesKey.current = null;
       setFiles([]);
@@ -123,7 +125,10 @@ export function useReviewDiff(args: {
       return;
     }
 
-    if (!enabled) return;
+    if (!enabled) {
+      fileLoadToken.current = null;
+      return;
+    }
     const requestKey = JSON.stringify([
       sourceKind,
       sourceId,
@@ -143,6 +148,8 @@ export function useReviewDiff(args: {
         ? null
         : changedFilesRetainKey(sourceKind, sourceId, comparison, freshness);
     const visible = autoSelectFirstFile;
+    if (fileLoadToken.current?.key === requestKey) return;
+    fileLoadToken.current = null;
     if (loadedFilesKey.current === requestKey && !(visible && unrevalidatedKey.current)) return;
     if (loadedFilesKey.current !== requestKey && retainedKey !== null) {
       const kept = retainedReply<ChangedFileSummary[]>(retainedKey);
@@ -178,6 +185,8 @@ export function useReviewDiff(args: {
     }
     const retainedRead =
       retainedKey === null ? null : startRetainedRead<ChangedFileSummary[]>(retainedKey);
+    const token = { key: requestKey };
+    fileLoadToken.current = token;
     void dispatch
       .listChangedFiles(comparison)
       .then((result) => {
@@ -203,7 +212,10 @@ export function useReviewDiff(args: {
         setFilesState("error");
         setFilesError(errorMessage(error) || "Could not load changed files.");
       })
-      .finally(() => retainedRead?.discard());
+      .finally(() => {
+        if (fileLoadToken.current === token) fileLoadToken.current = null;
+        retainedRead?.discard();
+      });
     // Opening Changes retries a failed speculative load. A completed request
     // is reused above, so a successful preload never causes a second Git read.
   }, [
@@ -229,8 +241,8 @@ export function useReviewDiff(args: {
   const requestedFilePath =
     selectedFilePath ?? (preloadFirstFile ? (files[0]?.path ?? null) : null);
   useEffect(() => {
-    const token = ++diffLoadToken.current;
     if (!sourceId || !sourceKind || !requestedFilePath || !dispatch || !window.argmax) {
+      diffLoadToken.current = null;
       diffContextRef.current = null;
       loadedDiffKey.current = null;
       setDiff(null);
@@ -239,7 +251,10 @@ export function useReviewDiff(args: {
       return;
     }
 
-    if (!enabled) return;
+    if (!enabled) {
+      diffLoadToken.current = null;
+      return;
+    }
 
     const requestKey = JSON.stringify([
       sourceKind,
@@ -250,6 +265,8 @@ export function useReviewDiff(args: {
       requestedFilePath,
       contextLines,
     ]);
+    if (diffLoadToken.current?.key === requestKey) return;
+    diffLoadToken.current = null;
     if (loadedDiffKey.current === requestKey) return;
     loadedDiffKey.current = null;
 
@@ -281,6 +298,8 @@ export function useReviewDiff(args: {
     } else {
       setDiffState((prev) => (prev === "ready" ? prev : "loading"));
     }
+    const token = { key: requestKey };
+    diffLoadToken.current = token;
     void dispatch
       .loadDiff(requestedFilePath, comparison, contextLines ?? undefined)
       .then((result) => {
@@ -316,6 +335,9 @@ export function useReviewDiff(args: {
         setDiff(null);
         setDiffState("error");
         setDiffError(errorMessage(error) || "Could not load diff.");
+      })
+      .finally(() => {
+        if (diffLoadToken.current === token) diffLoadToken.current = null;
       });
   }, [
     enabled,

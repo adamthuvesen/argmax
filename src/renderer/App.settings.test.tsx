@@ -84,6 +84,42 @@ describe("App settings", () => {
     expect(await screen.findByLabelText("Task prompt")).toBeInTheDocument();
   });
 
+  it("lands on the named Settings section and keeps the title for the first section", async () => {
+    render(<App />);
+    await screen.findByRole("button", { name: "Build dashboard" });
+    await openSettings();
+    const search = await screen.findByRole("searchbox", { name: "Search settings" });
+    const scroller = screen.getByTestId("work-scroll");
+    const notifications = screen.getByRole("region", { name: "Notifications" });
+    // A previous jump has already scrolled the panel. Keep the next jump
+    // inside it, even when the target is too close to the end to align.
+    scroller.scrollTop = 90;
+    notifications.style.scrollMarginTop = "54px";
+    vi.spyOn(scroller, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 20, 800, 600));
+    vi.spyOn(notifications, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 487, 720, 140));
+    const reveal = vi.spyOn(notifications, "scrollIntoView");
+
+    fireEvent.change(search, { target: { value: "test notification" } });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Test notification General · Notifications" }),
+    );
+    await waitFor(() =>
+      expect(within(notifications).getByRole("heading", { level: 2 })).toHaveFocus(),
+    );
+    expect(scroller.scrollTop).toBe(90 + 487 - 20 - 54);
+    expect(reveal).not.toHaveBeenCalled();
+
+    scroller.scrollTop = 320;
+    fireEvent.change(search, { target: { value: "background shortcut" } });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Start in background shortcut General · Startup" }),
+    );
+    const heading = screen.getByRole("heading", { name: "Startup", level: 2 });
+    await waitFor(() => expect(heading).toHaveFocus());
+    expect(heading).toHaveAttribute("tabindex", "-1");
+    expect(scroller.scrollTop).toBe(0);
+  });
+
   it("opens command palette and keyboard shortcuts from the identity menu", async () => {
     render(<App />);
     await screen.findByRole("button", { name: "Build dashboard" });

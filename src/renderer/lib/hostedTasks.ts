@@ -1,5 +1,5 @@
 import { uuidV4 } from "./uuid.js";
-import type { CloudHostedInput, CloudHostedResult } from "../../shared/types.js";
+import type { ArgmaxApi, CloudHostedInput, CloudHostedResult } from "../../shared/types.js";
 
 export type HostedRun = Extract<CloudHostedResult, { kind: "run" }>["run"];
 export type HostedSource = Extract<CloudHostedInput, { kind: "review" }>["checkout"];
@@ -54,3 +54,35 @@ export const hostedStatuses = {
   EXPIRED: "Expired",
   ERROR: "Failed",
 } satisfies Record<NonNullable<HostedRun["status"]>, string>;
+
+export function received(result: CloudHostedResult, id: string): HostedRun {
+  if (
+    result.kind !== "run" ||
+    result.run.operationId !== id ||
+    result.run.environmentId !== "cursor-cloud"
+  )
+    throw new Error("Unexpected task receipt. Refresh this task to verify it.");
+  return result.run;
+}
+
+// A dialog can close during a read. Let the native receipt lock go before
+// rereading it offline, and never promote an offline lookup to a live result.
+const pending = new Map<string, Promise<HostedRun>>();
+
+export function readHostedTask(
+  api: Pick<ArgmaxApi["cloud"], "hosted">,
+  kind: "lookup" | "refresh",
+  operationId: string,
+): Promise<HostedRun> {
+  const key = kind + operationId;
+  const existing = pending.get(key);
+  if (existing) return existing;
+  const read = async () => {
+    const other = pending.get((kind === "lookup" ? "refresh" : "lookup") + operationId);
+    if (other) await other.catch(() => undefined);
+    return received(await api.hosted({ kind, operationId }), operationId);
+  };
+  const result = read().finally(() => pending.delete(key));
+  pending.set(key, result);
+  return result;
+}

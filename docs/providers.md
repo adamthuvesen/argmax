@@ -120,11 +120,17 @@ Check the account ID, repository, branch, pushed SHA and brief before
 sending. A run may incur charges and push a branch. A returned source SHA
 confirms the requested revision, not the contents of the hosted machine.
 
-Use **Cloud tasks** in the same project folder to reopen a task without a
-prompt. In a Cursor chat, reopen the cloud action for that chat. The saved
-status works offline. **Refresh** checks the pinned run with the provider.
-If delivery is uncertain, keep the draft and refresh. **New task** prepares
-a separate launch that can incur another charge.
+The launcher shows the last saved status of the newest task for this
+folder. Click it to reopen task history without a prompt. In a Cursor
+chat, reopen the cloud action for that chat. Opening history and returning
+to the launcher read the local receipt offline. **Check delivery** means
+the receipt has no confirmed status. Keep the draft and use **Refresh**
+to check the original run. **New task** can incur another charge.
+
+After a live check or launch shows an active run, you can opt into up to
+ten more status checks in the dialog. Argmax waits 30 seconds after each
+response. Checks stop on completion, error, lost focus, loss of connectivity,
+changing tasks or closing the dialog. They never submit another task.
 
 Review a finished run's pushed branch before creating a local branch. You
 can reopen the saved diff offline in the original checkout. The desktop

@@ -213,8 +213,10 @@ describe("cloud launch from the composer", () => {
     expect(screen.queryByRole("button", { name: "Send task" })).toBeNull();
     await click("Close dialog");
     expect(screen.getByLabelText("Task prompt")).toHaveValue("Private draft");
+    expect(await screen.findByText("Check delivery")).toBeVisible();
     cleanup();
     renderLauncher(model);
+    expect(await screen.findByText("Check delivery")).toBeVisible();
     await click("Cloud tasks");
     fireEvent.click(await screen.findByText("Task details"));
     expect(await screen.findByText(operationId)).toBeVisible();
@@ -225,6 +227,8 @@ describe("cloud launch from the composer", () => {
     expect(await screen.findByText("+returned change")).toBeVisible();
     expect(hosted).toHaveBeenLastCalledWith({ kind: "review", operationId, checkout, branch });
     await click("Close dialog");
+    expect(await screen.findByText("Saved diff")).toBeVisible();
+    expect(hosted).toHaveBeenLastCalledWith({ kind: "lookup", operationId });
     await click("Cloud tasks");
     await click("Open saved diff");
     expect(await screen.findByText("+returned change")).toBeVisible();

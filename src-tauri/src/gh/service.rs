@@ -1981,6 +1981,7 @@ fn matches_checkout_owner(candidate: &PrViewResponse, checkout_owner: Option<&st
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::gh::tests::open_db;
     use argmax_contracts::sessions::state::SessionState;
     use argmax_store::events::{persist_timeline_event, PersistTimelineEventInput};
     use argmax_store::projects::{persist_project, PersistProjectInput, ProjectSettings};
@@ -1988,7 +1989,6 @@ mod tests {
     use argmax_store::workspaces::{persist_workspace, PersistWorkspaceInput};
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::Mutex;
-    use tempfile::TempDir;
 
     struct StubRunner {
         responses: Mutex<Vec<ArgmaxResult<String>>>,
@@ -2034,6 +2034,18 @@ mod tests {
 
         fn last_args(&self) -> Vec<String> {
             self.last_args.lock().expect("stub args poisoned").clone()
+        }
+    }
+
+    #[test]
+    fn database_copies_isolate_writes_and_keep_file_readers() {
+        let (_first_dir, first) = open_db();
+        fixture(&first, "/tmp/argmax-gh-isolation");
+        let (_second_dir, second) = open_db();
+        for (db, expected) in [(first, 1), (second, 0)] {
+            assert!(db.reader_pool_stats().is_some());
+            let projects = argmax_store::projects::list_projects(&db.read_connection()).unwrap();
+            assert_eq!(projects.len(), expected);
         }
     }
 
@@ -2090,12 +2102,6 @@ mod tests {
         )
         .expect("session");
         ("s1".to_string(), "w1".to_string())
-    }
-
-    fn open_db() -> (TempDir, Arc<Database>) {
-        let dir = TempDir::new().unwrap();
-        let database = Arc::new(Database::open(dir.path().join("argmax.sqlite")).unwrap());
-        (dir, database)
     }
 
     fn success_payload(pr_number: i64, head_sha: &str, rollup_state: &str) -> String {

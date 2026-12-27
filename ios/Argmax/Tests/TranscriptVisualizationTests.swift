@@ -103,8 +103,7 @@ final class TranscriptVisualizationTests: XCTestCase {
 
     @MainActor
     func testIsolatedWebViewRendersAndRoutesHeightWithoutBrowserCookies() async throws {
-        let heightReceived = expectation(description: "height bridge")
-        let controlsReceived = expectation(description: "native Tweak controls")
+        var heightReceived = false
         var groups: [TranscriptVisualizationControls] = []
         let client = try BridgeClient(pairingURL: XCTUnwrap(URL(string: "https://mac.example/mobile.html#token=visualization-test")), monitorNetwork: false)
         let artifact = TranscriptVisualizationArtifact(id: "fixture", sessionId: "session", title: "Fixture", summary: "", format: "html", runtimeVersion: 1, externalDependencies: [])
@@ -131,28 +130,25 @@ final class TranscriptVisualizationTests: XCTestCase {
                                                        state: .init(modelContent: .null, privateContent: .null))
         var coordinator: TranscriptVisualizationWeb.Coordinator?
         let view = TranscriptVisualizationWeb(document: document, client: client, sessionID: "session", appearance: ["dark": false, "variables": [:]],
-            height: Binding(get: { 240 }, set: { if $0 == 333 { heightReceived.fulfill() } }),
+            height: Binding(get: { 240 }, set: { if $0 == 333 { heightReceived = true } }),
             host: Binding(get: { coordinator }, set: { coordinator = $0 }),
             onFollowUp: { _ in XCTFail("unexpected follow-up") }, onLink: { _ in XCTFail("unexpected link") },
             onControls: { received in
-                if groups.isEmpty { groups = received; controlsReceived.fulfill() }
+                if groups.isEmpty { groups = received }
             }, onFailure: { XCTFail($0) })
         let controller = UIHostingController(rootView: view.frame(width: 390, height: 400))
-        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-            .first { $0.activationState == .foregroundActive }, "A foreground scene is required to prove WebKit paint")
-        let window = UIWindow(windowScene: scene)
-        window.frame = CGRect(x: 0, y: 0, width: 390, height: 400)
-        window.rootViewController = controller
-        controller.view.frame = window.bounds
-        window.makeKeyAndVisible()
-        controller.view.setNeedsLayout()
-        controller.view.layoutIfNeeded()
-        await fulfillment(of: [heightReceived, controlsReceived], timeout: 5)
+        let host = try await VisualizationTestWindow(controller)
+        defer { host.close() }
+        let window = host.window
+        let scene = host.scene
+        try await host.wait(for: "height bridge and native Tweak controls",
+                            details: "height: \(heightReceived), controls: \(groups.count), loading: \(String(describing: coordinator?.webView?.isLoading))") {
+            heightReceived && !groups.isEmpty && coordinator?.webView?.isLoading == false
+        }
         let webView = try XCTUnwrap(coordinator?.webView)
         XCTAssertFalse(webView.configuration.websiteDataStore.isPersistent)
         XCTAssertFalse(webView.configuration.preferences.javaScriptCanOpenWindowsAutomatically)
         XCTAssertEqual(webView.url?.absoluteString, "about:blank")
-        while webView.isLoading { try await Task.sleep(for: .milliseconds(20)) }
         let controlID = try XCTUnwrap(groups.first?.controls.first?.id)
         coordinator?.send(["type": "argmax:visualization-control", "id": controlID, "value": 22])
         let spacing = try await webView.evaluateJavaScript("window.fixtureSettings.gap") as? Int
@@ -164,13 +160,14 @@ final class TranscriptVisualizationTests: XCTestCase {
         XCTAssertFalse(window.isHidden)
         XCTAssertGreaterThan(window.alpha, 0)
         XCTAssertGreaterThan(webView.bounds.width, 300)
-        _ = try await webView.callAsyncJavaScript("""
+        let visibility = try await webView.callAsyncJavaScript("""
             await Promise.race([
               (async()=>{await document.fonts.ready;await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));})(),
               new Promise((_,reject)=>setTimeout(()=>reject(new Error('WebKit did not reach a visible frame')),2000))
             ]);
             return document.visibilityState;
-            """, arguments: [:], in: nil, in: .page)
+            """, contentWorld: .page) as? String
+        XCTAssertEqual(visibility, "visible")
         let snapshotConfiguration = WKSnapshotConfiguration()
         snapshotConfiguration.rect = webView.bounds
         snapshotConfiguration.afterScreenUpdates = true
@@ -200,7 +197,5 @@ final class TranscriptVisualizationTests: XCTestCase {
         XCTAssertTrue(capabilities?.contains("\"controls\":true") == true)
         let tweak = try await webView.evaluateJavaScript("typeof window.Tweak") as? String
         XCTAssertEqual(tweak, "function")
-        window.isHidden = true
-        window.rootViewController = nil
     }
 }

@@ -129,11 +129,15 @@ a path-filtered macOS job, and on every push to `main`. The log goes to
 XCTest assertion line, so a CI log says what failed and not only which test.
 `--only ParityTableTests` narrows a run to one class, or to `Class/testMethod`.
 
-A test that waits on a `WKWebView` waits for its condition, not for a guessed
-duration, and fails with the phase it was in. Each web view starts a WebContent
-process, and a cold one on a shared CI simulator can take more than 5 s, so
-those waits use the 30 s ceiling in
-[BridgeRecoveryTests.swift](../ios/Argmax/Tests/BridgeRecoveryTests.swift).
+[VisualizationTestWindow](../ios/Argmax/Tests/VisualizationTestWindow.swift)
+hosts WebKit on a foreground scene and restores the previous key window on exit.
+Each phase waits for its own condition with a 30 s ceiling, including navigation
+and the expected bridge messages. A cold WebContent process can take more than
+5 s on a shared simulator.
+
+The log separates setup, compilation, the simulator check and the test command.
+XCTest elapsed time is part of that command. A failed simulator preflight may
+retry once before any case starts. A missing or empty test count fails the run.
 
 On 4 November 2026 the suite ran 494 tests on an already booted simulator in
 81 s from empty DerivedData (59 s build, 22 s tests) and 21 s with nothing to
@@ -144,7 +148,8 @@ UI tests and `NativePerformanceTests` stay out of this lane. See
 
 When `xcodebuild -checkFirstLaunchStatus` fails, xcodebuild lists no simulator.
 The script then warns and injects the test bundle into the app through the
-CoreSimulator `simctl`, so a push from that machine still gets a real result.
+CoreSimulator `simctl`. This path selects XCTest classes from the test sources
+because a file can declare multiple classes.
 The fix is `sudo xcodebuild -runFirstLaunch`, which needs an administrator.
 
 ### Rules that exist on both platforms

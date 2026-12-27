@@ -563,8 +563,32 @@
 
 .settings-shortcut-field {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
+  max-width: 100%;
   gap: var(--space-2);
+}
+
+.settings-shortcut-field kbd {
+  padding: 2px var(--space-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--overlay-soft);
+  color: var(--text);
+  font-family: inherit;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  overflow-wrap: anywhere;
+}
+
+.settings-shortcut-field .settings-button[aria-pressed="true"] {
+  color: var(--accent-deep);
+  background: var(--selection-wash);
+  border-color: var(--accent);
+}
+
+.settings-shortcut-hint {
+  color: var(--label-ink);
 }
 
 /* ---- Single-choice list: one settings row per option ----

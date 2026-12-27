@@ -38,3 +38,22 @@ it("finds a setting row inside a section and opens that section", () => {
   fireEvent.click(screen.getByRole("button", { name: "Fast mode Agents · Defaults" }));
   expect(onOpenSection).toHaveBeenCalledWith("agents", "settings-agent-defaults");
 });
+
+it("finds the background shortcut and opens General at Startup", () => {
+  const onOpenSection = vi.fn();
+  render(
+    <SettingsRail
+      active="appearance"
+      onChange={vi.fn()}
+      onBack={vi.fn()}
+      onOpenSection={onOpenSection}
+    />,
+  );
+  fireEvent.change(screen.getByRole("searchbox", { name: "Search settings" }), {
+    target: { value: "background shortcut" },
+  });
+  fireEvent.click(
+    screen.getByRole("button", { name: "Start in background shortcut General · Startup" }),
+  );
+  expect(onOpenSection).toHaveBeenCalledWith("general", "settings-startup");
+});

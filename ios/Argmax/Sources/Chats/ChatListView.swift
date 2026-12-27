@@ -14,6 +14,7 @@ struct ChatListView: View {
     /// `RootView`, which is what actually clears the keychain.
     let onPairAgain: () -> Void
 
+    @Environment(\.dynamicTypeSize) private var listTypeSize
     @EnvironmentObject private var store: DashboardStore
     /// Where a tapped notification lands. The list owns the path, so it is
     /// the only screen that can act on one.
@@ -53,6 +54,9 @@ struct ChatListView: View {
                     }
                 }
                 .screenHeaderBar { header }
+                // At accessibility sizes the floating button can cover the
+                // only visible status or branch. Reserve its space below.
+                .padding(.bottom, listTypeSize.isAccessibilitySize ? newChatDiameter + Spacing.snug : 0)
             }
             .overlay(alignment: .bottomTrailing) { newChatButton }
             .toolbar(.hidden, for: .navigationBar)
@@ -208,7 +212,9 @@ struct ChatListView: View {
                 }
             }
             // Let the last row clear the floating New chat button.
-            Color.clear.frame(height: newChatDiameter + 2 * Spacing.snug).plainRow()
+            if !listTypeSize.isAccessibilitySize {
+                Color.clear.frame(height: newChatDiameter + 2 * Spacing.snug).plainRow()
+            }
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)

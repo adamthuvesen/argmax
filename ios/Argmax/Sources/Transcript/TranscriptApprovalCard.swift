@@ -84,6 +84,7 @@ struct TranscriptApprovalCard: View {
     let approval: TranscriptApproval
     let onResolve: (TranscriptApprovalResolution) async -> Bool
 
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var submitting: TranscriptApprovalResolution?
     @State private var submitted: TranscriptApprovalResolution?
     @State private var failure: String?
@@ -96,14 +97,18 @@ struct TranscriptApprovalCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.row) {
-            HStack(alignment: .firstTextBaseline) {
+            let header = typeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: Spacing.tight))
+                : AnyLayout(HStackLayout(alignment: .firstTextBaseline))
+            header {
                 Label {
                     Text("Approval needed").typeSubtitle(weight: .semibold)
                 } icon: {
                     Image(systemName: "lock.shield").typeSymbol(.subheadline, weight: .semibold)
+                        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                 }
                     .foregroundStyle(Theme.ink)
-                Spacer(minLength: Spacing.snug)
+                if !typeSize.isAccessibilitySize { Spacer(minLength: Spacing.snug) }
                 if let riskLevel = approval.riskLevel, riskLevel != "low" {
                     AttentionCapsule(
                         label: riskLevel.capitalized,
@@ -140,9 +145,11 @@ struct TranscriptApprovalCard: View {
                     Text(workingDirectory).typeStyle(.caption, mono: true)
                 } icon: {
                     Image(systemName: "folder").typeSymbol(.caption)
+                        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                 }
                     .foregroundStyle(Theme.muted)
-                    .lineLimit(2)
+                    .lineLimit(typeSize.isAccessibilitySize ? 3 : 2)
+                    .truncationMode(.middle)
                     .textSelection(.enabled)
             }
 
@@ -154,7 +161,10 @@ struct TranscriptApprovalCard: View {
             }
 
             if isPending {
-                HStack(spacing: Spacing.snug) {
+                let actions = typeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(spacing: Spacing.snug))
+                    : AnyLayout(HStackLayout(spacing: Spacing.snug))
+                actions {
                     QuietButton(title: submitting == .rejected ? "Rejecting…" : "Reject") {
                         resolve(.rejected)
                     }

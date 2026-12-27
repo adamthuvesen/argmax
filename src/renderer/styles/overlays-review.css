@@ -217,10 +217,7 @@
   white-space: nowrap;
 }
 
-/* The basename is the file and the directories ahead of it are context, but
-   color alone is enough to split the two here: bold in a 38px chrome bar read
-   as a heading competing with the diff under it. Both segments shrink when the
-   pane narrows so the count and actions stay put; the full path is on title. */
+/* Keep the actions visible as both segments shrink. The full path is on title. */
 .review-diff-heading-path strong {
   flex: 0 1 auto;
   min-width: 0;
@@ -331,28 +328,6 @@
 .review-toolbar-actions button[disabled] {
   opacity: 0.4;
   cursor: not-allowed;
-}
-
-.review-footer {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2_5);
-  padding: 8px 18px;
-  border-top: 1px solid var(--line);
-  background: var(--panel-soft);
-  font-family: var(--font-mono);
-  font-size: var(--text-xs);
-  letter-spacing: 0.04em;
-  color: var(--muted);
-  font-feature-settings: "tnum", "zero";
-}
-
-.review-footer-mark {
-  color: var(--line-strong);
-}
-
-.review-footer-text {
-  color: var(--text-soft);
 }
 
 .review-mode-tabs {

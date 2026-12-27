@@ -9,12 +9,15 @@ import {
   type JSX,
   type MouseEvent,
 } from "react";
-import { buildFileTree, type TreeNode } from "../lib/fileTree.js";
+import type { TreeNode } from "../lib/fileTree.js";
+import { buildChangesTree } from "../lib/changedFiles.js";
 import { SPECIAL_FILE_ICONS } from "../lib/specialFileIcons.js";
 import type { ChangedFileSummary } from "../../shared/types.js";
 
 export interface ChangesTreeProps {
   files: ChangedFileSummary[];
+  /** A shared tree keeps the review controls and visible rows in the same order. */
+  roots?: TreeNode[];
   /** Path of the changed file the panel is currently showing, if any. */
   selectedPath: string | null;
   /** Row click: the caller decides whether that selects or opens the diff. */
@@ -137,6 +140,7 @@ function statusTitle(file: ChangedFileSummary, status: ChangeStatus): string {
 }
 
 export function ChangesTree({
+  roots: suppliedRoots,
   files,
   selectedPath,
   onSelectFile,
@@ -149,8 +153,8 @@ export function ChangesTree({
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
 
   const roots = useMemo(
-    () => buildFileTree(files.map((file) => ({ path: file.path }))).children.map(compactNode),
-    [files],
+    () => (suppliedRoots ?? buildChangesTree(files)).map(compactNode),
+    [files, suppliedRoots],
   );
   const summaries = useMemo(() => new Map(files.map((file) => [file.path, file])), [files]);
   const dirPaths = useMemo(() => collectDirPaths(roots, []), [roots]);

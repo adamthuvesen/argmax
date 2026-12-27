@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { App } from "./App.js";
 import { CHAT_VERBOSITY_KEY } from "./lib/uiPreferences.js";
@@ -37,6 +37,7 @@ it("applies all chat verbosity levels from Cmd+K Actions and persists them in Se
 
   for (const [index, label] of ["Minimal", "Compact", "Steps", "Detailed"].entries()) {
     fireEvent.keyDown(document, { key: "k", metaKey: true });
+    await act(async () => {});
     await screen.findByRole("dialog", { name: "Command palette" });
     fireEvent.click(screen.getByRole("tab", { name: "Actions" }));
     const query = screen.getByRole("searchbox", { name: "Command palette query" });

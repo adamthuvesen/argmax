@@ -36,6 +36,16 @@ import { FIXED_NOW_MS, freezeClock, isoAgo } from "../test/fixedClock.js";
 
 freezeClock();
 
+// A running chat initially names the last tool in its live preview. Advance
+// through the preview dwell before asserting the collapsed group label.
+async function openChatAfterToolPreview(): Promise<void> {
+  const chat = await screen.findByRole("button", { name: "Build dashboard" });
+  vi.useFakeTimers({ now: FIXED_NOW_MS });
+  fireEvent.click(chat);
+  await act(async () => {});
+  await act(() => vi.advanceTimersByTimeAsync(600));
+}
+
 async function submitNewProject(name: string): Promise<void> {
   fireEvent.change(await screen.findByLabelText("Project name"), { target: { value: name } });
   fireEvent.click(screen.getByRole("button", { name: "Add folder" }));
@@ -508,9 +518,8 @@ describe("App", () => {
 
     render(<App />);
 
-    fireEvent.click(await screen.findByRole("button", { name: "Build dashboard" }));
-
-    const toolGroup = await screen.findByRole("button", { name: "Searched" });
+    await openChatAfterToolPreview();
+    const toolGroup = screen.getByRole("button", { name: "Searched" });
     expect(screen.queryByRole("button", { name: "Searched for pizza recipe" })).toBeNull();
     fireEvent.click(toolGroup);
     expect(screen.getByRole("button", { name: "Searched for pizza recipe" })).toBeInTheDocument();
@@ -575,9 +584,8 @@ describe("App", () => {
 
     render(<App />);
 
-    fireEvent.click(await screen.findByRole("button", { name: "Build dashboard" }));
-
-    const toolGroup = await screen.findByRole("button", { name: "Read a file" });
+    await openChatAfterToolPreview();
+    const toolGroup = screen.getByRole("button", { name: "Read a file" });
     expect(screen.queryByRole("button", { name: "Read README.md" })).toBeNull();
     fireEvent.click(toolGroup);
     expect(screen.getByRole("button", { name: "Read README.md" })).toBeInTheDocument();

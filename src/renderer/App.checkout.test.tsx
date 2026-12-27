@@ -24,10 +24,16 @@ describe("App workspace follow", () => {
   });
 
   it("updates the workspace card and composer when the selected workspace branch changes via delta", async () => {
+    // Only the pushed delta should change the branch here. The running chat's
+    // periodic status mock still carries the original checkout.
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
     render(<App />);
 
     fireEvent.click(await screen.findByRole("button", { name: "Build dashboard" }));
     await screen.findByRole("region", { name: "Conversation" });
+    await screen.findByRole("button", {
+      name: `Copy branch name ${snapshot.workspaces[0].branch}`,
+    });
 
     const updatedWorkspace: DashboardSnapshot["workspaces"][number] = {
       ...snapshot.workspaces[0],

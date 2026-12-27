@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -705,6 +705,8 @@ describe("ReviewPanel terminal mode", () => {
     const review = reviewStub();
     render(<ReviewPanel review={review} />);
 
+    // The mount is inside the lazy terminal panel’s Suspense boundary.
+    await act(async () => vi.dynamicImportSettled());
     await waitFor(() => {
       expect(screen.getByTestId("review-terminal-mount")).toBeInTheDocument();
     });

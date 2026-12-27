@@ -90,6 +90,7 @@ describe("App settings", () => {
 
     let menu = await openArgmaxMenu();
     fireEvent.click(within(menu).getByRole("menuitem", { name: /Command Palette/ }));
+    await act(async () => {});
     expect(await screen.findByRole("dialog", { name: "Command palette" })).toBeInTheDocument();
     fireEvent.keyDown(document, { key: "Escape" });
     await waitFor(() =>

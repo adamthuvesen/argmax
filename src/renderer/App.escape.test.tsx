@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { App } from "./App.js";
 import { ESCAPE_STOPS_CHAT_KEY } from "./lib/uiPreferences.js";
@@ -24,8 +24,10 @@ it("closes the command palette and sidebar before stopping the focused chat", as
   window.localStorage.setItem(ESCAPE_STOPS_CHAT_KEY, "true");
   const prompt = await openRunningChat();
   fireEvent.keyDown(document, { key: "b", metaKey: true });
+  await act(async () => {});
   await screen.findByRole("complementary", { name: "Review panel" });
   fireEvent.keyDown(document, { key: "k", metaKey: true });
+  await act(async () => {});
   const palette = await screen.findByRole("dialog", { name: "Command palette" });
 
   fireEvent.keyDown(within(palette).getByRole("searchbox", { name: "Command palette query" }), {

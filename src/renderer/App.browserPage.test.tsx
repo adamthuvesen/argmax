@@ -125,6 +125,7 @@ describe("App browser page", () => {
     await renderApp();
 
     fireEvent.keyDown(document, { key: "k", metaKey: true });
+    await act(async () => {});
     const palette = await screen.findByRole("dialog", { name: "Command palette" });
     fireEvent.mouseDown(within(palette).getByText("Open browser"));
 

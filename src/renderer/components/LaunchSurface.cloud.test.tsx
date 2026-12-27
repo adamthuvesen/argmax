@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { primaryProject, setupAppTestMocks } from "../../test/appTestHarness.js";
 import { autoTierSelection, type ModelPickerSelection } from "../lib/models.js";
@@ -110,14 +110,15 @@ describe("cloud launch from the composer", () => {
 
       expect(screen.getByText(hostedName)).toBeInTheDocument();
       fireEvent.click(screen.getByRole("button", { name: "Review cloud task" }));
-      await screen.findByText("Inspect README");
+      const review = await screen.findByRole("dialog", { name: `Send task to ${hostedName}` });
+      await within(review).findByText("Inspect README");
       expect(screen.queryByRole("textbox", { name: "Task brief" })).not.toBeInTheDocument();
       expect(window.argmax!.cloud.prepare).toHaveBeenCalledWith({
         projectId: project.id,
         projectFolderId: `${project.id}:primary`,
         provider: selectedModel.provider,
       });
-      fireEvent.click(screen.getByRole("button", { name: "Send task" }));
+      fireEvent.click(within(review).getByRole("button", { name: "Send task" }));
       expect(
         await screen.findByRole("link", { name: `Open in ${hostedName}` }),
       ).toBeInTheDocument();
@@ -167,7 +168,8 @@ describe("cloud launch from the composer", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Run location: Local" }));
     fireEvent.click(screen.getByRole("button", { name: "Review cloud task" }));
-    expect(await screen.findByText("Inspect README")).toBeInTheDocument();
+    const review = await screen.findByRole("dialog", { name: "Send task to Claude Cloud" });
+    expect(await within(review).findByText("Inspect README")).toBeInTheDocument();
     expect(screen.queryByRole("textbox", { name: "Task brief" })).not.toBeInTheDocument();
     expect(window.argmax!.cloud.prepare).toHaveBeenCalledWith({
       projectId: project.id,
@@ -175,7 +177,7 @@ describe("cloud launch from the composer", () => {
       provider: "claude",
     });
     expect(window.argmax!.cloud.launch).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Send task" }));
+    fireEvent.click(within(review).getByRole("button", { name: "Send task" }));
     expect(await screen.findByRole("link", { name: "Open in Claude Cloud" })).toBeInTheDocument();
     expect(window.argmax!.cloud.launch).toHaveBeenCalledWith(
       expect.objectContaining({

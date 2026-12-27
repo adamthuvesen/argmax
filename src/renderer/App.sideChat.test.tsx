@@ -81,6 +81,7 @@ describe("App side chat launcher", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Build dashboard" }));
     expect(await screen.findByText("Dashboard ready.")).toBeVisible();
     fireEvent.keyDown(document, { key: "b", metaKey: true });
+    await act(async () => {});
     const review = await screen.findByRole("complementary", { name: "Review panel" });
     fireEvent.click(within(review).getByRole("button", { name: "New workspace tab" }));
     fireEvent.click(within(review).getByRole("button", { name: "Side chat" }));

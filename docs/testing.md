@@ -224,7 +224,16 @@ Each phase waits for its own condition with a 30 s ceiling, including navigation
 and the expected bridge messages. A cold WebContent process can take more than
 5 s on a shared simulator.
 
+CI enables Xcode’s content-addressed compiler cache with
+`ARGMAX_IOS_COMPILER_CACHE=1`. Snapshots share a runner image, architecture,
+Xcode build and simulator SDK. Xcode checks each compiler input on reuse.
+The archive excludes DerivedData, package checkouts and test products.
+Every run resolves packages, builds the generic simulator destination, links
+and runs the suite. On a warm cache, target hits and misses appear in the log.
+
 The log separates setup, compilation, the simulator check and the test command.
+Where Xcode’s diagnostics are available, CI also reports installation,
+launch, first suite and teardown times. Timing never determines pass or fail.
 XCTest elapsed time is part of that command. A failed simulator preflight may
 retry once before any case starts. A missing or empty test count fails the run.
 

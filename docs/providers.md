@@ -65,6 +65,12 @@ from that bundle, so the cloud checkout's `HEAD` may differ from the source
 commit shown in the handoff dialog even though its contents came from that
 verified revision.
 
+After Claude starts, a nonzero exit can still mean the task reached the
+host. Argmax keeps a complete session link or teleport receipt even if the
+CLI later fails. If the receipt is missing or cut short, the dialog offers
+**Check Claude Cloud** and disables resending. Check the hosted task list
+before starting another task, including after closing the dialog.
+
 This integration is version-sensitive. It was verified with Claude Code
 2.1.278 and currently relies on that CLI's `--cloud` command plus its internal
 `CCR_FORCE_BUNDLE=1` switch. Reverify the launch path when upgrading Claude

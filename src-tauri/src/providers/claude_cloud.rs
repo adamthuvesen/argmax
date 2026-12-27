@@ -89,7 +89,7 @@ pub async fn launch(
         )
     })
     .await
-    .map_err(|error| ArgmaxError::service("CLOUD_LAUNCH_JOIN_FAILED", error.to_string()))?
+    .map_err(|error| delivery_unknown(&format!("Claude launch interrupted: {error}")))?
 }
 
 fn launch_blocking(
@@ -129,6 +129,19 @@ fn launch_blocking(
     command.env("CCR_FORCE_BUNDLE", "1");
     command.env("TERM", "xterm-256color");
 
+    // Prepare the terminal before starting a process that can create a task.
+    let mut writer = pair.master.take_writer().map_err(|error| {
+        ArgmaxError::service(
+            "CLOUD_LAUNCH_PTY_FAILED",
+            format!("Could not open Claude Cloud input: {error}"),
+        )
+    })?;
+    let mut reader = pair.master.try_clone_reader().map_err(|error| {
+        ArgmaxError::service(
+            "CLOUD_LAUNCH_PTY_FAILED",
+            format!("Could not open Claude Cloud output: {error}"),
+        )
+    })?;
     let mut child = pair.slave.spawn_command(command).map_err(|error| {
         ArgmaxError::service(
             "CLOUD_LAUNCH_SPAWN_FAILED",
@@ -136,26 +149,6 @@ fn launch_blocking(
         )
     })?;
     drop(pair.slave);
-    let mut writer = match pair.master.take_writer() {
-        Ok(writer) => writer,
-        Err(error) => {
-            terminate_and_reap_cloud_child(child.as_mut());
-            return Err(ArgmaxError::service(
-                "CLOUD_LAUNCH_PTY_FAILED",
-                format!("Could not answer Claude Cloud's checkout prompt: {error}"),
-            ));
-        }
-    };
-    let mut reader = match pair.master.try_clone_reader() {
-        Ok(reader) => reader,
-        Err(error) => {
-            terminate_and_reap_cloud_child(child.as_mut());
-            return Err(ArgmaxError::service(
-                "CLOUD_LAUNCH_PTY_FAILED",
-                format!("Could not read Claude Cloud launch output: {error}"),
-            ));
-        }
-    };
     let timed_out = Arc::new(AtomicBool::new(false));
     let timeout_flag = Arc::clone(&timed_out);
     let child_process_id = child.process_id();
@@ -196,10 +189,11 @@ fn launch_blocking(
                     {
                         terminate_and_reap_cloud_child(child.as_mut());
                         let _ = done_tx.send(());
-                        return Err(ArgmaxError::service(
-                            "CLOUD_LAUNCH_PTY_FAILED",
-                            format!("Could not answer Claude Cloud's terminal query: {error}"),
-                        ));
+                        return known_url.ok_or_else(|| {
+                            delivery_unknown(&format!(
+                                "Could not answer Claude Cloud's terminal query: {error}"
+                            ))
+                        });
                     }
                     background_query_answered = true;
                 }
@@ -219,10 +213,11 @@ fn launch_blocking(
                     if let Err(error) = answer {
                         terminate_and_reap_cloud_child(child.as_mut());
                         let _ = done_tx.send(());
-                        return Err(ArgmaxError::service(
-                            "CLOUD_LAUNCH_PTY_FAILED",
-                            format!("Could not confirm Claude Cloud's checkout prompt: {error}"),
-                        ));
+                        return known_url.ok_or_else(|| {
+                            delivery_unknown(&format!(
+                                "Could not answer Claude Cloud's checkout prompt: {error}"
+                            ))
+                        });
                     }
                     trust_answered = true;
                 }
@@ -236,44 +231,37 @@ fn launch_blocking(
     }
     let wait_result = child.wait();
     let _ = done_tx.send(());
-    let status = wait_result.map_err(|error| {
-        ArgmaxError::service(
-            "CLOUD_LAUNCH_WAIT_FAILED",
-            format!("Could not read Claude Cloud's exit status: {error}"),
-        )
-    })?;
-    let output = strip_terminal_sequences(&String::from_utf8_lossy(&output));
-    if let Some(url) = known_url.or_else(|| cloud_session_url(&output)) {
+    // A complete receipt survives a late CLI failure. A partial final line
+    // can contain a truncated yet syntactically valid session ID.
+    if let Some(url) = known_url {
         return Ok(url);
     }
-    if timed_out.load(Ordering::SeqCst) {
-        let detail = safe_cloud_output_detail(&output)
-            .map(|line| format!(" Last output: {line}"))
-            .unwrap_or_default();
-        return Err(ArgmaxError::service(
-            "CLOUD_LAUNCH_DELIVERY_UNKNOWN",
-            format!("Claude Cloud did not return a session link within 60 seconds.{detail} It may have created the task, so Argmax will not retry it. Check claude.ai/code before sending it again."),
-        ));
-    }
+    let output = strip_terminal_sequences(&String::from_utf8_lossy(&output));
+    let reason = if timed_out.load(Ordering::SeqCst) {
+        format!(
+            "Claude Cloud did not return a session link within {} seconds",
+            timeout.as_secs()
+        )
+    } else {
+        match wait_result {
+            Ok(status) => format!(
+                "Claude exited without a complete session link (exit code {})",
+                status.exit_code()
+            ),
+            Err(error) => format!("Could not read Claude Cloud's exit status: {error}"),
+        }
+    };
     let detail = safe_cloud_output_detail(&output)
         .map(|line| format!(": {line}"))
         .unwrap_or_default();
-    // A non-zero exit without a link is Claude refusing before it created a
-    // session (sign-in, cloud access, environment). Only a clean exit that
-    // printed no link leaves the outcome unknown.
-    if !status.success() {
-        return Err(ArgmaxError::service(
-            "CLOUD_LAUNCH_FAILED",
-            format!(
-                "Claude Cloud did not create the task (exit code {}){detail}. Check that Claude Code is signed in with an account that has cloud access.",
-                status.exit_code()
-            ),
-        ));
-    }
-    Err(ArgmaxError::service(
+    Err(delivery_unknown(&format!("{reason}{detail}")))
+}
+
+fn delivery_unknown(reason: &str) -> ArgmaxError {
+    ArgmaxError::service(
         "CLOUD_LAUNCH_DELIVERY_UNKNOWN",
-        format!("Claude exited without returning a cloud session link{detail}. It may have created the task, so Argmax will not retry it. Check claude.ai/code before sending it again."),
-    ))
+        format!("{reason}. Claude Cloud may have created the task. Check claude.ai/code before sending it again."),
+    )
 }
 
 fn has_complete_osc_background_query(output: &[u8]) -> bool {
@@ -301,9 +289,17 @@ fn safe_cloud_output_detail(output: &str) -> Option<String> {
         (!line.is_empty()).then_some(line)
     })?;
     let lower = line.to_ascii_lowercase();
-    if ["token", "authorization", "api key", "secret"]
-        .iter()
-        .any(|marker| lower.contains(marker))
+    if [
+        "claude.ai/code/",
+        "session_",
+        "cse_",
+        "token",
+        "authorization",
+        "api key",
+        "secret",
+    ]
+    .iter()
+    .any(|marker| lower.contains(marker))
     {
         return Some("Provider output was redacted.".to_string());
     }
@@ -358,11 +354,15 @@ fn cloud_session_url_from_complete_lines(output: &str) -> Option<String> {
 }
 
 fn valid_cloud_session_id(value: &str) -> bool {
-    (value.starts_with("session_") || value.starts_with("cse_"))
-        && value.len() > "cse_".len()
-        && value
-            .chars()
-            .all(|character| character.is_ascii_alphanumeric() || matches!(character, '_' | '-'))
+    value
+        .strip_prefix("session_")
+        .or_else(|| value.strip_prefix("cse_"))
+        .is_some_and(|id| {
+            !id.is_empty()
+                && id
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-'))
+        })
 }
 
 /// Drop OSC sequences (window title, hyperlinks, colour queries), which run
@@ -547,7 +547,7 @@ printf 'Resume with: claude --teleport session_fake123\n'
 
     #[cfg(unix)]
     #[test]
-    fn cloud_launch_keeps_a_link_emitted_after_the_output_cap() {
+    fn complete_link_survives_output_cap_and_late_error_exit() {
         let directory = tempfile::tempdir().expect("temporary noisy Claude directory");
         let binary = directory.path().join("claude-noisy");
         std::fs::write(
@@ -559,6 +559,7 @@ while [ "$i" -lt 800 ]; do
   i=$((i + 1))
 done
 printf 'View: https://claude.ai/code/session_aftercap123?from=cli&m=0\n'
+exit 7
 "#,
         )
         .expect("write noisy fake Claude executable");
@@ -578,6 +579,42 @@ printf 'View: https://claude.ai/code/session_aftercap123?from=cli&m=0\n'
         .expect("cloud link after output cap");
 
         assert_eq!(url, "https://claude.ai/code/session_aftercap123");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn lost_receipt_after_creation_blocks_retry_even_on_error_exit() {
+        for output in [
+            "connection lost",
+            "View: https://claude.ai/code/session_partial",
+            "Resume with: claude --teleport session_partial",
+            "View: https://claude.ai/code/session_\n",
+        ] {
+            let directory = tempfile::tempdir().expect("fixture");
+            let binary = directory.path().join("claude");
+            std::fs::write(
+                &binary,
+                format!("#!/bin/sh\necho created >> attempts\nprintf '{output}'\nexit 7\n"),
+            )
+            .expect("fake Claude");
+            std::fs::set_permissions(&binary, std::fs::Permissions::from_mode(0o700))
+                .expect("executable");
+            let error = launch_blocking(
+                binary.to_str().expect("fixture path"),
+                directory.path(),
+                "env_selected123",
+                "Inspect the repository.",
+                Duration::from_secs(5),
+            )
+            .expect_err("missing or truncated receipt");
+            assert_eq!(
+                std::fs::read_to_string(directory.path().join("attempts")).expect("creation log"),
+                "created\n"
+            );
+            let wire = serde_json::to_value(error).expect("IPC error");
+            assert_eq!(wire["sub_code"], "CLOUD_LAUNCH_DELIVERY_UNKNOWN");
+            assert!(!wire.to_string().contains("session_partial"));
+        }
     }
 
     #[cfg(unix)]

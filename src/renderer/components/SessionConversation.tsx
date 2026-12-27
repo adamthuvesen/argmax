@@ -40,7 +40,7 @@ import { useConversationScroll } from "../hooks/useConversationScroll.js";
 import { useSessionComposerState } from "../hooks/useSessionComposerState.js";
 import type { ReviewState } from "../hooks/useReviewState.js";
 import { isAutoTier, type ModelPickerSelection } from "../lib/models.js";
-import { resolveModelId } from "../../shared/providerModels.js";
+import { PROVIDER_DISPLAY_NAMES, resolveModelId } from "../../shared/providerModels.js";
 import { repoNameFromPath } from "../lib/projects.js";
 import { buildTerminalTranscript } from "../lib/rawProvider.js";
 import type { FontSize } from "../lib/fonts.js";
@@ -1615,6 +1615,23 @@ export function SessionConversation({
                   <GitBranch size={13} aria-hidden="true" className="session-title-icon" />
                 )}
                 <h2>{floatingHeading}</h2>
+              </div>
+            ) : workspace ? (
+              <div className="conversation-path">
+                {project && workspace.kind === "git" ? (
+                  <span className="conversation-project" title={project.name}>
+                    <span>{project.name}</span>
+                    <span aria-hidden="true">/</span>
+                  </span>
+                ) : null}
+                <h2 title={workspace.taskLabel || workspace.branch}>
+                  {workspace.taskLabel || workspace.branch}
+                </h2>
+                {session ? (
+                  <span className="conversation-provider">
+                    {PROVIDER_DISPLAY_NAMES[session.provider]}
+                  </span>
+                ) : null}
               </div>
             ) : null}
             <div className="conversation-header-actions">

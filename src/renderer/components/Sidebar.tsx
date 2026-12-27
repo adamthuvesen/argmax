@@ -19,6 +19,7 @@ import {
   Settings,
   Settings2,
   Shapes,
+  SquarePen,
   Trash2,
   Workflow,
 } from "lucide-react";
@@ -243,6 +244,7 @@ export function Sidebar({
   onOpenInIde,
   onOpenInWindow,
   onOpenLauncher,
+  launcherSelected,
   onOpenProject,
   onOpenWorkspaceChat,
   onOpenDecision,
@@ -284,6 +286,7 @@ export function Sidebar({
    *  that is itself torn off, which hides the action. */
   onOpenInWindow?: (workspaceId: string) => void;
   onOpenLauncher: () => void;
+  launcherSelected?: boolean;
   onOpenProject: (projectId: string) => void;
   onOpenDecision?: (sessionId: string) => void;
   onOpenWorkspaceChat: (workspaceId: string, modifiers: WorkspaceClickModifiers) => void;
@@ -1707,10 +1710,11 @@ export function Sidebar({
             type="button"
             title="New chat"
             aria-label="New chat"
+            aria-current={launcherSelected ? "page" : undefined}
             onClick={onOpenLauncher}
           >
             <span className="rail-nav-glyph" aria-hidden="true">
-              <Plus size={14} />
+              <SquarePen size={15} />
             </span>
             <span className="rail-nav-label">New chat</span>
             <kbd aria-hidden="true">⌘N</kbd>
@@ -1731,6 +1735,19 @@ export function Sidebar({
               <span className="rail-nav-label">New arc</span>
             </button>
           ) : null}
+          <button
+            className="rail-nav-item"
+            type="button"
+            title="Search chats and commands (⌘K)"
+            aria-label="Open command palette"
+            onClick={openCommandPalette}
+          >
+            <span className="rail-nav-glyph" aria-hidden="true">
+              <Search size={14} />
+            </span>
+            <span className="rail-nav-label">Command palette</span>
+            <kbd aria-hidden="true">⌘K</kbd>
+          </button>
           <button
             className="rail-nav-item"
             type="button"
@@ -2447,15 +2464,6 @@ export function Sidebar({
             onClick={openSettings}
           >
             <Settings size={15} aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            className="small-icon"
-            aria-label="Open command palette"
-            title="Command palette (⌘K)"
-            onClick={openCommandPalette}
-          >
-            <Search size={15} aria-hidden="true" />
           </button>
         </div>
         <div className="sidebar-resizer" aria-hidden="true" onMouseDown={onResizeMouseDown} />

@@ -42,16 +42,16 @@
   background: transparent;
 }
 
-/* The line under the fox holds still on every visit, so it sits back from
-   --text: the mascot carries the greeting and this names the job. Sized off
-   --text-display rather than a raw px so it still rides the type-scale
-   setting; the ladder tops out below what this line wants. */
+/* Let the display face follow the app type scale and the pane width. */
 .launcher-hero-title {
   margin: 0;
-  font-size: calc(var(--text-display) + 2px);
+  font-size: clamp(calc(var(--text-display) + 8px), 5.2cqi, calc(var(--text-display) + 21px));
   font-weight: calc(400 + var(--font-weight-offset));
-  letter-spacing: -0.01em;
-  color: var(--muted-strong);
+  letter-spacing: -0.045em;
+  font-family: var(--font-display);
+  line-height: 1.1;
+  text-wrap: balance;
+  color: var(--text);
 }
 
 /* ============================================================

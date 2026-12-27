@@ -7,6 +7,7 @@ import {
   FolderTree,
   GitBranch,
   MessageCircle,
+  Monitor,
   MoreHorizontal,
   Paperclip,
   Play,
@@ -138,6 +139,24 @@ import { useInteractionShown, useOpenInteraction } from "../lib/interactionTimin
 // launcher bundle for the common case.
 const WelcomePane = lazy(() =>
   importChunk(async () => ({ default: (await import("./WelcomePane.js")).WelcomePane }), "welcome"),
+);
+
+// Reuse the same illustration across prompt edits and mascot expressions.
+const launcherContours = (
+  <svg className="launcher-contours" aria-hidden="true" viewBox="0 0 404 148" fill="none">
+    <circle className="launcher-sun" cx="223" cy="69" r="59" />
+    <g stroke="currentColor" strokeWidth="1.25" strokeLinecap="round">
+      <path d="M92 49q6 -2 10 3q4 -6 11 -6M114 32q4 -1 8 2q3 -4 8 -4" />
+    </g>
+    <g stroke="currentColor" strokeWidth=".9">
+      {Array.from({ length: 14 }, (_, i) => (
+        <path
+          key={i}
+          d={`M0 ${108 + i * 2} C60 ${110 + i * 1.8} 86 ${38 + i * 5} 150 ${77 + i * 3.7} S225 ${114 + i * 2} 268 ${71 + i * 3} S339 ${91 + i * 2} 404 ${82 + i * 3}`}
+        />
+      ))}
+    </g>
+  </svg>
 );
 
 // The fox dozes off after a long untouched stretch and wakes on the first
@@ -1496,19 +1515,23 @@ export function LaunchSurface({
             document.body,
           )}
         <header className="launcher-hero">
-          <Mascot
-            mood={mascotMood}
-            shades={wearsShades}
-            size={104}
-            className="launcher-hero-mascot"
-            buttonClassName="launcher-hero-mascot-button"
-            onClick={petMascot}
-            title="Pet the fox"
-          />
+          <div className="launcher-landscape">
+            {launcherContours}
+            <Mascot
+              mood={mascotMood}
+              shades={wearsShades}
+              size={104}
+              className="launcher-hero-mascot"
+              buttonClassName="launcher-hero-mascot-button"
+              onClick={petMascot}
+              title="Pet the fox"
+            />
+          </div>
           <h1 className="launcher-hero-title">{chatMode ? SIDE_CHAT_TITLE : LAUNCHER_TITLE}</h1>
         </header>
         <form
           className="composer"
+          data-checkout={!chatMode && !isReviewOpen ? "true" : undefined}
           data-testid="launch-composer"
           data-drag-active={isDraggingFiles ? "true" : undefined}
           data-font-size={chatFontSize === undefined ? undefined : String(chatFontSize)}
@@ -1616,6 +1639,9 @@ export function LaunchSurface({
                   : `${formatChord(backgroundShortcut)} starts the agent in the background`
               }
             >
+              <span className="launch-action-label" aria-hidden="true">
+                {cloudMode ? "Review cloud task" : "Start agent"}
+              </span>
               {cloudMode ? (
                 <ArrowRight size={15} aria-hidden="true" />
               ) : (
@@ -1948,6 +1974,11 @@ ${launchFolder.folder.rootPath}${showFolderPicker ? "\nRight-click to choose a f
                     );
                   }}
                 >
+                  {cloudMode ? (
+                    <Cloud size={14} aria-hidden="true" />
+                  ) : (
+                    <Monitor size={14} aria-hidden="true" />
+                  )}
                   {cloudMode ? "Cloud" : "Local"}
                 </button>
               ) : null}

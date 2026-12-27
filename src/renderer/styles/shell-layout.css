@@ -214,19 +214,10 @@
 .rail-nav-item kbd {
   flex: 0 0 auto;
   padding-left: var(--space-2);
-  color: var(--muted);
+  color: var(--label-ink);
   font-family: var(--font-mono);
-  font-size: var(--text-2xs);
+  font-size: var(--text-xs);
   font-weight: var(--weight-ui);
-  opacity: 0;
-  transition: opacity var(--duration-fast) var(--ease);
-}
-
-/* The shortcut is a reminder, not a label: it surfaces on approach and on
-   keyboard focus, so the resting rail stays two clean words. */
-.rail-nav-item:hover kbd,
-.rail-nav-item:focus-visible kbd {
-  opacity: 1;
 }
 
 /* New Agent is the primary action but not a slab: it carries the same ghost
@@ -664,10 +655,7 @@
   color: var(--text);
 }
 
-/* Section headers become genuine labels: smaller and quieter than the rows
-   they head, so the rail reads as labeled groups of bright rows instead of a
-   uniform gray column. Sentence case rather than small caps — the tracking
-   that carries uppercase only loosens normal text. */
+/* Fallback for project groups outside the desktop navigation rail. */
 .project-name.session-date-label .project-name-text {
   font-size: var(--text-xs);
   font-weight: calc(400 + var(--font-weight-offset));

@@ -226,6 +226,9 @@ function summarize() {
     ...log.matchAll(/Executed \d+ tests?, with .*? in [\d.]+ \(([\d.]+)\) seconds/g),
   ].at(-1);
   return {
+    firstSuite: log.match(
+      /^Test Suite '.+' started at (\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d+)[.]/m,
+    )?.[1],
     tests: executed?.[1] ?? "?",
     failed: executed?.[2] ?? "?",
     failures,
@@ -243,11 +246,21 @@ if (capture("which", ["xcodegen"]).status !== 0)
 if (runLogged("xcodegen", [], { cwd: PROJECT_DIR }) !== 0) reportFailure("xcodegen failed");
 
 const device = testSimulator();
+const useXcodebuild = coreSimulatorIsCurrent();
+// Pilot only. The same hosted revision runs cold, then with boot overlap.
+const overlap =
+  useXcodebuild &&
+  device.state === "Shutdown" &&
+  process.env.GITHUB_ACTIONS === "true" &&
+  process.env.GITHUB_RUN_ATTEMPT === "2";
+const bootRequested = Date.now();
+if (overlap) simctl("boot", device.udid);
 const buildStarted = Date.now();
 const buildStatus = runLogged(
   "xcodebuild",
   [
     "build-for-testing",
+    "-showBuildTimingSummary",
     "-project",
     "Argmax.xcodeproj",
     "-scheme",
@@ -264,16 +277,22 @@ const buildStatus = runLogged(
 if (buildStatus !== 0) reportFailure("the test build failed");
 const builtAt = Date.now();
 
-const useXcodebuild = coreSimulatorIsCurrent();
+if (overlap) simctl("bootstatus", device.udid);
 const testStarted = Date.now();
 const status = useXcodebuild ? runThroughXcodebuild(device.udid) : runThroughInjection(device);
-const { tests, failed, failures, assertions, suiteSeconds } = summarize();
+const { tests, failed, failures, assertions, suiteSeconds, firstSuite } = summarize();
 const seconds = (milliseconds) => (milliseconds / 1000).toFixed(0);
 const finished = Date.now();
+const firstSuiteAt = Date.parse(firstSuite?.replace(" ", "T") ?? "");
+console.log(
+  `iOS startup: state=${device.state} overlap=${overlap}, boot request ${seconds(buildStarted - bootRequested)}s, wait after build ${seconds(testStarted - builtAt)}s, first suite ${Number.isFinite(firstSuiteAt) ? seconds(firstSuiteAt - testStarted) : "?"}s after test command`,
+);
+const breakdown = readFileSync(LOG_PATH, "utf8").split("Build Timing Summary").at(1);
+if (breakdown) console.log("Build Timing Summary" + breakdown.split("**")[0].slice(0, 1300));
 const timing = `build ${seconds(builtAt - started)}s, tests ${seconds(finished - builtAt)}s`;
 console.log(
-  `iOS phases: setup ${seconds(buildStarted - started)}s, build-for-testing ${seconds(builtAt - buildStarted)}s, ` +
-    `simulator check ${seconds(testStarted - builtAt)}s, ${useXcodebuild ? "test-without-building" : "injection"} ${seconds(finished - testStarted)}s (XCTest ${suiteSeconds}s)`,
+  `iOS phases: setup ${seconds(bootRequested - started)}s, build-for-testing ${seconds(builtAt - buildStarted)}s, ` +
+    `simulator wait ${seconds(testStarted - builtAt)}s, ${useXcodebuild ? "test-without-building" : "injection"} ${seconds(finished - testStarted)}s (XCTest ${suiteSeconds}s)`,
 );
 if (status === 0 && (tests === "?" || tests === "0")) reportFailure("no completed XCTest cases");
 if (status !== 0 || Number(failed) > 0 || failures.length) {

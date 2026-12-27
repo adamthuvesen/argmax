@@ -74,7 +74,14 @@ export function useWorkspaceFileList(args: {
       .listFiles()
       .then((loaded) => {
         if (token !== workspaceListToken.current) return;
-        setEntries(loaded);
+        // Editing existing files can change the status without changing any
+        // paths. Keep WorkspaceTree's memoized tree only for an exact match.
+        setEntries((current) =>
+          current.length === loaded.length &&
+          current.every((entry, index) => entry.path === loaded[index]?.path)
+            ? current
+            : loaded,
+        );
         setListState("ready");
       })
       .catch((error) => {

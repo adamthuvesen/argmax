@@ -152,6 +152,7 @@ struct TranscriptInteractiveRow: View {
 
     @EnvironmentObject private var transcript: TranscriptStore
     @EnvironmentObject private var dashboard: DashboardStore
+    @Environment(\.approvalLocation) private var approvalLocation
     @StateObject private var actions: TranscriptInteractionCoordinator
 
     init(
@@ -171,7 +172,12 @@ struct TranscriptInteractiveRow: View {
         VStack(alignment: .leading, spacing: Spacing.snug) {
             switch item {
             case .approval(let approval):
-                TranscriptApprovalCard(approval: approval) { resolution in
+                TranscriptApprovalCard(
+                    approval: approval,
+                    location: approvalLocation,
+                    canReviewLive: transcript.connection == .live && transcript.phase == .ready
+                        && !transcript.showingCachedContent && approvalLocation?.sessionID == transcript.sessionID
+                ) { resolution in
                     let resolved = await actions.resolveApproval(id: approval.id, resolution: resolution)
                     if resolved { await transcript.reload() }
                     return resolved

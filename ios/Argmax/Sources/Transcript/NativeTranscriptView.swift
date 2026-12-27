@@ -8,6 +8,7 @@ struct NativeTranscriptView: View {
     @EnvironmentObject private var appearance: Appearance
     @EnvironmentObject private var navigator: ChatNavigator
     @Environment(\.transcriptWorkspacePath) private var workspacePath
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var following = true
     @State private var scrollRequest = 0
     @State private var departure: TranscriptDeparture?
@@ -99,31 +100,7 @@ struct NativeTranscriptView: View {
             .environment(\.activityBeat, beatHolder)
             .environment(\.transcriptSessionWorking, sessionIsWorking)
             .overlay(alignment: .bottom) {
-                if !following && !rows.isEmpty {
-                    let update = departure?.update(in: allRows, session: transcript.session, isLive: isLive)
-                    Button {
-                        scrollRequest += 1
-                    } label: {
-                        Label {
-                            Text(update ?? "Jump to latest")
-                                .typeStyle(.footnote, weight: .medium, ink: Theme.ink)
-                                .multilineTextAlignment(.center)
-                                .fixedSize(horizontal: false, vertical: true)
-                        } icon: {
-                            Image(systemName: "arrow.down").typeSymbol(.footnote, weight: .medium)
-                        }
-                            .padding(.horizontal, Spacing.row)
-                            .frame(minHeight: 44)
-                            .background(Theme.raised, in: .capsule)
-                            .overlay(Capsule().stroke(Theme.line, lineWidth: 1))
-                    }
-                    .buttonStyle(PressDim())
-                    .accessibilityLabel("Jump to latest")
-                    .accessibilityValue(update ?? "")
-                    .accessibilityHint("Scroll to the end of this chat")
-                    .screenGutter()
-                    .padding(.bottom, Spacing.snug)
-                }
+                if !typeSize.isAccessibilitySize { returnControl(rows: allRows, isLive: isLive) }
             }
             .overlay {
                 if transcript.phase == .ready && rows.isEmpty {
@@ -134,6 +111,9 @@ struct NativeTranscriptView: View {
                         .screenGutter()
                         .allowsHitTesting(false)
                 }
+            }
+            if typeSize.isAccessibilitySize {
+                returnControl(rows: allRows, isLive: isLive)
             }
         }
         .onChange(of: following) { _, isFollowing in
@@ -178,6 +158,35 @@ struct NativeTranscriptView: View {
             }
         }
         .onChange(of: transcript.session?.sessionId) { following = true }
+    }
+
+    @ViewBuilder
+    private func returnControl(rows: [MobileTranscriptRow], isLive: Bool) -> some View {
+        if !following && !rows.isEmpty {
+            let update = departure?.update(in: rows, session: transcript.session, isLive: isLive)
+            Button {
+                scrollRequest += 1
+            } label: {
+                Label {
+                    Text(update ?? "Jump to latest")
+                        .typeStyle(.footnote, weight: .medium, ink: Theme.ink)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                } icon: {
+                    Image(systemName: "arrow.down").typeSymbol(.footnote, weight: .medium)
+                }
+                    .padding(.horizontal, Spacing.row)
+                    .frame(minHeight: 44)
+                    .background(Theme.raised, in: .capsule)
+                    .overlay(Capsule().stroke(Theme.line, lineWidth: 1))
+            }
+            .buttonStyle(PressDim())
+            .accessibilityLabel("Jump to latest")
+            .accessibilityValue(update ?? "")
+            .accessibilityHint("Scroll to the end of this chat")
+            .screenGutter()
+            .padding(.bottom, Spacing.snug)
+        }
     }
 }
 

@@ -48,7 +48,11 @@ the reader scrolls away. While reading history, the return button shows
 **Reply updated** as the last answer grows or **New reply** for a new answer.
 It shows **Approval needed** when a live chat needs an approval and its last
 row is the pending card. Tapping the button scrolls to the end. Only the
-approval card can send a decision.
+approval card can send a decision. At accessibility text sizes, tap Review in
+the chat to read the full command, directory, chat title and workspace.
+The risk and choices stay together under the scrolling details. Closing the
+sheet leaves the request pending. Jump to latest sits below the messages
+so it cannot cover the line being read.
 
 The chat header centers a compact title above the project and branch. Its
 solid background keeps messages out of the title. Back and Chat actions flank the

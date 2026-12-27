@@ -24,6 +24,7 @@ jobs:
       docs: ${{ steps.filter.outputs.docs }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        if: github.event_name == 'pull_request'
         with:
           fetch-depth: 0
 
@@ -73,10 +74,9 @@ jobs:
 
   rust:
     name: rust ${{ matrix.check }}
-    needs: [changes, js-static]
-    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.js-static.result != 'failure' && needs.changes.outputs.rust == 'true' }}
-    # macOS is the only shipping target and its minutes bill at 10x, so this
-    # lane runs only the Rust crate and nothing that Linux could do instead.
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.rust == 'true' }}
+    # Run the native code on the shipping target. Keep portable JS checks on Linux.
     runs-on: macos-latest
     timeout-minutes: 12
     strategy:
@@ -112,6 +112,17 @@ jobs:
           restore-keys: |
             rust-build-${{ runner.os }}-${{ runner.arch }}-${{ matrix.check }}-${{ hashFiles('src-tauri/Cargo.lock', 'src-tauri/Cargo.toml', 'src-tauri/crates/*/Cargo.toml', 'rust-toolchain.toml', '.cargo/config.toml') }}-
             ${{ github.event_name == 'pull_request' && format('rust-build-{0}-{1}-{2}-', runner.os, runner.arch, matrix.check) || '' }}
+
+      # A fresh checkout makes identical sources newer than the restored
+      # build. Carry their original timestamps beside the Cargo fingerprints.
+      - name: Match Cargo inputs to the restored build
+        shell: bash
+        run: |
+          git ls-files -z -- src-tauri assets/browser-blocking assets/visualization-runtime.json 'src/shared/*.json' fixtures/parity |
+            python3 src-tauri/ci/restore-inputs.py
+
+      - if: ${{ matrix.check == 'unit' }}
+        run: python3 src-tauri/ci/test_inputs.py
 
       - if: ${{ matrix.check == 'unit' }}
         run: cargo fmt --all --manifest-path src-tauri/Cargo.toml --check
@@ -155,11 +166,10 @@ jobs:
             src-tauri/target
           key: ${{ steps.rust-cache.outputs.cache-primary-key }}
 
-  # The fast lane. Every slower job needs it, so a lint or type error fails
-  # in minutes without spending macOS runner time. A skipped fast lane (an
-  # iOS-only change) does not block the others.
+  # Run independent lanes as soon as paths are known. The final verdict
+  # still requires static checks, plus the bundle budget for JS changes.
   js-static:
-    name: js lint · typecheck · parity
+    name: js lint · typecheck · parity · bundle
     needs: changes
     if: ${{ needs.changes.outputs.js == 'true' || needs.changes.outputs.rust == 'true' || needs.changes.outputs.docs == 'true' }}
     runs-on: ubuntu-latest
@@ -179,10 +189,16 @@ jobs:
       # for Rust-only and docs-only PRs.
       - run: npm run check
 
+      # Share the checkout and npm install with the production bundle checks.
+      - if: needs.changes.outputs.js == 'true'
+        run: npm run build:renderer
+      - if: needs.changes.outputs.js == 'true'
+        run: npm run check:bundle
+
   js-tests:
     name: js tests (${{ matrix.shard }}/8)
-    needs: [changes, js-static]
-    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.js-static.result != 'failure' && needs.changes.outputs.js == 'true' }}
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.js == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 8
     # Eight independent shards distribute the test files across runners.
@@ -206,34 +222,12 @@ jobs:
       - if: ${{ matrix.shard == 1 }}
         run: npm run test:perf
 
-  bundle:
-    name: bundle budget
-    needs: [changes, js-static]
-    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.js-static.result != 'failure' && needs.changes.outputs.js == 'true' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
-
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
-        with:
-          node-version-file: .node-version
-          cache: npm
-
-      - run: npm ci
-
-      # Build the renderer and assert its eager module graph stays within
-      # budget so a stray heavyweight import can't silently bloat cold start.
-      - run: npm run build:renderer
-
-      - run: npm run check:bundle
-
   # The renderer drives (.agents/skills/verify-argmax/verify): one vite server
   # and one headless Chrome against the demo snapshot, plus the control.
   verify:
     name: verify renderer
-    needs: [changes, js-static]
-    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.js-static.result != 'failure' && needs.changes.outputs.js == 'true' }}
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.js == 'true' }}
     # macOS, where the app runs: the composer drives send IME and Option-key input the
     # way macOS Chrome delivers it, and Linux Chrome handles both differently.
     runs-on: macos-latest
@@ -260,10 +254,9 @@ jobs:
 
   ios:
     name: ios tests
-    needs: [changes, js-static]
-    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.js-static.result != 'failure' && needs.changes.outputs.ios == 'true' }}
-    # The same command push-gate runs. macOS minutes bill at 10x, so only a
-    # change the phone's suite can see pays for this runner.
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.ios == 'true' }}
+    # Use the same command and inputs as the local iOS gate.
     runs-on: macos-latest
     timeout-minutes: 30
     steps:
@@ -279,8 +272,8 @@ jobs:
 
   dependency-audit:
     name: dependency audit
-    needs: [changes, js-static]
-    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.js-static.result != 'failure' }}
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.result == 'success' }}
     # Advisories change on their own clock. Run on every PR so a new advisory
     # cannot first appear in the full push-to-main build after merge.
     runs-on: ubuntu-latest
@@ -320,7 +313,6 @@ jobs:
       - rust
       - js-static
       - js-tests
-      - bundle
       - verify
       - ios
       - dependency-audit

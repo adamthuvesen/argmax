@@ -187,6 +187,37 @@ pub struct Database {
     prune_tasks: Mutex<Vec<AbortHandle>>,
 }
 
+// Run the real migration chain once per test binary. Only the pristine schema
+// is shared. Each caller gets its own writable database and still goes through
+// normal connection setup, migration checksums, head checks and recovery.
+#[cfg(any(test, feature = "test-support"))]
+fn seed_test_database(mut connection: Connection) -> ArgmaxResult<Connection> {
+    use rusqlite::backup::{Backup, StepResult};
+    use std::sync::LazyLock;
+
+    static SCHEMA: LazyLock<ArgmaxResult<Mutex<Connection>>> = LazyLock::new(|| {
+        let mut schema = Connection::open_in_memory().map_err(sqlite_error)?;
+        configure_connection(&schema)?;
+        run_migrations(&mut schema)?;
+        Ok(Mutex::new(schema))
+    });
+
+    let schema = SCHEMA
+        .as_ref()
+        .map_err(Clone::clone)?
+        .lock_or_recover("test schema");
+    let result = Backup::new(&schema, &mut connection)
+        .and_then(|backup| backup.step(-1))
+        .map_err(sqlite_error)?;
+    if !matches!(result, StepResult::Done) {
+        return Err(ArgmaxError::service(
+            "SQLITE",
+            "incomplete test database copy",
+        ));
+    }
+    Ok(connection)
+}
+
 impl Database {
     pub fn open(path: impl AsRef<Path>) -> ArgmaxResult<Self> {
         let path = path.as_ref().to_path_buf();
@@ -196,6 +227,8 @@ impl Database {
 
     pub fn open_in_memory() -> ArgmaxResult<Self> {
         let connection = Connection::open_in_memory().map_err(sqlite_error)?;
+        #[cfg(any(test, feature = "test-support"))]
+        let connection = seed_test_database(connection)?;
         Self::from_connection(connection, None)
     }
 
@@ -568,6 +601,20 @@ mod tests {
             matches!(database.read_connection().inner, ReadGuardInner::Writer(_)),
             "in-memory reads must use the writer connection"
         );
+    }
+
+    #[test]
+    fn in_memory_fixtures_do_not_share_writes() {
+        let first = Database::open_in_memory().expect("first db");
+        first
+            .connection()
+            .execute_batch("CREATE TABLE isolation_probe (id INTEGER);")
+            .expect("create probe");
+        let second = Database::open_in_memory().expect("second db");
+        second
+            .connection()
+            .execute_batch("CREATE TABLE isolation_probe (id INTEGER);")
+            .expect("independent schema");
     }
 
     #[test]

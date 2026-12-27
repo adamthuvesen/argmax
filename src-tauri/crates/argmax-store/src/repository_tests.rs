@@ -994,7 +994,15 @@ fn native_claude_agent_history_links_continuations_without_hiding_them() {
             .payload["agentCodename"],
         initial_name
     );
-    for index in 0..SESSION_AGENT_EVENT_SCAN_LIMIT + 1 {
+    // Reuse the real enriched followup for the filler rows. Resolving the
+    // same identity against a growing history for every row is quadratic.
+    // Resolve it again at the far boundary to exercise the long-history path.
+    let followup = durable
+        .events
+        .iter()
+        .find(|event| event.id == "child-followup")
+        .unwrap();
+    for index in 0..=SESSION_AGENT_EVENT_SCAN_LIMIT {
         persist_timeline_event(
             &connection,
             &PersistTimelineEventInput {
@@ -1002,9 +1010,13 @@ fn native_claude_agent_history_links_continuations_without_hiding_them() {
                 session_id: "s1".to_owned(),
                 r#type: "message.completed".to_owned(),
                 message: format!("later activity {index}"),
-                payload: serde_json::json!({
-                    "parent_tool_use_id":"toolu_task", "providerInvocationId":"invoke-2"
-                }),
+                payload: if index == SESSION_AGENT_EVENT_SCAN_LIMIT {
+                    serde_json::json!({
+                        "parent_tool_use_id":"toolu_task", "providerInvocationId":"invoke-2"
+                    })
+                } else {
+                    followup.payload.clone()
+                },
                 created_at: None,
             },
         )
@@ -1030,6 +1042,12 @@ fn native_claude_agent_history_links_continuations_without_hiding_them() {
     assert!(ids.contains(&"task-result"));
     assert!(history.has_more);
     assert_eq!(history.events.len(), SESSION_AGENT_EVENT_SCAN_LIMIT);
+    let newest = history.events.last().expect("latest followup");
+    assert_eq!(
+        newest.id,
+        format!("later-child-{SESSION_AGENT_EVENT_SCAN_LIMIT}")
+    );
+    assert_eq!(newest.payload["agentRunId"], "toolu_send");
     let continuation = history
         .events
         .iter()

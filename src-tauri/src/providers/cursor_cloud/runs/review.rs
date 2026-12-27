@@ -74,7 +74,7 @@ impl Job<'_> {
     ) -> Result<Value> {
         // The API's git snapshot belongs to the entire agent. A later prompt
         // can replace its branch even when this particular run is terminal.
-        if run.status != "FINISHED"
+        if run.status != super::HostedStatus::Finished
             || latest != run.id
             || !branches(run, &self.receipt.repository).contains(&branch)
         {
@@ -183,7 +183,7 @@ impl Receipt {
             .review
             .as_ref()
             .ok_or("Review a finished run before returning it.")?;
-        if self.last_status.as_deref() != Some("FINISHED")
+        if self.last_status != Some(super::HostedStatus::Finished)
             || self.run_id.is_none()
             || !cloud::is_sha(&pin.head)
         {

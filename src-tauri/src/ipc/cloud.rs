@@ -4,7 +4,9 @@ use std::{
     sync::{Mutex, OnceLock},
 };
 
+use crate::providers::cursor_cloud::desktop::{self, HostedRun, Operation};
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use specta::Type;
 use tauri::State;
 
@@ -247,10 +249,7 @@ pub(crate) async fn cloud_launch_impl(
     }
     let _launch_guard = CloudLaunchGuard::acquire(&source.launch_key())?;
 
-    let checkout =
-        cloud_checkout(state, source.clone(), None, input.project_folder_id.clone()).await?;
-    let snapshot = validate_checkout(checkout.path).await?;
-    ensure_preview_is_current(&snapshot, &input)?;
+    let snapshot = current_checkout(state, source.clone(), &input).await?;
     if !environment_is_current(state, provider, &snapshot.repository, &input.environment_id).await?
     {
         return Err(ArgmaxError::service(
@@ -278,6 +277,118 @@ pub(crate) async fn cloud_launch_impl(
         None
     };
     Ok(CloudHandoffResult { url, warning })
+}
+
+async fn current_checkout(
+    state: &AppState,
+    source: CloudSource,
+    input: &CloudLaunchInput,
+) -> ArgmaxResult<CheckoutSnapshot> {
+    let checkout = cloud_checkout(state, source, None, input.project_folder_id.clone()).await?;
+    let snapshot = validate_checkout(checkout.path).await?;
+    ensure_preview_is_current(&snapshot, input)?;
+    Ok(snapshot)
+}
+
+#[derive(Deserialize, specta::Type)]
+#[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
+pub enum CloudHostedInput {
+    Account,
+    Start {
+        #[serde(rename = "operationId")]
+        operation_id: String,
+        #[serde(rename = "userId")]
+        user_id: String,
+        launch: Box<CloudLaunchInput>,
+    },
+    Lookup {
+        #[serde(rename = "operationId")]
+        operation_id: String,
+    },
+    Refresh {
+        #[serde(rename = "operationId")]
+        operation_id: String,
+    },
+}
+
+#[derive(Serialize, specta::Type)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum CloudHostedResult {
+    Account {
+        #[serde(rename = "environmentId")]
+        environment_id: String,
+        #[serde(rename = "userId")]
+        user_id: String,
+    },
+    Run {
+        run: Box<HostedRun>,
+    },
+}
+
+#[tauri::command(rename = "cloud:hosted")]
+#[specta::specta]
+pub async fn cloud_hosted(
+    state: State<'_, AppState>,
+    input: CloudHostedInput,
+) -> ArgmaxResult<CloudHostedResult> {
+    let profile = state.require_app_data_dir()?;
+    let run = match input {
+        CloudHostedInput::Account => {
+            return Ok(CloudHostedResult::Account {
+                environment_id: cursor_cloud::CURSOR_ENVIRONMENT_ID.into(),
+                user_id: desktop::user_id().await?,
+            })
+        }
+        CloudHostedInput::Lookup { operation_id } => {
+            desktop::run(profile, operation_id, Operation::Lookup).await?
+        }
+        CloudHostedInput::Refresh { operation_id } => {
+            desktop::run(profile, operation_id, Operation::Refresh).await?
+        }
+        CloudHostedInput::Start {
+            operation_id,
+            user_id,
+            launch,
+        } => {
+            if launch.provider != CloudProvider::Cursor
+                || launch.environment_id != cursor_cloud::CURSOR_ENVIRONMENT_ID
+            {
+                return Err(ArgmaxError::service(
+                    "CLOUD_HOST_UNSUPPORTED",
+                    "Tracked runs require the Cursor Cloud Agents environment.",
+                ));
+            }
+            if launch.brief.trim().is_empty()
+                || launch.brief.len() > 262144
+                || launch.brief.contains('\0')
+            {
+                return Err(ArgmaxError::service(
+                    "CLOUD_BRIEF_INVALID",
+                    "Supply a nonempty UTF-8 brief of at most 256 KiB.",
+                ));
+            }
+            let source =
+                CloudSource::from_ids(launch.session_id.as_deref(), launch.project_id.as_deref())?;
+            let _guard = CloudLaunchGuard::acquire(&source.launch_key())?;
+            let snapshot = current_checkout(&state, source, &launch).await?;
+            let request = Sha256::digest(serde_json::to_vec(&launch).map_err(|_| {
+                ArgmaxError::service("CLOUD_REQUEST_INVALID", "Cannot identify the task.")
+            })?)
+            .into();
+            desktop::run(
+                profile,
+                operation_id,
+                Operation::Start(desktop::Start {
+                    user_id: &user_id,
+                    snapshot,
+                    brief: &launch.brief,
+                    request,
+                }),
+            )
+            .await?
+        }
+    };
+    Ok(CloudHostedResult::Run { run: Box::new(run) })
 }
 
 async fn environment_is_current(
@@ -310,7 +421,7 @@ async fn environment_is_current(
         // the authoritative auth and repository-access check; repeating its
         // rate-limited repository inventory here would make an immediate send
         // fail after a successful prepare.
-        CloudProvider::Cursor => Ok(environment_id == "cursor-cloud"),
+        CloudProvider::Cursor => Ok(environment_id == cursor_cloud::CURSOR_ENVIRONMENT_ID),
     }
 }
 

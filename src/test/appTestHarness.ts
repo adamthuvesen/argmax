@@ -664,6 +664,7 @@ export function setupAppTestMocks(): void {
     },
     cloud: {
       prepare: () => Promise.reject(new Error("Cloud handoff not stubbed")),
+      hosted: () => Promise.reject(new Error("Hosted run not stubbed")),
       launch: () => Promise.reject(new Error("Cloud launch not stubbed")),
     },
     attachments: {

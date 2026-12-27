@@ -304,6 +304,9 @@ command_catalogue! {
             encode(cloud::cloud_prepare_impl(state, input).await?)
         };
 
+    "cloud:hosted" => cloud::cloud_hosted, desktop,
+    |state, input, default_agent, channel| { Err(ArgmaxError::service("REMOTE_UNSUPPORTED", format!("{channel} is only available in the desktop app"))) };
+
     "cloud:launch" => cloud::cloud_launch, control,
     |state, input, default_agent, channel| {
             let input: cloud::CloudLaunchInput = parse(channel, input)?;

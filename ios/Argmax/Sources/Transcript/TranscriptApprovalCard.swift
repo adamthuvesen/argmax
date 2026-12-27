@@ -84,6 +84,7 @@ struct TranscriptApprovalCard: View {
     let approval: TranscriptApproval
     let onResolve: (TranscriptApprovalResolution) async -> Bool
 
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var submitting: TranscriptApprovalResolution?
     @State private var submitted: TranscriptApprovalResolution?
     @State private var failure: String?
@@ -154,7 +155,10 @@ struct TranscriptApprovalCard: View {
             }
 
             if isPending {
-                HStack(spacing: Spacing.snug) {
+                let actions = typeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(spacing: Spacing.snug))
+                    : AnyLayout(HStackLayout(spacing: Spacing.snug))
+                actions {
                     QuietButton(title: submitting == .rejected ? "Rejecting…" : "Reject") {
                         resolve(.rejected)
                     }

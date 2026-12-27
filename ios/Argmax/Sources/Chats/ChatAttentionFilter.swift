@@ -8,6 +8,8 @@ struct ChatAttentionFilter: View {
     let saved: Bool
     let toggle: () -> Void
 
+    @Environment(\.dynamicTypeSize) private var typeSize
+
     private var summary: String {
         if requests.isEmpty { return saved ? "No saved requests" : "No requests waiting" }
         let approvals = requests.filter { $0.attention == .approvalNeeded }.count
@@ -16,13 +18,19 @@ struct ChatAttentionFilter: View {
         if saved { parts.append("Last known") }
         if approvals > 0 { parts.append(approvals == 1 ? "1 approval" : "\(approvals) approvals") }
         if questions > 0 { parts.append(questions == 1 ? "1 question" : "\(questions) questions") }
-        return parts.joined(separator: " · ")
+        return parts.joined(separator: typeSize.isAccessibilitySize ? "\n" : " · ")
+    }
+
+    private var allChats: some View {
+        Text("All chats")
+            .typeStyle(.subheadline, weight: .semibold, ink: Theme.sage)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     var body: some View {
         Button(action: toggle) {
             HStack(spacing: Spacing.row) {
-                if !focused {
+                if !focused && !typeSize.isAccessibilitySize {
                     Image(systemName: "tray.full")
                         .typeSymbol(.body, weight: .medium)
                         .foregroundStyle(Theme.ink)
@@ -36,18 +44,19 @@ struct ChatAttentionFilter: View {
                     Text(summary)
                         .typeStyle(.subheadline, ink: Theme.mutedStrong)
                         .fixedSize(horizontal: false, vertical: true)
+                    if focused && typeSize.isAccessibilitySize {
+                        allChats
+                    }
                 }
                 Spacer(minLength: 0)
-                if focused {
-                    Text("All chats")
-                        .typeStyle(.subheadline, weight: .semibold, ink: Theme.sage)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .layoutPriority(1)
-                } else {
+                if !focused {
                     Image(systemName: "chevron.forward")
                         .typeSymbol(.caption, weight: .semibold)
+                        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                         .foregroundStyle(Theme.mutedStrong)
                         .accessibilityHidden(true)
+                } else if !typeSize.isAccessibilitySize {
+                    allChats.layoutPriority(1)
                 }
             }
             .frame(minHeight: 44)
@@ -97,6 +106,7 @@ struct ChatDecisionRow: View {
             HStack(alignment: .top, spacing: Spacing.row) {
                 Image(systemName: approval ? "checkmark.shield" : "questionmark.bubble")
                     .typeSymbol(.body, weight: .medium)
+                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                     .foregroundStyle(approval ? Theme.amber : Theme.sage)
                     .frame(minWidth: Spacing.gutter)
                     .accessibilityHidden(true)

@@ -67,9 +67,23 @@ verified revision.
 
 After Claude starts, a nonzero exit can still mean the task reached the
 host. Argmax keeps a complete session link or teleport receipt even if the
-CLI later fails. If the receipt is missing or cut short, the dialog offers
-**Check Claude Cloud** and disables resending. Check the hosted task list
-before starting another task, including after closing the dialog.
+CLI later fails. Before starting Claude, Argmax records the requested repository, branch
+and source commit in the existing remote operation journal. It saves the
+session link on receipt. The journal stores a digest of the launch request
+and account scope, never the brief or login credentials.
+
+Reopen the same chat or project folder with the same Claude account and
+organization to see its most recent attempt, including after a restart.
+This lookup needs the local checkout and a working Claude Code
+`--safe-mode auth status --json` identity. It runs before GitHub checks
+and never starts or polls a cloud task. The requested commit is local
+evidence only. Open the link to check progress with Claude.
+
+If the link is missing, **Check Claude Cloud** opens the hosted task list.
+Claude offers no lookup by Argmax operation ID. Check that list before
+preparing another task. A new task requires a fresh review and explicit
+send, which can incur charges. Older launches have no journal entry.
+Existing chat links still work.
 
 This integration is version-sensitive. It was verified with Claude Code
 2.1.278 and currently relies on that CLI's `--cloud` command plus its internal

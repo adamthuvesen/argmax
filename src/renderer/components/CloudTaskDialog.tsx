@@ -7,7 +7,11 @@ import { useBridgeQuery } from "../data/useBridgeQuery.js";
 import { useCallback, useEffect, useRef, useState, type JSX, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { errorMessage, errorSubCode } from "../../shared/error.js";
-import type { CloudHandoffPreview, CloudHandoffResult } from "../../shared/types.js";
+import type {
+  CloudPreparation,
+  CloudHandoffPreview,
+  CloudHandoffResult,
+} from "../../shared/types.js";
 import {
   CLOUD_PROVIDER_TASKS_URLS,
   cloudProviderName,
@@ -23,7 +27,19 @@ import { showErrorToast } from "../state/toast.js";
 import "../styles/cloud-handoff.css";
 
 export function CloudTaskDialog(props: Parameters<typeof LinkHandoff>[0]): JSX.Element | null {
-  if (props.provider !== "cursor" || isRemoteEnvironment()) return <LinkHandoff {...props} />;
+  if (props.provider !== "cursor" || isRemoteEnvironment())
+    return (
+      <LinkHandoff
+        key={JSON.stringify([
+          props.provider,
+          props.projectId,
+          props.projectFolderId,
+          props.sessionId,
+          props.initialBrief,
+        ])}
+        {...props}
+      />
+    );
   if (!props.open) return null;
   const source = props.sessionId
     ? { sessionId: props.sessionId }
@@ -73,6 +89,8 @@ function LinkHandoff({
   // The provider may have created the task, so sending again could create a
   // second billable one. The dialog only offers to close from here.
   const [deliveryUnknown, setDeliveryUnknown] = useState(false);
+  const [saved, setSaved] = useState<Exclude<CloudPreparation, CloudHandoffPreview> | null>(null);
+  const [afterClaude, setAfterClaude] = useState<string>();
   const [prepareAttempt, setPrepareAttempt] = useState(0);
   const requestGeneration = useRef(0);
   const launchingRef = useRef(false);
@@ -103,12 +121,14 @@ function LinkHandoff({
 
   useEffect(() => {
     if (!open) {
+      setAfterClaude(undefined);
       requestGeneration.current += 1;
       launchingRef.current = false;
       return;
     }
 
     ++requestGeneration.current;
+    setSaved(null);
     setPreview(null);
     setBrief("");
     setEnvironmentId("");
@@ -124,11 +144,21 @@ function LinkHandoff({
       showErrorToast("Cloud tasks are available only in the Argmax desktop app.");
       setPreparing(false);
     }
-  }, [open, prepareAttempt, sessionId, projectId, projectFolderId, instruction, provider]);
+  }, [
+    open,
+    afterClaude,
+    prepareAttempt,
+    sessionId,
+    projectId,
+    projectFolderId,
+    instruction,
+    provider,
+  ]);
 
   useBridgeQuery({
     key: [
       "cloud.prepare",
+      afterClaude,
       prepareAttempt,
       sessionId,
       projectId,
@@ -141,12 +171,23 @@ function LinkHandoff({
     // user's instruction when they typed one. A project has no transcript, so
     // its brief is the instruction itself.
     read: (api) =>
-      api.cloud?.prepare(
-        sessionId
+      api.cloud?.prepare({
+        ...(afterClaude ? { afterClaude } : {}),
+        ...(sessionId
           ? { sessionId, provider, ...(instruction ? { instruction } : {}) }
-          : { projectId, provider, ...(projectFolderId ? { projectFolderId } : {}) },
-      ),
+          : { projectId, provider, ...(projectFolderId ? { projectFolderId } : {}) }),
+      }),
     onData: (nextPreview) => {
+      if ("recovery" in nextPreview) {
+        setSaved(nextPreview);
+        if (nextPreview.recovery.url) setResult({ url: nextPreview.recovery.url });
+        else {
+          setDeliveryUnknown(true);
+          setError("Sending again could start a second task and incur additional charges.");
+        }
+        setPreparing(false);
+        return;
+      }
       setPreview(nextPreview);
       setBrief(nextPreview.brief.trim() ? nextPreview.brief : instruction);
       setEnvironmentId(
@@ -202,6 +243,7 @@ function LinkHandoff({
           ? { sessionId }
           : { projectId, ...(projectFolderId ? { projectFolderId } : {}) }),
         provider,
+        ...(preview.claudeGuard ? { claudeGuard: preview.claudeGuard } : {}),
         repository: preview.repository,
         branch: preview.branch,
         commit: preview.commit,
@@ -214,7 +256,11 @@ function LinkHandoff({
     } catch (cause) {
       if (requestGeneration.current !== request) return;
       const message = errorMessage(cause) || "Couldn’t start the cloud task.";
-      if (errorSubCode(cause) === "CLOUD_LAUNCH_DELIVERY_UNKNOWN") {
+      if (
+        errorSubCode(cause) === "CLOUD_LAUNCH_DELIVERY_UNKNOWN" ||
+        errorSubCode(cause) === "CLOUD_RECEIPT_CHANGED" ||
+        (preview.claudeGuard && !errorSubCode(cause))
+      ) {
         showErrorToast(
           `Could not confirm delivery to ${providerName}. Check the task status before sending again.`,
         );
@@ -244,26 +290,32 @@ function LinkHandoff({
         <header className="cloud-task-dialog-header">
           <div>
             <h2 id="cloud-task-dialog-title">
-              {result
-                ? `Task sent to ${providerName}`
-                : deliveryUnknown
-                  ? "Task status unknown"
-                  : `Send task to ${providerName}`}
+              {saved && result
+                ? "Saved Claude task"
+                : result
+                  ? `Task sent to ${providerName}`
+                  : deliveryUnknown
+                    ? "Task status unknown"
+                    : `Send task to ${providerName}`}
             </h2>
             <p id="cloud-task-dialog-description">
-              {result
-                ? !sessionId
-                  ? "Argmax doesn’t keep this link. Open or copy it before you close."
-                  : result.warning
-                    ? `The task is running in ${providerName}.`
-                    : "A link to the task is saved in this chat."
-                : deliveryUnknown
-                  ? `${providerName} may already have this task.`
-                  : preparing
-                    ? `Checking your pushed branch and ${providerName} setup…`
-                    : launching
-                      ? `Starting the task in ${providerName}. This can take up to a minute.`
-                      : "Runs from your pushed branch. Unpushed changes stay on this Mac."}
+              {saved
+                ? "This record is saved locally. Check progress in Claude Cloud."
+                : result
+                  ? preview?.claudeGuard
+                    ? "Open Claude Cloud to check progress."
+                    : !sessionId
+                      ? "Argmax doesn’t keep this link. Open or copy it before you close."
+                      : result.warning
+                        ? `The task is running in ${providerName}.`
+                        : "A link to the task is saved in this chat."
+                  : deliveryUnknown
+                    ? `${providerName} may already have this task.`
+                    : preparing
+                      ? `Checking your pushed branch and ${providerName} setup…`
+                      : launching
+                        ? `Starting the task in ${providerName}. This can take up to a minute.`
+                        : "Runs from your pushed branch. Unpushed changes stay on this Mac."}
             </p>
           </div>
           <button type="button" aria-label="Close dialog" onClick={close} disabled={launching}>
@@ -271,6 +323,25 @@ function LinkHandoff({
           </button>
         </header>
         <div className="cloud-task-dialog-body">
+          {saved ? (
+            <dl className="cloud-task-dialog-details">
+              <div>
+                <dt>Repository</dt>
+                <dd>
+                  <span title={saved.recovery.repository}>{saved.recovery.repository}</span>
+                </dd>
+              </div>
+              <div>
+                <dt>Requested</dt>
+                <dd>
+                  <span title={saved.recovery.branch}>{saved.recovery.branch}</span>
+                  <span className="cloud-task-dialog-commit" title={saved.recovery.commit}>
+                    {saved.recovery.commit.slice(0, 8)}
+                  </span>
+                </dd>
+              </div>
+            </dl>
+          ) : null}
           {preparing ? (
             <CloudTaskSkeleton />
           ) : preview && !result ? (
@@ -366,7 +437,12 @@ function LinkHandoff({
           <button ref={closeButtonRef} type="button" onClick={close} disabled={launching}>
             {result || deliveryUnknown ? "Close" : "Cancel"}
           </button>
-          {!preparing && !preview && cloudActions() ? (
+          {saved ? (
+            <button type="button" onClick={() => setAfterClaude(saved.claudeGuard)}>
+              {deliveryUnknown ? "I checked. Prepare new task" : "New task"}
+            </button>
+          ) : null}
+          {!preparing && !saved && !preview && cloudActions() ? (
             <button
               type="button"
               className="cloud-task-dialog-launch"

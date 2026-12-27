@@ -66,6 +66,7 @@ export function TrackedCloudTask({
         api.cloud.hosted({ kind: "account" }),
       ]);
       if (
+        "recovery" in p ||
         p.provider !== "cursor" ||
         account.kind !== "account" ||
         account.environmentId !== "cursor-cloud" ||

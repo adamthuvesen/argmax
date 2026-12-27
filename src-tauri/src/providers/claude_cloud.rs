@@ -353,7 +353,7 @@ fn cloud_session_url_from_complete_lines(output: &str) -> Option<String> {
     cloud_session_url(complete)
 }
 
-fn valid_cloud_session_id(value: &str) -> bool {
+pub(crate) fn valid_cloud_session_id(value: &str) -> bool {
     value
         .strip_prefix("session_")
         .or_else(|| value.strip_prefix("cse_"))
@@ -429,6 +429,16 @@ pub async fn claude_binary_path(
                 "Claude Code is not installed.",
             )
         })
+}
+
+pub(crate) async fn account_status(binary: &str) -> String {
+    super::discovery::probe_output(
+        binary,
+        &["--safe-mode", "auth", "status", "--json"],
+        Vec::new(),
+    )
+    .await
+    .unwrap_or_default()
 }
 
 #[cfg(test)]

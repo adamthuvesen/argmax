@@ -1,3 +1,4 @@
+mod claude;
 use std::{
     collections::HashSet,
     path::PathBuf,
@@ -32,6 +33,8 @@ use argmax_store::{
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CloudPrepareInput {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after_claude: Option<String>,
     pub provider: CloudProvider,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub session_id: Option<String>,
@@ -48,6 +51,8 @@ pub struct CloudPrepareInput {
 #[derive(Debug, Clone, PartialEq, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct CloudHandoffPreview {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub claude_guard: Option<String>,
     pub provider: CloudProvider,
     pub repository: String,
     pub branch: String,
@@ -61,6 +66,8 @@ pub struct CloudHandoffPreview {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CloudLaunchInput {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub claude_guard: Option<String>,
     pub provider: CloudProvider,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub session_id: Option<String>,
@@ -186,19 +193,30 @@ impl Drop for CloudLaunchGuard {
     }
 }
 
+#[derive(Serialize, Type)]
+#[serde(untagged)]
+pub enum CloudPreparation {
+    Preview(CloudHandoffPreview),
+    Saved {
+        recovery: claude::ClaudeReceipt,
+        #[serde(rename = "claudeGuard")]
+        claude_guard: String,
+    },
+}
+
 #[tauri::command(rename = "cloud:prepare")]
 #[specta::specta]
 pub async fn cloud_prepare(
     state: State<'_, AppState>,
     input: CloudPrepareInput,
-) -> ArgmaxResult<CloudHandoffPreview> {
+) -> ArgmaxResult<CloudPreparation> {
     cloud_prepare_impl(&state, input).await
 }
 
 pub(crate) async fn cloud_prepare_impl(
     state: &AppState,
     input: CloudPrepareInput,
-) -> ArgmaxResult<CloudHandoffPreview> {
+) -> ArgmaxResult<CloudPreparation> {
     let provider = input.provider;
     let source = CloudSource::from_ids(input.session_id.as_deref(), input.project_id.as_deref())?;
     if input.instruction.is_some() && source.session_id().is_none() {
@@ -207,13 +225,40 @@ pub(crate) async fn cloud_prepare_impl(
             "Only a chat's cloud task takes a separate instruction. A project's task is its brief.",
         ));
     }
-    let checkout =
-        cloud_checkout(state, source, input.instruction, input.project_folder_id).await?;
+    let checkout = cloud_checkout(
+        state,
+        source.clone(),
+        input.instruction,
+        input.project_folder_id,
+    )
+    .await?;
+    let claude_guard = if provider == CloudProvider::Claude {
+        let binary = claude_cloud::claude_binary_path(&state.provider_discovery).await?;
+        let client = claude::client(&binary, &source, &checkout.path).await?;
+        let db = super::live_database(state)?;
+        let last =
+            super::read_off_main(move || claude::latest(&db.read_connection(), &client)).await?;
+        if input.after_claude.is_some() && last.receipt.is_none() {
+            return Err(claude::changed());
+        }
+        if let Some(recovery) = last.receipt {
+            if input.after_claude.as_ref() != Some(&last.guard) {
+                return Ok(CloudPreparation::Saved {
+                    recovery,
+                    claude_guard: last.guard,
+                });
+            }
+        }
+        Some(last.guard)
+    } else {
+        None
+    };
     let snapshot = validate_checkout(checkout.path).await?;
     let environments = prepare_provider(state, provider, &snapshot.repository).await?;
     let (environment_id, environment_description) = selected_environment(&environments);
 
-    Ok(CloudHandoffPreview {
+    Ok(CloudPreparation::Preview(CloudHandoffPreview {
+        claude_guard,
         provider,
         repository: snapshot.repository,
         branch: snapshot.branch,
@@ -222,7 +267,7 @@ pub(crate) async fn cloud_prepare_impl(
         environments,
         environment_description,
         environment_id,
-    })
+    }))
 }
 
 #[tauri::command(rename = "cloud:launch")]
@@ -257,7 +302,7 @@ pub(crate) async fn cloud_launch_impl(
             format!("The selected {} Cloud environment changed after this task was prepared. Review it and try again.", provider.display_name()),
         ));
     }
-    let url = launch_provider(state, provider, &snapshot, &input.environment_id, brief).await?;
+    let (url, receipt_warning) = launch_provider(state, &source, &snapshot, &input).await?;
 
     let warning = if let Some(session_id) = source.session_id() {
         persist_handoff_note(state, session_id, provider, &url)
@@ -276,7 +321,10 @@ pub(crate) async fn cloud_launch_impl(
     } else {
         None
     };
-    Ok(CloudHandoffResult { url, warning })
+    Ok(CloudHandoffResult {
+        url,
+        warning: receipt_warning.or(warning),
+    })
 }
 
 async fn current_checkout(
@@ -541,22 +589,42 @@ fn selected_environment(environments: &[CloudEnvironment]) -> (String, String) {
 
 async fn launch_provider(
     state: &AppState,
-    provider: CloudProvider,
+    source: &CloudSource,
     snapshot: &CheckoutSnapshot,
-    environment_id: &str,
-    brief: &str,
-) -> ArgmaxResult<String> {
-    match provider {
+    input: &CloudLaunchInput,
+) -> ArgmaxResult<(String, Option<String>)> {
+    let environment_id = input.environment_id.as_str();
+    let brief = input.brief.trim();
+    let url = match input.provider {
         CloudProvider::Claude => {
             let binary_path = claude_cloud::claude_binary_path(&state.provider_discovery).await?;
             let checkout = clone_verified_checkout(snapshot).await?;
-            claude_cloud::launch(
+            let client = claude::client(&binary_path, source, &snapshot.path).await?;
+            let db = super::live_database(state)?;
+            let request = input.clone();
+            let claim = super::read_off_main(move || {
+                claude::Claim::admit(&db.connection(), client, &request)
+            })
+            .await?;
+            let url = claude_cloud::launch(
                 &binary_path,
                 &checkout.path().join("repository"),
                 environment_id,
                 brief,
             )
             .await
+            .map_err(|err| {
+                ArgmaxError::service("CLOUD_LAUNCH_DELIVERY_UNKNOWN", err.to_string())
+            })?;
+            let db = super::live_database(state)?;
+            let link = url.clone();
+            let warning = super::read_off_main(move || claim.complete(&db.connection(), &link))
+                .await
+                .err()
+                .map(|_| {
+                    "Could not save this link for recovery. Copy it before closing.".to_string()
+                });
+            return Ok((url, warning));
         }
         CloudProvider::Codex => {
             let binary_path = codex_cloud::binary_path(&state.provider_discovery).await?;
@@ -571,7 +639,8 @@ async fn launch_provider(
             .await
         }
         CloudProvider::Cursor => cursor_cloud::launch(snapshot, brief).await,
-    }
+    }?;
+    Ok((url, None))
 }
 
 async fn cloud_checkout(
@@ -705,9 +774,10 @@ mod tests {
         }
     }
 
-    fn input() -> CloudLaunchInput {
+    pub(super) fn input() -> CloudLaunchInput {
         let snapshot = snapshot();
         CloudLaunchInput {
+            claude_guard: None,
             project_folder_id: None,
             provider: CloudProvider::Claude,
             session_id: Some("session-1".to_string()),

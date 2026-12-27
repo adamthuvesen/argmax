@@ -247,7 +247,7 @@ export function UsagePanel({ visible = true }: { visible?: boolean } = {}): JSX.
         <header className="usage-topbar">
           <div className="usage-titles">
             <h1 className="usage-visually-hidden">Usage</h1>
-            <LedgerSwitch active="usage" />
+            <LedgerSwitch active="usage" visible={visible} />
             {rangeLabel ? (
               <p className="usage-range">
                 <span>{rangeLabel}</span>

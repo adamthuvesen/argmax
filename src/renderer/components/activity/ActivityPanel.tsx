@@ -149,7 +149,7 @@ export function ActivityPanel({ visible = true }: { visible?: boolean } = {}): J
         <header className="activity-topbar">
           <div className="activity-titles">
             <h1 className="activity-visually-hidden">Activity</h1>
-            <LedgerSwitch active="activity" />
+            <LedgerSwitch active="activity" visible={visible} />
             {rangeLabel ? (
               <p className="activity-range">
                 <span>{rangeLabel}</span>

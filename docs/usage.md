@@ -27,7 +27,7 @@ $ / 1M is cost over processed tokens, so models compare on price rather than vol
 
 `UsageSummary::previous` is the window before this one, cut on the same boundaries so a DST change does not slide the edge. It is `null` when the ledger cannot honestly cover that window, because a first install must not read as up 100%.
 
-The tiles never narrow, so their shares stay shares of the whole window while one provider is in focus. Providers are told apart by color ([styling.md](styling.md#provider-and-emblem-colors)).
+Select a provider row to filter the total, chart and breakdown. Select it again or choose **Show all** to clear the filter. The rows keep their amounts and shares for the whole window so you can still compare providers. The bars use the same provider colors as the chart ([styling.md](styling.md#provider-and-emblem-colors)).
 
 ## Remaining on your plans
 

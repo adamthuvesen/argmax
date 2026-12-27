@@ -187,17 +187,11 @@
 
 /* The Usage page holds this until both of its reads land, so the skeleton is
    on screen long enough to be looked at. Same order, same rhythm, and the same
-   section chrome as the page it stands in for: total, provider tiles, chart,
+   section chrome as the page it stands in for: total, provider rows, chart,
    token flow, table. */
 .usage-skeleton {
   display: grid;
   gap: var(--space-6);
-  min-width: 0;
-}
-
-.usage-skeleton-fold {
-  display: grid;
-  gap: var(--space-4);
   min-width: 0;
 }
 
@@ -207,21 +201,20 @@
   border-radius: var(--radius-md);
 }
 
-.usage-skeleton-tiles {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(168px, 1fr));
-  gap: var(--space-2);
-  min-width: 0;
+.usage-skeleton-provider {
+  height: 32px;
+  border-radius: var(--radius-md);
 }
 
-.usage-skeleton-tile {
-  height: 74px;
-  border-radius: var(--radius-md);
+@container (width < 34em) {
+  .usage-skeleton-provider {
+    height: 48px;
+  }
 }
 
 /* The chart is the one block big enough that a plain rectangle reads as a hole
    in the page. Clipped to a rising silhouette instead, so the shape says "a
-   chart lands here" the way the tiles and rows say what they are. */
+   chart lands here" the way the rows say what they are. */
 .usage-skeleton-chart {
   height: 240px;
   border-radius: 0;

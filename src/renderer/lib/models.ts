@@ -5,6 +5,7 @@ import {
   resolveModelId,
   PROVIDER_MODEL_DEFAULTS,
   PROVIDER_MODELS,
+  isPickerModel,
   reasoningEffortsForModel,
   type ProviderModelSelection,
   type ReasoningEffort,
@@ -169,7 +170,7 @@ export function modelDefaultForProvider(
 }
 
 /** Fallback provider order when the seeded launch model isn't installed or
- *  authenticated: Claude first, then Codex, Cursor, OpenCode, Grok Build.
+ *  authenticated. The legacy Grok provider remains in the full catalogue but has no picker rows.
  *  Must list every ProviderId — a provider missing here is invisible to the
  *  launcher even when it is the only one installed, and the array type won't
  *  catch the omission (see the exhaustiveness test in models.test.ts). */
@@ -200,7 +201,11 @@ export function factoryLaunchModel(preferredEffort?: ReasoningEffort): ModelPick
  * the highest-priority installed provider when none are logged in.
  */
 export function preferredLaunchProvider(providers: DiscoveredProvider[]): ProviderId | null {
-  const byId = new Map(providers.map((entry) => [entry.provider, entry]));
+  const byId = new Map(
+    providers
+      .filter((entry) => PROVIDER_MODELS[entry.provider].some(isPickerModel))
+      .map((entry) => [entry.provider, entry]),
+  );
   for (const provider of PROVIDER_LAUNCH_PRIORITY) {
     const entry = byId.get(provider);
     if (entry?.installed && entry.authenticated !== false) return provider;

@@ -23,6 +23,7 @@ import {
   PROVIDER_DISPLAY_NAMES,
   PROVIDER_MODEL_DEFAULTS,
   PROVIDER_MODELS,
+  isPickerModel,
   modelLabelFor,
   resolveModelId,
   type ResolvedModelId,
@@ -239,7 +240,7 @@ export function ScheduledTasksPanel({
 
   const modelOptions = useMemo(
     () =>
-      PROVIDER_MODELS[draft?.provider ?? "claude"].map((model) => ({
+      PROVIDER_MODELS[draft?.provider ?? "claude"].filter(isPickerModel).map((model) => ({
         value: model.modelId,
         label: model.label,
       })),
@@ -896,10 +897,12 @@ function ScheduledTaskEditor({
                         : resolveModelId(provider, PROVIDER_MODEL_DEFAULTS[provider].modelId),
                     });
                   }}
-                  options={(Object.keys(PROVIDER_MODELS) as ProviderId[]).map((provider) => ({
-                    value: provider,
-                    label: PROVIDER_DISPLAY_NAMES[provider],
-                  }))}
+                  options={(Object.keys(PROVIDER_MODELS) as ProviderId[])
+                    .filter((provider) => PROVIDER_MODELS[provider].some(isPickerModel))
+                    .map((provider) => ({
+                      value: provider,
+                      label: PROVIDER_DISPLAY_NAMES[provider],
+                    }))}
                 />
               </div>
             </div>

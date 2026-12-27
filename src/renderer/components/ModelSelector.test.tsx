@@ -28,6 +28,37 @@ function openClaudePicker(value: ProviderModelSelection = HAIKU): ReturnType<typ
 }
 
 describe("ModelSelector — one row per model", () => {
+  it.each([
+    ["codex", "GPT-6.3 Astra", "gpt-6.3-astra"],
+    ["codex", "GPT-6.2 Astra", "gpt-6.2-astra"],
+    ["codex", "GPT-6.2 Sol", "gpt-6.2-sol"],
+    ["codex", "GPT-6.1 Terra", "gpt-6.1-terra"],
+    ["codex", "GPT-6 Luna", "gpt-6-luna"],
+    ["cursor", "GPT-6.3 Astra (Cursor)", "gpt-6.3-astra-medium"],
+    ["cursor", "GPT-6.2 Sol (Cursor)", "gpt-6.2-sol-medium"],
+    ["cursor", "GPT-6.1 Terra (Cursor)", "gpt-6.1-terra-medium"],
+    ["cursor", "GPT-6 Luna (Cursor)", "gpt-6-luna-medium"],
+    ["cursor", "Claude Opus 5.6 (Cursor)", "claude-opus-5-6-medium"],
+    ["cursor", "Claude Sonnet 5.6 (Cursor)", "claude-sonnet-5-6-medium"],
+    ["cursor", "Claude Fable 5.2 (Cursor)", "claude-fable-5-2-medium"],
+    ["cursor", "Gemini Helium (Cursor)", "gemini-helium-medium"],
+    ["claude", "Fable 5.2", "claude-fable-5-2"],
+    ["claude", "Opus 5.6", "claude-opus-5-6"],
+    ["claude", "Sonnet 5.6", "claude-sonnet-5-6"],
+  ] as const)("launch picker selects %s %s by its pinned id", (provider, label, modelId) => {
+    const onChange = vi.fn();
+    render(
+      <LaunchModelSelector
+        ariaLabel="Launch model"
+        value={{ provider: "claude", ...OPUS_MEDIUM }}
+        onChange={onChange}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Launch model" }));
+    fireEvent.click(screen.getByRole("button", { name: label }));
+    expect(onChange).toHaveBeenCalledWith({ provider, label, modelId, reasoningEffort: "medium" });
+  });
+
   it("picking a model row selects it with the default Medium effort", () => {
     const onChange = openClaudePicker();
     fireEvent.click(screen.getByText("Opus 5.5"));
@@ -61,7 +92,7 @@ describe("ModelSelector — one row per model", () => {
       within(list)
         .getAllByRole("option")
         .map((option) => optionName(option)),
-    ).toEqual(["Fable 5.1", "Opus 5.5", "Sonnet 5.5", "Haiku 5.5"]);
+    ).toEqual(["Fable 5.2", "Fable 5.1", "Opus 5.6", "Opus 5.5", "Sonnet 5.6", "Haiku 5.5"]);
   });
 
   it("shows at most three recent models before the full catalog", () => {
@@ -71,6 +102,8 @@ describe("ModelSelector — one row per model", () => {
         "opencode:openrouter/deepseek/deepseek-v4.1-flash-1017",
         "opencode:openrouter/deepseek/deepseek-v4-pro-0813",
         "grok:grok-4.7",
+        "claude:claude-sonnet-5-5",
+        "cursor:grok-4.7-medium",
         "cursor:claude-opus-5-5-medium",
         "codex:gpt-6-luna",
       ]),
@@ -87,9 +120,17 @@ describe("ModelSelector — one row per model", () => {
     const labels = within(screen.getByRole("listbox", { name: "Launch model" }))
       .getAllByRole("option")
       .map((option) => optionName(option));
-    expect(labels.slice(0, 3)).toEqual(["DeepSeek V4.1 Flash 1017", "DeepSeek V4 Pro", "Grok 4.7"]);
+    expect(labels.slice(0, 3)).toEqual([
+      "DeepSeek V4.1 Flash 1017",
+      "DeepSeek V4 Pro",
+      "Grok 4.7 (Cursor)",
+    ]);
     expect(labels).toContain("DeepSeek V4.1 Flash 1017");
-    expect(labels).toContain("Grok 4.7");
+    expect(labels).toContain("Grok 4.7 (Cursor)");
+    expect(labels.filter((label) => label === "Grok 4.7 (Cursor)")).toHaveLength(2);
+    expect(labels).not.toContain("Grok 4.7");
+    expect(labels).not.toContain("Sonnet 5.5");
+    expect(labels).not.toContain("Claude Sonnet 5.5 (Cursor)");
     expect(
       labels.some(
         (label) =>
@@ -99,8 +140,10 @@ describe("ModelSelector — one row per model", () => {
     expect(labels.indexOf("DeepSeek V4.1 Flash 1017")).toBeLessThan(
       labels.lastIndexOf("DeepSeek V4.1 Flash 1017"),
     );
-    expect(labels.indexOf("Grok 4.7")).toBeLessThan(labels.lastIndexOf("Grok 4.7"));
-    expect(labels.slice(3, 4)).toEqual(["Fable 5.1"]);
+    expect(labels.indexOf("Grok 4.7 (Cursor)")).toBeLessThan(
+      labels.lastIndexOf("Grok 4.7 (Cursor)"),
+    );
+    expect(labels.slice(3, 4)).toEqual(["Fable 5.2"]);
   });
 });
 
@@ -170,13 +213,13 @@ describe("ModelSelector type to filter", () => {
     openClaudePicker(OPUS_MEDIUM);
     const list = screen.getByRole("listbox", { name: "Chat model" });
     const options = within(list).getAllByRole("option");
-    // Fable 5.1 (0), Opus 5.5 (1), Sonnet 5.5 (2), Haiku 5.5 (3)
-    expect(options[0]).not.toHaveAttribute("data-active");
-    expect(options[0]).toHaveAttribute("aria-selected", "false");
-    expect(options[1]).toHaveAttribute("data-active", "true");
-    expect(options[1]).toHaveAttribute("aria-selected", "true");
-    expect(options[2]).not.toHaveAttribute("data-active");
-    expect(options[2]).toHaveAttribute("aria-selected", "false");
+    const selected = options.find((option) => optionName(option) === OPUS_MEDIUM.label);
+    expect(selected).toBeDefined();
+    for (const option of options) {
+      expect(option).toHaveAttribute("aria-selected", String(option === selected));
+      if (option === selected) expect(option).toHaveAttribute("data-active", "true");
+      else expect(option).not.toHaveAttribute("data-active");
+    }
   });
 
   it("picks the currently selected model on immediate Enter without typing", () => {
@@ -217,7 +260,7 @@ describe("ModelSelector type to filter", () => {
     // The query is echoed with a match count. A list that silently shrank
     // would leave the user guessing.
     expect(within(list).getByText("h")).toBeInTheDocument();
-    expect(within(list).getByText("1 of 4")).toBeInTheDocument();
+    expect(within(list).getByText("1 of 6")).toBeInTheDocument();
   });
 
   it("picks the highlighted match on Enter", () => {
@@ -243,7 +286,7 @@ describe("ModelSelector type to filter", () => {
     expect(within(list).getByText("No models match")).toBeInTheDocument();
 
     fireEvent.keyDown(list, { key: "Backspace" });
-    expect(within(list).getAllByRole("option")).toHaveLength(4);
+    expect(within(list).getAllByRole("option")).toHaveLength(6);
     expect(within(list).queryByText("No models match")).not.toBeInTheDocument();
   });
 
@@ -257,7 +300,7 @@ describe("ModelSelector type to filter", () => {
     fireEvent.click(screen.getByRole("button", { name: "Chat model" }));
 
     const reopened = screen.getByRole("listbox", { name: "Chat model" });
-    expect(within(reopened).getAllByRole("option")).toHaveLength(4);
+    expect(within(reopened).getAllByRole("option")).toHaveLength(6);
   });
 
   it("does not duplicate recent catalog twins when filtering", () => {
@@ -299,9 +342,10 @@ describe("LaunchModelSelector — all providers", () => {
     fireEvent.click(screen.getByRole("button", { name: "Launch model" }));
     // Every provider heads its own group, and a row under a provider header
     // drops the "(Cursor)" suffix the catalog label carries.
-    for (const provider of ["Claude", "Codex", "Cursor", "OpenCode", "Grok Build"]) {
+    for (const provider of ["Claude", "Codex", "Cursor", "OpenCode"]) {
       expect(screen.getByText(provider)).toBeInTheDocument();
     }
+    expect(screen.queryByText("Grok Build")).not.toBeInTheDocument();
     expect(screen.queryByRole("separator")).not.toBeInTheDocument();
     expect(screen.getAllByText("GPT-5.6 Sol")).toHaveLength(1);
     expect(
@@ -444,6 +488,10 @@ describe("LaunchModelSelector — all providers", () => {
   });
 
   it.each([
+    { provider: "codex" as const, label: "GPT-6.3 Astra", modelId: "gpt-6.3-astra" },
+    { provider: "codex" as const, label: "GPT-6.2 Astra", modelId: "gpt-6.2-astra" },
+    { provider: "codex" as const, label: "GPT-6.2 Sol", modelId: "gpt-6.2-sol" },
+    { provider: "codex" as const, label: "GPT-6.1 Terra", modelId: "gpt-6.1-terra" },
     { provider: "codex" as const, label: "GPT-6 Astra", modelId: "gpt-6-astra" },
     { provider: "codex" as const, label: "GPT-6.1 Sol", modelId: "gpt-6.1-sol" },
     { provider: "codex" as const, label: "GPT-5.6 Terra", modelId: "gpt-5.6-terra" },

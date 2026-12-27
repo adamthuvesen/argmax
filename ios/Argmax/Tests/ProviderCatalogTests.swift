@@ -11,6 +11,21 @@ import XCTest
 final class ProviderCatalogTests: XCTestCase {
     private let catalog = ProviderCatalog.bundled
 
+    func testPickerHidesLegacyChoicesWithoutLosingSavedChats() throws {
+        let claude = try XCTUnwrap(catalog.provider("claude"))
+        XCTAssertFalse(claude.pickerModels.contains { $0.modelId == "claude-sonnet-5-5" })
+        XCTAssertEqual(catalog.model(provider: "claude", modelId: "claude-sonnet-5-5")?.label, "Sonnet 5.5")
+        XCTAssertTrue(claude.pickerModels.contains { $0.modelId == "claude-sonnet-5-6" })
+        XCTAssertTrue(claude.pickerModels.contains { $0.modelId == "claude-fable-5-2" })
+        let cursor = try XCTUnwrap(catalog.provider("cursor"))
+        XCTAssertTrue(cursor.pickerModels.contains { $0.modelId == "gemini-helium-medium" })
+        XCTAssertTrue(cursor.pickerModels.contains { $0.modelId == "grok-4.7-medium" })
+        XCTAssertTrue(try XCTUnwrap(catalog.provider("grok")).pickerModels.isEmpty)
+        XCTAssertNotNil(catalog.model(provider: "grok", modelId: "grok-4.7"))
+        let astra = try XCTUnwrap(catalog.model(provider: "codex", modelId: "gpt-6.3-astra"))
+        XCTAssertEqual(astra.reasoningEfforts.last?.rawValue, "ultra")
+    }
+
     func testRouterTiersKeepSpeedAndAddCostWithItsOwnFallback() {
         XCTAssertEqual(AutoTier.allCases, [.intelligence, .balanced, .cost, .economy])
         XCTAssertEqual(AutoTier.cost.shortLabel, "Speed")
@@ -116,6 +131,7 @@ final class ProviderCatalogTests: XCTestCase {
             )
         ]
         XCTAssertEqual(catalog.preferredProvider(among: discovered), "cursor")
+        XCTAssertNil(catalog.preferredProvider(among: discovered.filter { $0.provider == "grok" }))
         XCTAssertNil(catalog.preferredProvider(among: []))
     }
 

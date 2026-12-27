@@ -1006,7 +1006,7 @@ describe("App sidebar", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: "Switch model" }));
     const launchPopover = await screen.findByRole("listbox", { name: "Switch model" });
-    fireEvent.click(within(launchPopover).getByText("Sonnet 5.5"));
+    fireEvent.click(within(launchPopover).getByText("Sonnet 5.6"));
     const input = await screen.findByLabelText<HTMLInputElement>("Task prompt");
     fireEvent.change(input, { target: { value: "/" } });
 

@@ -56,6 +56,21 @@ describe("Router tier selections", () => {
 });
 
 describe("modelSelectionFromSession", () => {
+  it.each([
+    ["claude", "claude-sonnet-5-5"],
+    ["cursor", "claude-sonnet-5-5-medium"],
+    ["grok", "grok-4.7"],
+  ] as const)("keeps hidden %s model %s for a saved session", (provider, modelId) => {
+    expect(
+      modelPickerSelectionFromSession({
+        ...BASE_SESSION,
+        provider,
+        modelId,
+        reasoningEffort: "high",
+      }),
+    ).toMatchObject({ provider, modelId, reasoningEffort: "high" });
+  });
+
   it("preserves the stored session model", () => {
     const session: SessionSummary = { ...BASE_SESSION, reasoningEffort: "high" };
     expect(modelSelectionFromSession(session)).toEqual({
@@ -260,12 +275,10 @@ describe("PROVIDER_LAUNCH_PRIORITY", () => {
     expect([...PROVIDER_LAUNCH_PRIORITY].sort()).toEqual(Object.keys(PROVIDER_MODELS).sort());
   });
 
-  it("picks Grok when it is the only installed provider", () => {
-    expect(preferredLaunchModel([discovered("grok")])).toEqual({
-      provider: "grok",
-      label: "Grok 4.7",
-      modelId: "grok-4.7",
-      reasoningEffort: "medium",
-    });
+  it("does not seed new chats from the legacy Grok-only CLI", () => {
+    expect(preferredLaunchModel([discovered("grok")])).toEqual(FALLBACK_LAUNCH_MODEL);
+    expect(preferredLaunchModel([discovered("grok"), discovered("cursor")]).provider).toBe(
+      "cursor",
+    );
   });
 });

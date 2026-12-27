@@ -434,7 +434,7 @@ struct NewChatSheet: View {
             // not lock the phone out of a provider that works. So the rows
             // dim and say why, and stay pickable.
             let reason = catalog.unavailability(provider.id, among: discovered)
-            return provider.models.map { option in
+            return provider.pickerModels.map { option in
                 PickerOption(
                     value: "\(provider.id)/\(option.modelId)",
                     label: option.label,

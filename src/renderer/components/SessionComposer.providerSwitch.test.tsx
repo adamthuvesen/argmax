@@ -18,7 +18,7 @@ function pickModel(label: string): void {
   );
 }
 
-// The session is Codex; "Sonnet 5.5" belongs to Claude, so picking it crosses
+// The session is Codex; "Sonnet 5.6" belongs to Claude, so picking it crosses
 // providers. A same-provider model change must not raise the dialog at all.
 describe("SessionComposer provider switch confirmation", () => {
   beforeEach(() => window.localStorage.clear());
@@ -29,12 +29,12 @@ describe("SessionComposer provider switch confirmation", () => {
       baseSession({ state: "complete", provider: "codex", providerConversationId: "conv-1" }),
     );
 
-    pickModel("Sonnet 5.5");
+    pickModel("Sonnet 5.6");
 
     expect(screen.getByRole("dialog", { name: "Switch this chat to Claude" })).toBeTruthy();
     // The chip still names the session's own provider until the user commits.
     expect(screen.getByRole("button", { name: "Chat model" }).textContent).not.toContain(
-      "Sonnet 5.5",
+      "Sonnet 5.6",
     );
   });
 
@@ -47,7 +47,7 @@ describe("SessionComposer provider switch confirmation", () => {
       baseSession({ state: "complete", provider: "codex", providerConversationId: "conv-1" }),
     );
 
-    pickModel("Sonnet 5.5");
+    pickModel("Sonnet 5.6");
 
     const dialog = screen.getByRole("dialog", { name: "Switch this chat to Claude" });
     expect(screen.getByTestId("session-input")).not.toContainElement(dialog);
@@ -60,11 +60,11 @@ describe("SessionComposer provider switch confirmation", () => {
       baseSession({ state: "complete", provider: "codex", providerConversationId: "conv-1" }),
     );
 
-    pickModel("Sonnet 5.5");
+    pickModel("Sonnet 5.6");
     fireEvent.click(screen.getByRole("button", { name: "Switch" }));
 
     expect(screen.queryByRole("dialog", { name: "Switch this chat to Claude" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Chat model" }).textContent).toContain("Sonnet 5.5");
+    expect(screen.getByRole("button", { name: "Chat model" }).textContent).toContain("Sonnet 5.6");
   });
 
   it("keeps the current provider when the user cancels", () => {
@@ -72,12 +72,12 @@ describe("SessionComposer provider switch confirmation", () => {
       baseSession({ state: "complete", provider: "codex", providerConversationId: "conv-1" }),
     );
 
-    pickModel("Sonnet 5.5");
+    pickModel("Sonnet 5.6");
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
 
     expect(screen.queryByRole("dialog", { name: "Switch this chat to Claude" })).toBeNull();
     expect(screen.getByRole("button", { name: "Chat model" }).textContent).not.toContain(
-      "Sonnet 5.5",
+      "Sonnet 5.6",
     );
   });
 
@@ -94,19 +94,19 @@ describe("SessionComposer provider switch confirmation", () => {
     fireEvent.change(screen.getByRole("textbox", { name: "Chat prompt" }), {
       target: { value: "Try the other agent on this" },
     });
-    pickModel("Sonnet 5.5");
+    pickModel("Sonnet 5.6");
     fireEvent.click(screen.getByRole("button", { name: "New chat" }));
 
     expect(onNewSession).toHaveBeenCalledTimes(1);
     const seed = onNewSession.mock.calls[0]?.[0] as NewSessionSeed;
     expect(seed.model.provider).toBe("claude");
-    expect(seed.model.label).toBe("Sonnet 5.5");
+    expect(seed.model.label).toBe("Sonnet 5.6");
     expect(seed.prompt).toBe("Try the other agent on this");
     expect(seed.attachments).toEqual([]);
     // The draft moved rather than being copied: it must not still be offered here.
     expect(screen.getByRole("textbox", { name: "Chat prompt" })).toHaveValue("");
     expect(screen.getByRole("button", { name: "Chat model" }).textContent).not.toContain(
-      "Sonnet 5.5",
+      "Sonnet 5.6",
     );
   });
 
@@ -128,7 +128,7 @@ describe("SessionComposer provider switch confirmation", () => {
     );
 
     expect(screen.getByLabelText("Attached images")).toBeInTheDocument();
-    pickModel("Sonnet 5.5");
+    pickModel("Sonnet 5.6");
     fireEvent.click(screen.getByRole("button", { name: "New chat" }));
 
     expect(onNewSession).toHaveBeenCalledWith(
@@ -147,7 +147,7 @@ describe("SessionComposer provider switch confirmation", () => {
       baseSession({ state: "complete", provider: "codex", providerConversationId: "conv-1" }),
     );
 
-    pickModel("Sonnet 5.5");
+    pickModel("Sonnet 5.6");
     fireEvent.click(screen.getByRole("button", { name: "Switch" }));
 
     const effortLabelBefore = screen.getByRole("button", { name: "Chat model effort" }).textContent;
@@ -171,7 +171,7 @@ describe("SessionComposer provider switch confirmation", () => {
       baseSession({ state: "complete", provider: "codex", providerConversationId: "conv-1" }),
     );
 
-    pickModel("Sonnet 5.5");
+    pickModel("Sonnet 5.6");
     expect(screen.getByRole("dialog", { name: "Switch this chat to Claude" })).toBeTruthy();
     expect(screen.queryByText(/waits for the current turn/)).toBeNull();
 
@@ -197,7 +197,7 @@ describe("SessionComposer provider switch confirmation", () => {
       },
     );
 
-    pickModel("Sonnet 5.5");
+    pickModel("Sonnet 5.6");
     fireEvent.click(screen.getByRole("button", { name: "Switch" }));
     fireEvent.change(screen.getByRole("textbox", { name: "Chat prompt" }), {
       target: { value: "Then review it" },
@@ -217,7 +217,7 @@ describe("SessionComposer provider switch confirmation", () => {
       baseSession({ state: "complete", provider: "codex", providerConversationId: "conv-1" }),
     );
 
-    pickModel("Sonnet 5.5");
+    pickModel("Sonnet 5.6");
 
     expect(screen.queryByRole("button", { name: "New chat" })).toBeNull();
   });
@@ -266,10 +266,10 @@ describe("SessionComposer provider switch confirmation", () => {
       baseSession({ state: "complete", provider: "codex", providerConversationId: null }),
     );
 
-    pickModel("Sonnet 5.5");
+    pickModel("Sonnet 5.6");
 
     expect(screen.queryByRole("dialog", { name: "Switch this chat to Claude" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Chat model" }).textContent).toContain("Sonnet 5.5");
+    expect(screen.getByRole("button", { name: "Chat model" }).textContent).toContain("Sonnet 5.6");
   });
 
   it("says the new agent resumes its own earlier conversation when it has one", () => {
@@ -277,7 +277,7 @@ describe("SessionComposer provider switch confirmation", () => {
       baseSession({ state: "complete", provider: "codex", providerConversationId: "conv-1" }),
     );
 
-    pickModel("Sonnet 5.5");
+    pickModel("Sonnet 5.6");
 
     const dialog = screen.getByRole("dialog", { name: "Switch this chat to Claude" });
     expect(dialog).toHaveTextContent("resumes that conversation and reads what it missed");

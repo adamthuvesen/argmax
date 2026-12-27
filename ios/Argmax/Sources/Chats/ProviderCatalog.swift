@@ -51,6 +51,7 @@ struct CatalogModel: Codable, Hashable, Sendable, Identifiable {
     /// exporter carried the field still decodes — the picker's trailing
     /// column goes blank rather than the whole sheet failing.
     var contextWindow: Int?
+    var hiddenFromPicker: Bool?
 
     var id: String { modelId }
     var supportsReasoningEffort: Bool { !reasoningEfforts.isEmpty }
@@ -139,6 +140,7 @@ struct CatalogProvider: Codable, Hashable, Sendable, Identifiable {
     var titleModelId: String
     var defaultModel: ModelSelection
     var models: [CatalogModel]
+    var pickerModels: [CatalogModel] { models.filter { $0.hiddenFromPicker != true } }
     /// Retired model id → the catalog id that replaced it. Optional so a
     /// bundle written before the exporter carried the field still decodes.
     var successors: [String: String]?
@@ -224,7 +226,7 @@ struct ProviderCatalog: Codable, Sendable {
     /// offering a launch that cannot start.
     func preferredProvider(among discovered: [ProviderCapability]) -> String? {
         let usable = Set(discovered.filter(\.usable).map(\.provider))
-        return launchPriority.first { usable.contains($0) }
+        return launchPriority.first { usable.contains($0) && provider($0)?.pickerModels.isEmpty == false }
     }
 
     /// Carry an effort onto a model that may not offer it, the way

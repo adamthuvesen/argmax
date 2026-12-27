@@ -430,7 +430,7 @@ struct TranscriptComposer: View {
             // Only worth asking while every provider is on offer — locked to
             // the running session's own CLI, availability is moot.
             let reason = grouped ? catalog.unavailability(provider.id, among: discovered) : nil
-            return provider.models.map { option in
+            return provider.pickerModels.map { option in
                 PickerOption(
                     value: "\(provider.id)/\(option.modelId)",
                     label: option.label,

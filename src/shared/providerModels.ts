@@ -70,9 +70,8 @@ export const PROVIDER_DISPLAY_NAMES: Record<ProviderId, string> = {
 export const REASONING_EFFORTS = ["low", "medium", "high", "xhigh", "max", "ultra"] as const;
 
 /**
- * Effort levels a given model offers in the picker, low → high. Claude's own
- * models run the full low→ultra list. Codex Astra/Sol/Terra match that (their CLI
- * catalog lists max and ultra). Codex Luna stops at Max. Cursor's GPT-5.6
+ * Effort levels a given model offers in the picker, low → high. New Claude models
+ * stop at Max. Keep older Claude ladders for saved selections. Codex Luna stops at Max. Cursor's GPT-5.6
  * Luna/Terra/Sol, Opus 5 Thinking, Opus 5.5, and Sonnet 5.5 go to Max (no Ultra suffix).
  * Cursor Grok 4.7 and Gemini 4 Neon and Hydrogen go to Extra High; Cursor Grok 4.6/4.5
  * and Gemini 4 Carbon/Argon stop at High. OpenCode's OpenRouter models ship
@@ -86,9 +85,17 @@ export function reasoningEffortsForModel(
   storedModelId: string,
 ): readonly ReasoningEffort[] {
   const modelId: string = resolveModelId(provider, storedModelId);
-  if (provider === "claude") return REASONING_EFFORTS; // low → ultra
+  if (provider === "claude") {
+    if (["claude-fable-5-2", "claude-opus-5-6", "claude-sonnet-5-6"].includes(modelId))
+      return REASONING_EFFORTS.slice(0, 5);
+    return REASONING_EFFORTS;
+  }
   if (provider === "codex") {
     if (
+      modelId === "gpt-6.3-astra" ||
+      modelId === "gpt-6.2-astra" ||
+      modelId === "gpt-6.2-sol" ||
+      modelId === "gpt-6.1-terra" ||
       modelId === "gpt-6-astra" ||
       modelId === "gpt-6.1-sol" ||
       modelId === "gpt-5.6-sol" ||
@@ -103,6 +110,13 @@ export function reasoningEffortsForModel(
   if (
     provider === "cursor" &&
     (modelId.startsWith("claude-opus-5-thinking") ||
+      modelId.startsWith("claude-opus-5-6") ||
+      modelId.startsWith("claude-sonnet-5-6") ||
+      modelId.startsWith("claude-fable-5-2") ||
+      modelId.startsWith("gpt-6.3-astra") ||
+      modelId.startsWith("gpt-6.2-sol") ||
+      modelId.startsWith("gpt-6.1-terra") ||
+      modelId.startsWith("gpt-6-luna") ||
       modelId.startsWith("claude-opus-5-5") ||
       modelId.startsWith("claude-sonnet-5-5") ||
       modelId.startsWith("gpt-5.6-luna") ||
@@ -123,6 +137,7 @@ export function reasoningEffortsForModel(
     provider === "cursor" &&
     (modelId.startsWith("cursor-grok-4.6") ||
       modelId.startsWith("cursor-grok-4.5") ||
+      modelId.startsWith("gemini-helium") ||
       modelId.startsWith("gemini-4-carbon") ||
       modelId.startsWith("gemini-4-argon"))
   ) {
@@ -210,13 +225,24 @@ export function effortForModel(
 // options (cursor_acp.rs), the one-shot CLI folds them into the `--model`
 // variant (adapters.rs). Keep the picker's id stable.
 export const PROVIDER_MODELS: Record<ProviderId, ProviderModelOption[]> = {
-  // Claude Code offers Fast on Opus 5.5 (and Opus 5 / 4.8, outside this
-  // catalog), at twice the price. Do not enable it for other models: turning it
-  // on switches the chat to Opus. https://code.claude.com/docs/en/fast-mode
+  // Claude Code can switch Opus 5.6 to 5.5 with Fast enabled. Fable 5.2
+  // needs interactive opt-in. See https://code.claude.com/docs/en/fast-mode
   claude: [
+    {
+      label: "Fable 5.2",
+      modelId: "claude-fable-5-2",
+      supportsReasoningEffort: true,
+      contextWindow: 1_000_000,
+    },
     {
       label: "Fable 5.1",
       modelId: "claude-fable-5-1",
+      supportsReasoningEffort: true,
+      contextWindow: 1_000_000,
+    },
+    {
+      label: "Opus 5.6",
+      modelId: "claude-opus-5-6",
       supportsReasoningEffort: true,
       contextWindow: 1_000_000,
     },
@@ -228,6 +254,12 @@ export const PROVIDER_MODELS: Record<ProviderId, ProviderModelOption[]> = {
       contextWindow: 1_000_000,
     },
     {
+      label: "Sonnet 5.6",
+      modelId: "claude-sonnet-5-6",
+      supportsReasoningEffort: true,
+      contextWindow: 1_000_000,
+    },
+    {
       label: "Sonnet 5.5",
       modelId: "claude-sonnet-5-5",
       supportsReasoningEffort: true,
@@ -235,12 +267,22 @@ export const PROVIDER_MODELS: Record<ProviderId, ProviderModelOption[]> = {
     },
     { label: "Haiku 5.5", modelId: "claude-haiku-5-5", contextWindow: 1_000_000 },
   ],
-  // The GPT-6 models' Codex CLI catalog reports a 272_000 default context. Live
-  // rollouts can replace it with the model_context_window value they report.
-  // 258_400, not the 272_000 the model card advertises: that is the figure
-  // Codex itself reports as `model_context_window` in its rollout, and the one
-  // the CLI measures occupancy against. Verified against codex-cli 0.149.0.
+  // Codex CLI defaults, not API limits. A live rollout overrides the fallback.
   codex: [
+    {
+      label: "GPT-6.3 Astra",
+      modelId: "gpt-6.3-astra",
+      supportsReasoningEffort: true,
+      supportsFastMode: true,
+      contextWindow: 272_000,
+    },
+    {
+      label: "GPT-6.2 Astra",
+      modelId: "gpt-6.2-astra",
+      supportsReasoningEffort: true,
+      supportsFastMode: true,
+      contextWindow: 272_000,
+    },
     {
       label: "GPT-6 Astra",
       modelId: "gpt-6-astra",
@@ -249,11 +291,25 @@ export const PROVIDER_MODELS: Record<ProviderId, ProviderModelOption[]> = {
       contextWindow: 272_000,
     },
     {
+      label: "GPT-6.2 Sol",
+      modelId: "gpt-6.2-sol",
+      supportsReasoningEffort: true,
+      supportsFastMode: true,
+      contextWindow: 500_000,
+    },
+    {
       label: "GPT-6.1 Sol",
       modelId: "gpt-6.1-sol",
       supportsReasoningEffort: true,
       supportsFastMode: true,
       contextWindow: 272_000,
+    },
+    {
+      label: "GPT-6.1 Terra",
+      modelId: "gpt-6.1-terra",
+      supportsReasoningEffort: true,
+      supportsFastMode: true,
+      contextWindow: 500_000,
     },
     {
       label: "GPT-5.6 Terra",
@@ -285,6 +341,12 @@ export const PROVIDER_MODELS: Record<ProviderId, ProviderModelOption[]> = {
     },
     // cursor-agent 2026.11.17 lists no `-fast` ids for Gemini 4; Neon runs low through xhigh.
     {
+      label: "Gemini Helium (Cursor)",
+      modelId: "gemini-helium-medium",
+      supportsReasoningEffort: true,
+      contextWindow: 1_000_000,
+    },
+    {
       label: "Gemini 4 Neon (Cursor)",
       modelId: "gemini-4-neon-medium",
       supportsReasoningEffort: true,
@@ -309,6 +371,34 @@ export const PROVIDER_MODELS: Record<ProviderId, ProviderModelOption[]> = {
       contextWindow: 1_000_000,
     },
     {
+      label: "GPT-6.3 Astra (Cursor)",
+      modelId: "gpt-6.3-astra-medium",
+      supportsReasoningEffort: true,
+      supportsFastMode: true,
+      contextWindow: 1_000_000,
+    },
+    {
+      label: "GPT-6.2 Sol (Cursor)",
+      modelId: "gpt-6.2-sol-medium",
+      supportsReasoningEffort: true,
+      supportsFastMode: true,
+      contextWindow: 1_000_000,
+    },
+    {
+      label: "GPT-6.1 Terra (Cursor)",
+      modelId: "gpt-6.1-terra-medium",
+      supportsReasoningEffort: true,
+      supportsFastMode: true,
+      contextWindow: 1_000_000,
+    },
+    {
+      label: "GPT-6 Luna (Cursor)",
+      modelId: "gpt-6-luna-medium",
+      supportsReasoningEffort: true,
+      supportsFastMode: true,
+      contextWindow: 1_000_000,
+    },
+    {
       label: "GPT-5.6 Sol (Cursor)",
       modelId: "gpt-5.6-sol-medium",
       supportsReasoningEffort: true,
@@ -327,6 +417,25 @@ export const PROVIDER_MODELS: Record<ProviderId, ProviderModelOption[]> = {
       modelId: "gpt-5.6-luna-medium",
       supportsReasoningEffort: true,
       supportsFastMode: true,
+      contextWindow: 1_000_000,
+    },
+    {
+      label: "Claude Fable 5.2 (Cursor)",
+      modelId: "claude-fable-5-2-medium",
+      supportsReasoningEffort: true,
+      contextWindow: 1_000_000,
+    },
+    {
+      label: "Claude Opus 5.6 (Cursor)",
+      modelId: "claude-opus-5-6-medium",
+      supportsReasoningEffort: true,
+      supportsFastMode: true,
+      contextWindow: 1_000_000,
+    },
+    {
+      label: "Claude Sonnet 5.6 (Cursor)",
+      modelId: "claude-sonnet-5-6-medium",
+      supportsReasoningEffort: true,
       contextWindow: 1_000_000,
     },
     {
@@ -429,6 +538,16 @@ export const PROVIDER_MODELS: Record<ProviderId, ProviderModelOption[]> = {
     },
   ],
 };
+
+// Keep the full catalogue for saved chats, imported transcripts and routing.
+// Picker visibility also drives the iPhone's generated catalogue.
+export function isPickerModel({ modelId }: { modelId: string }): boolean {
+  return (
+    modelId !== "claude-sonnet-5-5" &&
+    modelId !== "claude-sonnet-5-5-medium" &&
+    modelId !== "grok-4.7"
+  );
+}
 
 /**
  * Ids the picker no longer offers that still launch as themselves, because a
@@ -546,6 +665,14 @@ interface ModelPricing {
 }
 
 export const MODEL_PRICING: Record<string, ModelPricing> = {
+  // Standard short-context estimates. Fast and long-context premiums vary.
+  "claude-fable-5-2": { input: 8, output: 40, cacheRead: 0.2, cacheWrite: 10 },
+  "claude-opus-5-6": { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5 },
+  "claude-sonnet-5-6": { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5 },
+  "gpt-6.3-astra": { input: 8, output: 40, cacheRead: 0.4, cacheWrite: 10 },
+  "gpt-6.2-astra": { input: 8, output: 40, cacheRead: 0.4, cacheWrite: 10 },
+  "gpt-6.2-sol": { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5 },
+  "gpt-6.1-terra": { input: 1, output: 5, cacheRead: 0.05, cacheWrite: 1.25 },
   // Fable 5.1 keeps Fable 5's per-token rates but cache reads drop to
   // $0.25/MTok (0.025x), a quarter of Fable 5's.
   "claude-fable-5-1": { input: 10, output: 50, cacheRead: 0.25, cacheWrite: 12.5 },
@@ -574,6 +701,14 @@ export const MODEL_PRICING: Record<string, ModelPricing> = {
   "auto-smart[optimize_for=balanced]": { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
   "auto-smart[optimize_for=intelligence]": { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
   "composer-2.5": { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+  "gemini-helium-medium": { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+  "gpt-6.3-astra-medium": { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+  "gpt-6.2-sol-medium": { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+  "gpt-6.1-terra-medium": { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+  "gpt-6-luna-medium": { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+  "claude-fable-5-2-medium": { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+  "claude-opus-5-6-medium": { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+  "claude-sonnet-5-6-medium": { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
   "grok-4.7-medium": { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
   "cursor-grok-4.6-medium": { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
   "gemini-4-neon-medium": { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },

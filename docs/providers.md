@@ -480,8 +480,8 @@ account and a temporary project.
 - **Forking:** `session:fork` forks a chat at a finished turn, or the whole chat. See [Native continuity and forks](#native-continuity-and-forks).
 - **Session moves:** An agent-requested move waits for the current turn to settle and copies the transcript into a fresh session at the destination. A cross-project move always clears `provider_conversation_id`. A move to another checkout of the same project carries it where the provider allows — see below. The first destination turn receives the handoff note, plus the capped transcript when the conversation did not travel.
 - **Default agent:** one model and one reasoning effort for the whole app (Settings → Agents), not a per-project setting. A model that doesn't offer the chosen effort runs at Medium instead, and failing that at the nearest level it does offer — see `effortForModel` in [providerModels.ts](../src/shared/providerModels.ts). The fresh-install default comes from the provider catalogue. The renderer owns the preference and mirrors it through `system:set-default-agent` so the sessions Argmax starts on its own (the PR check-failure fix chat) use it too.
-- **Fast mode:** The model catalog explicitly marks eligible models. The picker offers the Fast mode row and shows the Fast indicator only for those entries, and launch and follow-up requests gate the saved preference by that eligibility. Eligible today: Codex Astra, Sol, Terra, and Luna (`serviceTier: "priority"` per turn), Grok 4.7 (`grok-4.7-build-fast` on ACP and the CLI), Claude Opus 5.5 (`"fastMode": true` in `--settings`, twice the price), and every Cursor model whose ACP config has a `fast` option (Grok 4.7, GPT-5.6 Sol/Terra/Luna, Opus 5.5; not Gemini 4 Neon, Hydrogen, Carbon, or Argon, or Auto). Composer 2.5 always runs Fast (`cursor_fast_mode` in `adapters.rs`), so it shows no toggle: on a 12-file turn it finished in 39.5 s against 62 s standard (2026-10-02), at 6x the per-token price. Availability depends on the provider account. OpenCode has none. [Claude's documentation](https://code.claude.com/docs/en/fast-mode) limits Fast to Opus 5.5, 5 and 4.8 and says enabling it on another model switches to Opus, so the rest of the Claude catalog stays ineligible. Unknown models default to ineligible. The picker's control is the **Fast mode** row at the foot of the list (Off / On); it is not called Speed because that names a Router tier. [Codex's speed documentation](https://learn.chatgpt.com/docs/agent-configuration/speed) covers Astra and the GPT-5.6 family.
-- **Reasoning effort:** Claude gets the CLI's `--effort` flag (low → max; Ultra clamps to max, the flag's ceiling). The appended system prompt never varies with effort, while cache reuse still depends on the model and endpoint below. Codex app-server receives the effort per turn (Astra/Sol/Terra through ultra, Luna through max). Cursor ACP sets it as the model's `thought_level` config option, described below. Legacy CLI builders retain Codex's `service_tier` and `model_reasoning_effort` overrides and Cursor's effort and `-fast` model suffixes for helper flows. Grok's CLI accepts only low/medium/high/xhigh, so Max and Ultra clamp to xhigh.
+- **Fast mode:** The model catalog explicitly marks eligible models. The picker offers the Fast mode row and shows the Fast indicator only for those entries, and launch and follow-up requests gate the saved preference by that eligibility. Eligible today: Codex Astra, Sol, Terra, and Luna (`serviceTier: "priority"` per turn), Grok 4.7 (`grok-4.7-build-fast` on ACP and the CLI), Claude Opus 5.5 (`"fastMode": true` in `--settings`, twice the price), and every Cursor model whose ACP config has a `fast` option (Grok 4.7, GPT-6.3 Astra, GPT-6.2 Sol, GPT-6.1 Terra, GPT-6 Luna, GPT-5.6 Sol/Terra/Luna, Opus 5.6 and 5.5; not Gemini 4 Neon, Hydrogen, Carbon, or Argon, or Auto). Composer 2.5 always runs Fast (`cursor_fast_mode` in `adapters.rs`), so it shows no toggle: on a 12-file turn it finished in 39.5 s against 62 s standard (2026-10-02), at 6x the per-token price. Availability depends on the provider account. OpenCode has none. [Claude Code Fast mode](https://code.claude.com/docs/en/fast-mode) can switch Opus 5.6 to 5.5 or leave it at standard speed. Fable 5.2 requires interactive opt-in. The launcher explicitly disables Fast for ineligible Claude models. Unknown models default to ineligible. The picker's control is the **Fast mode** row at the foot of the list (Off / On); it is not called Speed because that names a Router tier. See [Codex speed](https://developers.openai.com/codex/speed).
+- **Reasoning effort:** Claude gets the CLI's `--effort` flag (low → max; Ultra clamps to max, the flag's ceiling). The appended system prompt never varies with effort, while cache reuse still depends on the model and endpoint below. Codex app-server receives the effort per turn (Astra, Sol and Terra through Ultra, Luna through Max). Cursor ACP sets it as the model's `thought_level` config option, described below. Legacy CLI builders retain Codex's `service_tier` and `model_reasoning_effort` overrides and Cursor's effort and `-fast` model suffixes for helper flows. Grok's CLI accepts only low/medium/high/xhigh, so Max and Ultra clamp to xhigh.
 - **Context window:** Claude's 1M models launch on the `[1m]` spelling of their id (`claude-opus-5-5[1m]`, `claude-opus-5[1m]`, `claude-fable-5-1[1m]`), since the CLI only resolves a bare id's window through a first-party lookup — behind a custom `ANTHROPIC_BASE_URL` it assumes 200k and auto-compacts there, a fifth of the way into the advertised window. The suffix rides on the launch flag alone; the CLI reports the bare id back, so usage and pricing are unchanged. The catalog's `contextWindow` decides which ids get it (`CLAUDE_LONG_CONTEXT_MODELS` in [adapters.rs](../src-tauri/src/providers/adapters.rs)).
 
 ### Native continuity and forks
@@ -918,6 +918,34 @@ See
 [agent-tools.md](agent-tools.md) and
 [ADR 0005](adr/0005-agent-tools-are-one-mcp-server.md).
 
+## Pinned models and availability
+
+The desktop and iPhone pickers share a catalogue. Selecting a version pins its ID.
+Saved models, title models, automatic routing and fresh-install defaults keep their previous IDs.
+The picker lists supported versions. A provider can still restrict a model by account,
+workspace, region or CLI version.
+
+- [Codex](https://developers.openai.com/codex/models) accepts `gpt-6.3-astra` when it appears in the account's `/model` list. GPT-6.2 Astra, GPT-6.2 Sol and GPT-6.1 Terra are also selectable. Terra needs Codex 0.159.0 or later. Codex CLI 0.180.0 lists fixed efforts through Ultra for Astra 6.3 in `codex debug models`. Persistent reasoning is a separate mode. Codex reports the live context window when available.
+- [Claude Code](https://code.claude.com/docs/en/model-config) requires 2.1.354 or later for Opus 5.6 and Sonnet 5.6, and 2.1.321 or later for Fable 5.2. Check organization retention rules before selecting these models. [Opus 5.6](https://platform.claude.com/docs/en/models/opus-5-6/overview) requires 30-day retention unless the organization qualifies for zero data retention. The picker never opts an organization into retention.
+- Usage estimates use [Anthropic](https://platform.claude.com/docs/en/about-claude/pricing) and [OpenAI](https://developers.openai.com/api/docs/pricing) standard short-context rates. Subscription credits, cache lifetime, Fast and long-context pricing can differ.
+
+### Cursor and Grok Build
+
+[Grok Build](https://docs.grok.com/build/whats-new) now has a unified CLI. Argmax keeps
+the multi-model Cursor integration under its existing provider ID. The separate
+Grok-only integration and Sonnet 5.5 remain readable for saved chats but are hidden
+from new model picks, including recent models. A hidden launch preference falls back
+to the normal new-chat default without changing the model of a saved session.
+No installed CLI is replaced.
+
+The [Grok Build model list](https://docs.grok.com/build/agents-window/models-and-pricing)
+includes Gemini Helium, GPT-6.3 Astra, GPT-6.2 Sol, GPT-6.1 Terra, GPT-6 Luna,
+Claude Fable 5.2, Opus 5.6 and Sonnet 5.6. Check the installed agent's
+`agent models` list for account availability. Cursor rows use Argmax's existing
+`-medium` keys. The chat transport selects only an advertised ACP family and
+applies options from the provider response. An unavailable family fails explicitly.
+Fable may require approval for data retention. Argmax never grants that approval.
+
 ## Adding or retiring a model
 
 [providerModels.ts](../src/shared/providerModels.ts) is the source. Edit it, then
@@ -992,5 +1020,4 @@ Defaults are configured in Settings → Agents → Default model (`localStorage.
 2. Codex (GPT-6.1 Sol)
 3. Cursor (Grok 4.7)
 4. OpenCode (GLM-5.3-Flash)
-5. Grok Build (Grok 4.7)
-6. Fallback: OpenCode (GLM-5.3-Flash)
+5. Fallback: OpenCode (GLM-5.3-Flash)

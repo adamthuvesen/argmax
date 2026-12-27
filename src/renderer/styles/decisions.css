@@ -31,7 +31,6 @@
   font-weight: var(--weight-medium);
   color: var(--decision-ink);
 }
-.decision-heading span,
 .approval-risk {
   padding: 1px var(--space-1_5);
   border-radius: var(--radius-control);
@@ -39,14 +38,11 @@
   color: var(--decision-ink);
 }
 .decision-entry {
-  display: flex;
-  align-items: flex-start;
   text-align: left;
   min-width: 0;
-  gap: var(--space-2);
   padding: var(--space-2) var(--space-2_5);
-  background: color-mix(in oklab, var(--amber) 8%, transparent);
-  border: 1px solid transparent;
+  background: transparent;
+  border: 0;
   color: var(--text);
   border-radius: var(--radius-control);
   cursor: pointer;
@@ -56,27 +52,26 @@
   min-width: 0;
   gap: 2px;
 }
-.decision-entry strong,
 .decision-entry span span {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
 .decision-entry strong {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
   font-size: var(--decision-body);
   font-weight: var(--weight-medium);
 }
 .decision-entry span span {
   font-size: var(--decision-label);
-  color: var(--muted-strong);
-}
-.decision-entry svg {
-  flex: none;
-  margin-top: 1px;
-  color: var(--amber);
+  color: var(--label-ink);
 }
 .decision-entry:hover {
-  background: color-mix(in oklab, var(--amber) 14%, transparent);
+  background: var(--row-hover);
 }
 .approval-surface {
   display: grid;
@@ -247,20 +242,4 @@
 }
 .approval-actions button:focus-visible {
   outline-offset: -2px;
-}
-
-.decision-source {
-  display: flex;
-  align-items: center;
-  gap: var(--space-1_5);
-  min-width: 0;
-  line-height: 1.5;
-}
-.decision-source svg {
-  flex: none;
-}
-.decision-source span {
-  overflow-wrap: anywhere;
-  max-height: 4.5em;
-  overflow: auto;
 }

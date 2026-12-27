@@ -271,6 +271,24 @@ describe("ReviewPanel changes layout", () => {
     expect(screen.queryByLabelText("File status")).not.toBeInTheDocument();
   });
 
+  it("keeps refresh available with a folded list and omits folder tools for flat changes", () => {
+    const review = reviewStub();
+    review.refreshChanges = vi.fn();
+    review.files = [
+      { path: "entry.ts", status: "added", additions: 2, deletions: 0, staged: true },
+    ];
+    review.selectedFilePath = "entry.ts";
+    render(<ReviewPanel review={review} />);
+
+    expect(screen.queryByRole("button", { name: "Collapse all folders" })).toBeNull();
+    expect(screen.queryByTitle("File icon for entry.ts")).toBeNull();
+    expect(screen.getByLabelText("Total changes")).toHaveTextContent("1 file");
+    fireEvent.click(screen.getByRole("button", { name: "Changed files" }));
+    expect(screen.getByTestId("review-list-col")).not.toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Refresh changed files" }));
+    expect(review.refreshChanges).toHaveBeenCalledOnce();
+  });
+
   it("stacks a narrow tree and keeps file navigation available when hidden", () => {
     const width = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(384);
     try {

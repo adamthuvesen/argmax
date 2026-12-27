@@ -217,20 +217,18 @@
 }
 
 .changes-tree-status {
-  --changes-tree-status: var(--amber);
+  --changes-tree-status: var(--label-ink);
   display: inline-grid;
   place-items: center;
   flex: 0 0 13px;
   width: 13px;
   height: 13px;
-  border: 1px solid var(--changes-tree-status);
-  border-radius: var(--radius-xs);
   color: var(--changes-tree-status);
 }
 
 .changes-tree-status svg {
-  width: 7px;
-  height: 7px;
+  width: 11px;
+  height: 11px;
   fill: none;
   stroke: currentColor;
   stroke-width: 1.25;
@@ -268,7 +266,7 @@
 }
 
 .changes-tree-row-shell:hover .changes-tree-actions,
-.changes-tree-row-shell:focus-within .changes-tree-actions {
+.changes-tree-row-shell:has(:focus-visible) .changes-tree-actions {
   opacity: 1;
   pointer-events: auto;
 }

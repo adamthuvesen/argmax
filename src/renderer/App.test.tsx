@@ -141,7 +141,7 @@ describe("App", () => {
 
     expect(await screen.findByLabelText("Task prompt")).toHaveValue("");
     expect(attachedScreenshots()).toEqual([attachmentProtocolUrl(screenshot.filePath)]);
-    fireEvent.click(screen.getByTitle("Start agent"));
+    fireEvent.click(screen.getByTitle("Send prompt"));
     await waitFor(() =>
       expect(launchProvider).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -768,7 +768,7 @@ describe("App", () => {
     fireEvent.change(await screen.findByLabelText("Task prompt"), {
       target: { value: "Implement PTY launch" },
     });
-    fireEvent.click(screen.getByTitle("Start agent"));
+    fireEvent.click(screen.getByTitle("Send prompt"));
 
     await waitFor(() =>
       expect(createCurrentWorkspace).toHaveBeenCalledWith({
@@ -823,7 +823,7 @@ describe("App", () => {
       fireEvent.change(promptBox, {
         target: { value: "Implement PTY launch" },
       });
-      fireEvent.click(screen.getByTitle("Start agent"));
+      fireEvent.click(screen.getByTitle("Send prompt"));
 
       await waitFor(() =>
         expect(setWorkspaceIcon).toHaveBeenCalledWith({
@@ -864,7 +864,7 @@ describe("App", () => {
     fireEvent.change(promptBox, { target: { value: "Implement PTY launch" } });
     pasteScreenshot(promptBox);
     await screen.findByLabelText("Attached images");
-    fireEvent.click(screen.getByTitle("Start agent"));
+    fireEvent.click(screen.getByTitle("Send prompt"));
 
     await waitFor(() => expect(launchProvider).toHaveBeenCalled());
     // The app moves to the new session, taking the launcher with it.
@@ -882,7 +882,7 @@ describe("App", () => {
     fireEvent.change(await screen.findByLabelText("Task prompt"), {
       target: { value: "Implement PTY launch" },
     });
-    fireEvent.click(screen.getByTitle("Start agent"));
+    fireEvent.click(screen.getByTitle("Send prompt"));
     await screen.findByRole("region", { name: "Conversation" });
 
     fireEvent.keyDown(document, { key: "n", metaKey: true });
@@ -915,7 +915,7 @@ describe("App", () => {
       fireEvent.change(promptBox, {
         target: { value: "Fix login auth bug in wrong repo" },
       });
-      fireEvent.click(screen.getByTitle("Start agent"));
+      fireEvent.click(screen.getByTitle("Send prompt"));
 
       const stopButton = await screen.findByRole("button", { name: "Stop chat" });
       expect(stopButton).toBeInTheDocument();
@@ -956,7 +956,7 @@ describe("App", () => {
     fireEvent.change(promptBox, {
       target: { value: "Build dashboard feature" },
     });
-    fireEvent.click(screen.getByTitle("Start agent"));
+    fireEvent.click(screen.getByTitle("Send prompt"));
 
     const stopButton = await screen.findByRole("button", { name: "Stop chat" });
     fireEvent.click(stopButton);
@@ -975,7 +975,7 @@ describe("App", () => {
     fireEvent.change(await screen.findByLabelText("Task prompt"), {
       target: { value: "Implement PTY launch" },
     });
-    fireEvent.click(screen.getByTitle("Start agent"));
+    fireEvent.click(screen.getByTitle("Send prompt"));
 
     await waitFor(() => {
       expect(JSON.parse(window.localStorage.getItem("argmax.composer.drafts") ?? "{}")).toEqual({});
@@ -994,7 +994,7 @@ describe("App", () => {
     expect(worktreeToggle).toHaveAttribute("aria-pressed", "false");
     fireEvent.click(worktreeToggle);
     expect(worktreeToggle).toHaveAttribute("aria-pressed", "true");
-    fireEvent.click(screen.getByTitle("Start agent"));
+    fireEvent.click(screen.getByTitle("Send prompt"));
 
     await waitFor(() =>
       expect(createIsolatedWorkspace).toHaveBeenCalledWith({
@@ -1023,7 +1023,7 @@ describe("App", () => {
     fireEvent.change(await screen.findByLabelText("Task prompt"), {
       target: { value: "Resume the migration" },
     });
-    fireEvent.click(screen.getByTitle("Start agent"));
+    fireEvent.click(screen.getByTitle("Send prompt"));
 
     await waitFor(() =>
       expect(createIsolatedWorkspace).toHaveBeenCalledWith({
@@ -1104,7 +1104,7 @@ describe("App", () => {
     fireEvent.change(await screen.findByLabelText("Task prompt"), {
       target: { value: "New session" },
     });
-    fireEvent.click(screen.getByTitle("Start agent"));
+    fireEvent.click(screen.getByTitle("Send prompt"));
 
     await waitFor(() => expect(launchProvider).toHaveBeenCalledTimes(1));
     act(() => {
@@ -1191,7 +1191,7 @@ describe("App", () => {
 
     const promptInput = await screen.findByLabelText("Task prompt");
     fireEvent.change(promptInput, { target: { value: "@AGENTS.md" } });
-    fireEvent.click(screen.getByTitle("Start agent"));
+    fireEvent.click(screen.getByTitle("Send prompt"));
 
     await waitFor(() =>
       expect(launchProvider).toHaveBeenCalledWith(
@@ -1224,7 +1224,7 @@ describe("App", () => {
     fireEvent.change(await screen.findByLabelText("Task prompt"), {
       target: { value: "Review this change" },
     });
-    fireEvent.click(screen.getByTitle("Start agent"));
+    fireEvent.click(screen.getByTitle("Send prompt"));
 
     await waitFor(() =>
       expect(launchProvider).toHaveBeenCalledWith({
@@ -1354,7 +1354,7 @@ describe("App", () => {
     fireEvent.change(screen.getByLabelText("Task prompt"), {
       target: { value: "Update shell aliases" },
     });
-    fireEvent.click(screen.getByTitle("Start agent"));
+    fireEvent.click(screen.getByTitle("Send prompt"));
 
     await waitFor(() =>
       expect(createCurrentWorkspace).toHaveBeenCalledWith({
@@ -1435,7 +1435,7 @@ describe("App", () => {
     render(<App />);
 
     expect(await screen.findByRole("heading", { name: "Welcome to Argmax" })).toBeInTheDocument();
-    expect(screen.queryByTitle("Start agent")).not.toBeInTheDocument();
+    expect(screen.queryByTitle("Send prompt")).not.toBeInTheDocument();
 
     // Two "Add Project" buttons exist: the sidebar's (always enabled) and the
     // launcher CTA inside WelcomePane (gated on discovery). Pick the launcher

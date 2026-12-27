@@ -1717,7 +1717,6 @@ export function Sidebar({
               <SquarePen size={15} />
             </span>
             <span className="rail-nav-label">New chat</span>
-            <kbd aria-hidden="true">⌘N</kbd>
           </button>
           {/* With no arcs there is no Arcs header to carry its "+", so New arc
             sits beside New chat as the other way to start work. */}
@@ -1746,7 +1745,6 @@ export function Sidebar({
               <Search size={14} />
             </span>
             <span className="rail-nav-label">Command palette</span>
-            <kbd aria-hidden="true">⌘K</kbd>
           </button>
           <button
             className="rail-nav-item"
@@ -1815,7 +1813,6 @@ export function Sidebar({
               <Settings2 size={14} />
             </span>
             <span className="rail-nav-label">Customize</span>
-            <kbd aria-hidden="true">⌘,</kbd>
           </button>
         </nav>
 

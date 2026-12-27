@@ -283,56 +283,36 @@
 }
 
 .send-button {
-  position: relative;
   display: grid;
-  width: 28px;
-  height: 28px;
+  width: 30px;
+  height: 30px;
   padding: 0;
-  flex: 0 0 auto;
   place-items: center;
-  color: var(--bubble-on-ink);
+  color: var(--accent-deep);
   border: 0;
-  border-radius: 999px;
-  background: var(--ink);
-  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0));
+  border-radius: 50%;
+  background: var(--accent-soft);
   cursor: pointer;
-  box-shadow:
-    0 1px 0 rgba(255, 255, 255, 0.06) inset,
-    0 1px 2px rgba(31, 28, 24, 0.20),
-    0 8px 18px -10px rgba(31, 28, 24, 0.45);
-  transition: transform var(--duration-fast) var(--ease), background var(--duration-fast) var(--ease),
-    color var(--duration-fast) var(--ease), opacity var(--duration-fast) var(--ease);
+  transition: background var(--duration-fast) var(--ease);
 }
 
 .send-button:hover:not(:disabled) {
-  background-color: var(--ink-soft);
-  transform: translateY(-1px);
-  box-shadow:
-    0 1px 0 rgba(255, 255, 255, 0.07) inset,
-    0 1px 2px rgba(31, 28, 24, 0.24),
-    0 12px 22px -10px rgba(31, 28, 24, 0.5);
+  background: color-mix(in oklab, var(--accent-deep) 10%, var(--accent-soft));
 }
 
 .send-button:active:not(:disabled) {
   transform: scale(0.96);
 }
 
-.composer-tool:disabled,
-.send-button:disabled {
+.composer-tool:disabled {
   cursor: default;
   opacity: 0.4;
 }
 
-/* Empty state: with no prompt to send, the button shouldn't be the loudest,
-   highest-contrast thing on an otherwise airy composer — especially while it's
-   not actionable. Recede to a quiet outlined disc; the solid ink CTA (base
-   .send-button) blooms back the moment there's text. */
-.launcher-surface .send-button:disabled {
-  opacity: 1;
+.send-button:disabled {
+  cursor: default;
   color: var(--muted);
-  background: transparent;
-  background-image: none;
-  box-shadow: inset 0 0 0 1px var(--line);
+  background: var(--row-hover);
 }
 
 .composer-context {
@@ -361,11 +341,11 @@
 }
 
 /* Send stays anchored to .composer-input's bottom edge but sits on the chip row
-   below it, whose optical center lands at -35px for a 28px control. */
+   below it, whose optical center lands at -36px for a 30px control. */
 .launcher-surface .composer > .composer-input > .send-button {
   position: absolute;
   right: 0;
-  bottom: -35px;
+  bottom: -36px;
   z-index: 1;
 }
 

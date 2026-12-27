@@ -2037,7 +2037,7 @@ async function verifyLaunchFolder({
     }
     const prompt = `${VERIFICATION_SCENARIOS.workspaceSettings.prompt} folder-${plain ? "plain" : "git"}`;
     await typeIntoComposer(browser, field, prompt);
-    const start = await browser.$('[aria-label="Start agent"]');
+    const start = await browser.$('[aria-label="Send prompt"]');
     await start.waitForClickable({ timeout: 10_000 });
     screenshots.push(
       await screenshot(
@@ -2431,7 +2431,7 @@ async function launchFromPicker({
   // The pick alone changes nothing on disk; only Start can.
   const rootAtPick = await rootState(repoPath);
   await typeIntoComposer(browser, field, prompt);
-  await (await browser.$('button[aria-label="Start agent"]')).click();
+  await (await browser.$('button[aria-label="Send prompt"]')).click();
   return { ...shown, sessionsBefore, rootAtPick };
 }
 

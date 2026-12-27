@@ -57,7 +57,7 @@ describe("launcher prompt across context changes", () => {
     expect(switchBranch).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: "Switch branch" })).toHaveTextContent("feature");
 
-    fireEvent.click(screen.getByRole("button", { name: "Start agent" }));
+    fireEvent.click(screen.getByRole("button", { name: "Send prompt" }));
 
     await waitFor(() =>
       expect(toastSnapshot()?.message).toBe("Your local changes would be overwritten by checkout."),
@@ -66,7 +66,7 @@ describe("launcher prompt across context changes", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(prompt).toHaveValue("Refactor the auth guard");
     expect(prompt).toBeEnabled();
-    expect(screen.getByRole("button", { name: "Start agent" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Send prompt" })).toBeEnabled();
     // The pick survives, so the next try needs no second pick.
     expect(screen.getByRole("button", { name: "Switch branch" })).toHaveTextContent("feature");
 
@@ -269,7 +269,7 @@ describe("launcher prompt across context changes", () => {
     expect(screen.getAllByRole("button", { name: "View attachment" })).toHaveLength(1);
     expect(readDraft("launch-project-1")).toEqual({ text: "", attachments: [] });
     expect(readDraft("launch-project-2")).toEqual({ text: "", attachments: [screenshot] });
-    fireEvent.click(screen.getByRole("button", { name: "Start agent" }));
+    fireEvent.click(screen.getByRole("button", { name: "Send prompt" }));
     await waitFor(() =>
       expect(launchProvider).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -290,8 +290,9 @@ describe("launcher prompt across context changes", () => {
 
     const prompt = await screen.findByLabelText("Task prompt");
     expect(prompt).toHaveValue("");
-    const send = screen.getByRole("button", { name: "Start agent" });
+    const send = screen.getByRole("button", { name: "Send prompt" });
     expect(send).toBeEnabled();
+    expect(send).toHaveTextContent(/^$/);
     if (method === "click") fireEvent.click(send);
     else fireEvent.keyDown(prompt, { key: "Enter" });
 

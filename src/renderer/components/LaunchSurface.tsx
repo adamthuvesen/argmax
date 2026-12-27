@@ -1,5 +1,6 @@
 import {
   ArrowRight,
+  ArrowUp,
   Bot,
   Cloud,
   Folder,
@@ -10,7 +11,6 @@ import {
   Monitor,
   MoreHorizontal,
   Paperclip,
-  Play,
   PlugZap,
   Plus,
   Target,
@@ -1632,23 +1632,26 @@ export function LaunchSurface({
             <FilePopover state={fileAutocomplete} inputRef={promptInputRef} />
             <button
               className="send-button"
+              data-cloud={cloudMode || undefined}
               type="submit"
               disabled={isSubmitting || !hasSendableContent || (!chatMode && !launchFolder.ready)}
-              title={cloudMode ? "Review cloud task" : "Start agent"}
-              aria-label={cloudMode ? "Review cloud task" : "Start agent"}
+              title={cloudMode ? "Review cloud task" : "Send prompt"}
+              aria-label={cloudMode ? "Review cloud task" : "Send prompt"}
               aria-description={
                 cloudMode
                   ? undefined
                   : `${formatChord(backgroundShortcut)} starts the agent in the background`
               }
             >
-              <span className="launch-action-label" aria-hidden="true">
-                {cloudMode ? "Review cloud task" : "Start agent"}
-              </span>
               {cloudMode ? (
-                <ArrowRight size={15} aria-hidden="true" />
+                <>
+                  <span className="launch-action-label" aria-hidden="true">
+                    Review cloud task
+                  </span>
+                  <ArrowRight size={15} aria-hidden="true" />
+                </>
               ) : (
-                <Play size={13} fill="currentColor" strokeWidth={0} aria-hidden="true" />
+                <ArrowUp size={18} strokeWidth={2.25} aria-hidden="true" />
               )}
             </button>
           </div>

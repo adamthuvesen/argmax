@@ -42,7 +42,7 @@ describe("App goal launcher", () => {
     const input = await screen.findByLabelText("Task prompt");
 
     fireEvent.change(input, { target: { value: "/goal all tests pass" } });
-    fireEvent.click(screen.getByRole("button", { name: "Start agent" }));
+    fireEvent.click(screen.getByRole("button", { name: "Send prompt" }));
 
     await waitFor(() => expect(launchProvider).toHaveBeenCalledTimes(1));
     expect(launchProvider).toHaveBeenCalledWith(
@@ -62,7 +62,7 @@ describe("App goal launcher", () => {
     await screen.findByText(SIDE_CHAT_TITLE);
 
     fireEvent.change(input, { target: { value: "/goal all tests pass" } });
-    fireEvent.click(screen.getByRole("button", { name: "Start agent" }));
+    fireEvent.click(screen.getByRole("button", { name: "Send prompt" }));
 
     await waitFor(() => expect(launchProvider).toHaveBeenCalledTimes(1));
     expect(launchProvider).toHaveBeenCalledWith(
@@ -79,7 +79,7 @@ describe("App goal launcher", () => {
     const input = await screen.findByLabelText("Task prompt");
 
     fireEvent.change(input, { target: { value: "/goal clear" } });
-    fireEvent.click(screen.getByRole("button", { name: "Start agent" }));
+    fireEvent.click(screen.getByRole("button", { name: "Send prompt" }));
 
     expect(await screen.findByRole("alert")).toBeInTheDocument();
     expect(launchProvider).not.toHaveBeenCalled();
@@ -90,7 +90,7 @@ describe("App goal launcher", () => {
     const input = await screen.findByLabelText("Task prompt");
 
     fireEvent.change(input, { target: { value: "/goal" } });
-    fireEvent.click(screen.getByRole("button", { name: "Start agent" }));
+    fireEvent.click(screen.getByRole("button", { name: "Send prompt" }));
 
     expect(await screen.findByRole("alert")).toBeInTheDocument();
     expect(launchProvider).not.toHaveBeenCalled();
@@ -106,7 +106,7 @@ describe("App goal launcher", () => {
     expect(screen.queryByRole("option", { name: /^Goal/ })).toBeNull();
 
     fireEvent.change(input, { target: { value: "/goal all tests pass" } });
-    fireEvent.click(screen.getByRole("button", { name: "Start agent" }));
+    fireEvent.click(screen.getByRole("button", { name: "Send prompt" }));
 
     await waitFor(() => expect(launchProvider).toHaveBeenCalledTimes(1));
     expect(launchProvider.mock.calls[0]?.[0]).toMatchObject({
@@ -122,7 +122,7 @@ describe("App goal launcher", () => {
     const input = await screen.findByLabelText("Task prompt");
 
     fireEvent.change(input, { target: { value: "/goal all tests pass" } });
-    fireEvent.click(screen.getByRole("button", { name: "Start agent" }));
+    fireEvent.click(screen.getByRole("button", { name: "Send prompt" }));
 
     await waitFor(() => expect(launchProvider).toHaveBeenCalledTimes(1));
     expect(launchProvider).toHaveBeenCalledWith(

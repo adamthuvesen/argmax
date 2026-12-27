@@ -38,7 +38,7 @@ function renderLauncher(check: ProjectCheck) {
 
 async function submit(): Promise<void> {
   fireEvent.change(await screen.findByLabelText("Task prompt"), { target: { value: PROMPT } });
-  fireEvent.click(screen.getByRole("button", { name: "Start agent" }));
+  fireEvent.click(screen.getByRole("button", { name: "Send prompt" }));
 }
 
 function checkWith(decision: "suggest" | "switch"): ProjectCheck {

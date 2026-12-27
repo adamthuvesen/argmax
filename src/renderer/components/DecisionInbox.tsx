@@ -1,4 +1,3 @@
-import { ShieldQuestion } from "lucide-react";
 import { useMemo, type JSX } from "react";
 import type { DashboardSnapshot } from "../../shared/types.js";
 import { PROVIDER_DISPLAY_NAMES } from "../../shared/providerModels.js";
@@ -31,7 +30,7 @@ export function DecisionInbox({
   return (
     <section className="decision-inbox" aria-label="Chats needing approval">
       <div className="decision-heading">
-        Needs you <span>{rows.length}</span>
+        Needs you {rows.length > 1 ? <span>{rows.length}</span> : null}
       </div>
       {rows.map(({ request, workspace }) => (
         <button
@@ -40,9 +39,8 @@ export function DecisionInbox({
           key={request.sessionId}
           onClick={() => onOpen(request.sessionId)}
         >
-          <ShieldQuestion size={16} aria-hidden="true" />
           <span>
-            <strong>{workspace.taskLabel}</strong>
+            <strong title={workspace.taskLabel}>{workspace.taskLabel}</strong>
             <span>{PROVIDER_DISPLAY_NAMES[request.provider]} · Approval needed</span>
           </span>
         </button>

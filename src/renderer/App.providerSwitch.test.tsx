@@ -81,7 +81,7 @@ describe("provider switch — new session instead", () => {
         screen.queryByText("The grid is full. Close a pane to start a new chat here."),
       ).not.toBeInTheDocument();
 
-      fireEvent.click(screen.getByRole("button", { name: "Start agent" }));
+      fireEvent.click(screen.getByRole("button", { name: "Send prompt" }));
       expect(await screen.findByRole("region", { name: "Second opinion" })).toBeInTheDocument();
       expect(launchProvider).toHaveBeenCalledWith(
         expect.objectContaining({

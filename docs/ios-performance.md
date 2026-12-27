@@ -107,10 +107,13 @@ output, diff line counts) is reused while its two events are unchanged. The stor
 both the size budget and the disk; leaving the chat stores what is pending.
 Replaying a real 2,200-event chat at 20 chunks a second, these cut the process
 CPU from 15.7 s to 3.6 s over 11 s of streaming.
-Only a matching session generation and content revision may publish. Completed
+Only a matching session generation may publish. If another chunk arrives during
+projection, the completed rows appear immediately and the next pass catches up. Completed
 Markdown documents have a bounded cache, with at most two active preparations.
-Opening a chat prepares the newest 96 prose documents before its first paint,
-so rows do not repaint and re-lay out the stack one by one after it.
+Opening or revisiting a chat prepares up to 96 recent prose documents and
+256 KiB of UTF-8 source before first paint. Many events can fold into a single
+large answer. Rows outside the budget show the full text and prepare their
+Markdown on demand, so that answer cannot block the rest of the chat.
 The transcript's exact-height eager stack mounts at most 32 presentation rows.
 Every mounted row is laid out and drawn whether it is visible or not, so the
 window is what opening a chat costs. A chat opens with the newest rows that

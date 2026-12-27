@@ -642,10 +642,8 @@ final class TranscriptStore: ObservableObject {
                     // and every document that lands after the first paint
                     // re-lays out the eager stack under it. Two at a time,
                     // that was a relayout per prose row for seconds after an
-                    // open. Preparing all of them costs a few milliseconds
-                    // off the main actor (27 ms for 123 documents on the
-                    // simulator), so the first frame is the finished one.
-                    // Later projections prepare their changed rows lazily.
+                    // open. Warm a bounded tail off the main actor. Large
+                    // answers and later changes use the row's lazy parser.
                     let keys = Self.tailProseKeys(projected, workspacePath: workspacePath)
                         .filter { TranscriptMarkdownCache.shared.cached($0) == nil }
                     if !keys.isEmpty {
@@ -678,12 +676,20 @@ final class TranscriptStore: ObservableObject {
 
     /// The prose the list paints when it opens at the tail: the newest
     /// bubbles, well past what the mounted row window holds, and within the
-    /// Markdown cache's 128 documents. Rows paged in later prepare lazily.
+    /// Markdown cache's 128 documents. Thousands of events can fold into one
+    /// answer. Cap eager input at 256 KiB (about 1 MiB of cache cost), both
+    /// on initial open and when restoring an evicted document on the main actor.
+    /// This never truncates text. Rows outside the budget prepare lazily.
     nonisolated static func tailProseKeys(_ items: [TranscriptItem], workspacePath: String?, limit: Int = 96) -> [TranscriptMarkdownKey] {
         var keys: [TranscriptMarkdownKey] = []
-        for item in items.reversed() where keys.count < limit {
+        var remainingBytes = 256 * 1024
+        for item in items.reversed() {
+            guard keys.count < limit, remainingBytes > 0 else { break }
             switch item {
             case .user(let message), .assistant(let message):
+                let cost = message.text.utf8.count
+                guard cost <= remainingBytes else { continue }
+                remainingBytes -= cost
                 keys.append(TranscriptMarkdownKey(text: message.text, workspacePath: workspacePath, isThinking: false))
             default:
                 continue

@@ -940,6 +940,10 @@ mod tests {
     }
 
     fn harness() -> Harness {
+        harness_with_window(WINDOW)
+    }
+
+    fn harness_with_window(window: Duration) -> Harness {
         let database = Arc::new(Database::open_in_memory().expect("open db"));
         {
             let connection = database.connection();
@@ -987,7 +991,7 @@ mod tests {
         let delivered = Arc::new(Mutex::new(Vec::new()));
         let policy = CompletionNoticePolicy::new(
             Arc::clone(&database),
-            WINDOW,
+            window,
             {
                 let announced = Arc::clone(&announced);
                 move |launcher: &str| {
@@ -1502,20 +1506,27 @@ mod tests {
         }
     }
 
-    #[tokio::test]
-    async fn a_pile_larger_than_one_row_becomes_several_batches() {
-        let h = harness();
+    #[test]
+    fn a_pile_larger_than_one_row_becomes_several_batches() {
+        // Exercise the row cap with one window. Under load, writing 24
+        // completions can outlast the short timer used by the window tests.
+        let h = harness_with_window(Duration::from_secs(60));
         let extra: Vec<String> = (0..24).map(|index| format!("k{index}")).collect();
         for child in &extra {
             seed_child(&h.database, child, "task");
         }
         let children: Vec<&str> = extra.iter().map(String::as_str).collect();
         finish(&h, &children);
-        after_window().await;
+        h.policy.flush_batch("parent");
         let delivered = h.delivered.lock().unwrap();
         assert_eq!(delivered.len(), 2, "20 and 4");
         assert!(delivered[0].body.starts_with("20 sessions"));
         assert!(delivered[1].body.starts_with("4 sessions"));
+        for (index, child) in children.iter().enumerate() {
+            assert!(delivered[index / 20]
+                .body
+                .contains(&format!("Session {child} (")));
+        }
         for notice in delivered.iter() {
             assert!(notice.body.chars().count() <= MAX_MESSAGE_BODY_CHARS);
         }

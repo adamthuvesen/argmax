@@ -121,7 +121,7 @@ function fixture() {
 describe("precheck CLI", () => {
   it.each([
     ["src/café.ts", ["lint.mjs", "oxfmt --check", "vite build", "check-bundle.mjs"]],
-    [".github/workflows/ci.yml", ["lint.mjs", "cargo test", "check-bundle.mjs"]],
+    [".github/workflows/ci.yml", ["lint.mjs", "cargo test", "check-bundle.mjs", "ios-tests.mjs"]],
     ["vite.config.ts", ["vite build", "check-bundle.mjs"]],
     ["src-tauri/src/lib.rs", ["lint.mjs", "cargo test", "check-bundle.mjs"]],
     [
@@ -138,6 +138,27 @@ describe("precheck CLI", () => {
     const result = repo.run();
     expect(result.status, result.stderr).toBe(0);
     for (const check of checks) expect(result.checks).toContain(check);
+  });
+
+  // Xcode bundles resources from outside ios/. Each input alone must select
+  // XCTest both before a push and when GitHub evaluates a pull request.
+  const project = readFileSync(new URL("../../ios/Argmax/project.yml", import.meta.url), "utf8");
+  const resources = Array.from(project.matchAll(/- path: \.\.\/\.\.\/(\S+)/g), (match) => match[1]);
+  const workflow = readFileSync(new URL("../../.github/workflows/ci.yml", import.meta.url), "utf8");
+
+  it("finds the Xcode resources shared with the desktop", () => {
+    expect(resources).toContain("assets/visualization-runtime.json");
+  });
+
+  it.each(resources)("runs XCTest for the bundled resource %s", (name) => {
+    const repo = fixture();
+    repo.change(name);
+    const result = repo.run();
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.checks).toContain("ios-tests.mjs");
+    const pattern = workflow.match(/ios_pattern='([^']+)'/)?.[1];
+    expect(pattern).toBeTruthy();
+    expect(name).toMatch(new RegExp(pattern!));
   });
 
   it("runs only the static checks for documentation-only changes", () => {

@@ -247,6 +247,20 @@ final class TranscriptStoreTests: XCTestCase {
         XCTAssertEqual(store.phase, .idle)
     }
 
+    func testFirstPaintBoundsEagerMarkdownByBytesWithoutDroppingLaterRows() {
+        func row(_ id: String, _ text: String) -> TranscriptItem {
+            .assistant(TranscriptMessage(id: id, role: .assistant, text: text, createdAt: "",
+                                         isStreaming: false, isSteering: false, attachments: []))
+        }
+        let half = String(repeating: "é", count: 64 * 1024)
+        let items = [row("old", "a"), row("middle", half), row("large", half + half + "!"), row("new", half)]
+        let keys = TranscriptStore.tailProseKeys(items, workspacePath: "/repo")
+        XCTAssertEqual(keys.map { $0.text.utf8.count }, [131072, 131072])
+        XCTAssertEqual(keys.map(\.workspacePath), ["/repo", "/repo"])
+        XCTAssertEqual(TranscriptStore.tailProseKeys([row("first", "a"), row("last", "b")],
+                                                    workspacePath: nil, limit: 1).map(\.text), ["b"])
+    }
+
     /// A running chat invalidates the projection on every streamed chunk.
     /// The first projection must still reach the screen; waiting for a
     /// quiet moment left the opened chat blank for the whole turn.
@@ -273,6 +287,8 @@ final class TranscriptStoreTests: XCTestCase {
         }
 
         XCTAssertFalse(store.items.isEmpty, "the chat stayed blank while chunks kept arriving")
+        XCTAssertTrue(assistantTexts(store.items).joined().contains("Streamed **answer** 1500"),
+                      "Deferring Markdown must still publish the full answer")
         store.closeSession()
         await store.waitForProjection()
     }

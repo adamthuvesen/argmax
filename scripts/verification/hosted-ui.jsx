@@ -5,7 +5,7 @@ import { createRoot } from "react-dom/client";
 import { LaunchSurface } from "../../src/renderer/components/LaunchSurface";
 import { demoSnapshot } from "../../src/renderer/demoSnapshot";
 
-export async function drive(endpoint, head, stage, brief, follow) {
+export async function drive(endpoint, head, stage, brief, follow, prune) {
   const project = { ...demoSnapshot.projects[0], id: "project-1" };
   const container = document.createElement("main");
   container.className = "app-shell";
@@ -119,6 +119,17 @@ export async function drive(endpoint, head, stage, brief, follow) {
   await until(() => saved.innerText.includes("Saved diff"));
   saved.click();
   await click("Open saved diff");
+  if (prune) {
+    await button("Fetch saved diff");
+    await see("Cursor and the saved commit with GitHub");
+    if (document.body.innerText.includes("Create local branch"))
+      throw new Error("Unverified branch");
+    if (stage === "missing") return capture();
+    await click("Try locally");
+    await click("Fetch saved diff");
+    await see("+returned change");
+    if (stage === "restored") return capture();
+  }
   await click("Create local branch");
   await see("argmax/hosted/" + head);
   return capture();

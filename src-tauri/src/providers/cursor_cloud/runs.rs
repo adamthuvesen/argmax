@@ -22,7 +22,7 @@ mod review;
 mod stream;
 
 pub(super) type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
-const USAGE: &str = "argmax cursor-cloud start DIR CHECKOUT OWNER/REPO SHA < brief.txt\nargmax cursor-cloud status|watch|cancel DIR\nargmax cursor-cloud review DIR CHECKOUT BRANCH\nargmax cursor-cloud return DIR CHECKOUT [--create-branch PUSHED_HEAD]";
+const USAGE: &str = "argmax cursor-cloud start DIR CHECKOUT OWNER/REPO SHA < brief.txt\nargmax cursor-cloud lookup|status|watch|cancel DIR\nargmax cursor-cloud review DIR CHECKOUT BRANCH\nargmax cursor-cloud return DIR CHECKOUT [--create-branch PUSHED_HEAD]";
 const UNKNOWN: &str =
     "Creation uncertain. Keep this directory and use status to recover. Do not send another task.";
 
@@ -174,7 +174,7 @@ async fn execute(args: &[OsString]) -> Result<Value> {
     if !local_return
         && !matches!(
             (command, rest.len()),
-            ("start", 3) | ("status" | "watch" | "cancel", 0) | ("review", 2)
+            ("start", 3) | ("lookup" | "status" | "watch" | "cancel", 0) | ("review", 2)
         )
     {
         return Err(USAGE.into());
@@ -182,6 +182,22 @@ async fn execute(args: &[OsString]) -> Result<Value> {
     let (lock, saved) = open_receipt(directory)?;
     if saved.is_none() && command != "start" {
         return Err("No run receipt in this directory.".into());
+    }
+    if command == "lookup" {
+        let receipt = saved.ok_or("No run receipt in this directory.")?;
+        checked_id(&receipt.agent_id, "bc-")?;
+        if let Some(id) = &receipt.run_id {
+            checked_id(id, "run-")?;
+        }
+        // Only expose the stored identity and state, never a prompt digest,
+        // local path digest, stream cursor or purported live observation.
+        let pin = receipt.review.as_ref();
+        return Ok(json!({
+            "provider":"cursor-cloud", "source":"localReceipt", "userId":receipt.user_id,
+            "agentId":receipt.agent_id, "runId":receipt.run_id, "repository":receipt.repository,
+            "commit":receipt.commit, "status":receipt.last_status, "streamGap":receipt.stream_gap,
+            "reviewedBranch":pin.map(|p| &p.branch), "reviewedHead":pin.map(|p| &p.head),
+        }));
     }
     // A reviewed Git commit can be recovered even after account access expires.
     // This path never builds an API client or updates the provider receipt.

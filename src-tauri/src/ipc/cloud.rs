@@ -334,6 +334,8 @@ pub enum CloudHostedInput {
         operation_id: String,
         checkout: HostedCheckout,
         branch: String,
+        #[serde(default, rename = "restoreAt", skip_serializing_if = "Option::is_none")]
+        restore_at: Option<String>,
     },
     Return {
         #[serde(rename = "operationId")]
@@ -393,6 +395,7 @@ pub async fn cloud_hosted(
             operation_id,
             checkout,
             branch,
+            restore_at,
         } => {
             desktop::run(
                 profile,
@@ -400,6 +403,7 @@ pub async fn cloud_hosted(
                 Operation::Review {
                     checkout: checkout.resolve(&state).await?,
                     branch,
+                    restore_at,
                 },
             )
             .await?

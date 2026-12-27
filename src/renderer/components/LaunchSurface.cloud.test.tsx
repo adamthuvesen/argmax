@@ -172,6 +172,7 @@ describe("cloud launch from the composer", () => {
           commit,
           runId: observed || reviewed ? "run-1" : null,
           status: observed || reviewed ? "FINISHED" : null,
+          reviewedBranch: reviewed ? branch : null,
           reviewedHead: reviewed ? head : null,
           live: observed ? { agentBranches: [branch], latestRunId: "run-1", result: "Done" } : null,
           review:
@@ -230,6 +231,26 @@ describe("cloud launch from the composer", () => {
     expect(await screen.findByText("Saved diff")).toBeVisible();
     expect(hosted).toHaveBeenLastCalledWith({ kind: "lookup", operationId });
     await click("Cloud tasks");
+    const missing = { sub_code: "CLOUD_RETURN_UNVERIFIED", message: "Cannot verify the diff." };
+    hosted.mockRejectedValueOnce(missing);
+    await click("Open saved diff");
+    const fetch = await screen.findByRole("button", { name: "Fetch saved diff" });
+    expect(screen.getByRole("alert")).toHaveTextContent(/Cursor.*GitHub/);
+    expect(screen.queryByText("Create local branch")).toBeNull();
+    expect(hosted).toHaveBeenLastCalledWith({ kind: "return", operationId, checkout });
+    hosted.mockRejectedValueOnce(new Error("Branch changed"));
+    fireEvent.click(fetch);
+    fireEvent.click(fetch);
+    expect(await screen.findByText("Branch changed")).toBeVisible();
+    expect(hosted).toHaveBeenLastCalledWith({
+      kind: "review",
+      operationId,
+      checkout,
+      branch,
+      restoreAt: head,
+    });
+    expect(hosted.mock.calls.filter(([input]) => input.kind === "review")).toHaveLength(2);
+    expect(screen.queryByText("Create local branch")).toBeNull();
     await click("Open saved diff");
     expect(await screen.findByText("+returned change")).toBeVisible();
     expect(hosted).toHaveBeenLastCalledWith({ kind: "return", operationId, checkout });
@@ -243,6 +264,11 @@ describe("cloud launch from the composer", () => {
     );
     expect(confirm).toHaveBeenCalledWith(expect.stringContaining(head));
     expect(hosted).toHaveBeenLastCalledWith({ kind: "return", operationId, checkout });
+    hosted.mockRejectedValueOnce(missing);
+    await click("Create local branch");
+    expect(await screen.findByText(missing.message)).toBeVisible();
+    expect(screen.queryByText("Fetch saved diff")).toBeNull();
+    await click("Open saved diff");
     await click("Create local branch");
     expect(await screen.findByText("argmax/hosted/" + head)).toBeVisible();
     expect(hosted).toHaveBeenLastCalledWith({

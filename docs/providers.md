@@ -133,16 +133,19 @@ response. Checks stop on completion, error, lost focus, loss of connectivity,
 changing tasks or closing the dialog. They never submit another task.
 
 Review a finished run's pushed branch before creating a local branch. You
-can reopen the saved diff offline in the original checkout. The desktop
-uses the same Git checks and branch name as the CLI below. **Task details**
-shows the operation ID. Keep the app profile and its receipts together.
+can reopen the saved diff offline in the original checkout. **Task details**
+shows the operation ID and reviewed branch. If Git has pruned the commit,
+choose **Fetch saved diff** to check the original run with Cursor and fetch
+the same branch at its saved SHA from GitHub. This requires access to both
+services. **Try locally** repeats the offline read. Creating a local branch
+still requires confirmation. Keep the app profile and its receipts together.
 
 #### Track one hosted run from the command line
 
 Use the native `argmax cursor-cloud` command to start a managed run you can
 revisit after closing Argmax. The [desktop API](ipc.md#request-channels)
 stores a compatible receipt under `cursor-runs/<operationId>` in the app data
-directory. Use that private directory as `$job` for status, watch, cancellation,
+directory. Use that private directory as `$job` for lookup, status, watch, cancellation,
 review and return. Keep the receipt in its original profile to prevent a second
 submission. The CLI and desktop lock the same directory during each operation.
 
@@ -178,6 +181,11 @@ one unambiguous run on that agent. Repeating the identical start in that
 directory checks the existing job. It never posts a second create. If a
 lookup fails, inspect the provider account before creating another directory.
 A second directory would represent a separate billable task.
+
+Use `argmax cursor-cloud lookup "$job"` offline to see the last saved
+status, account, agent, run, repository, source commit and review pin.
+`source: "localReceipt"` means the status may be stale. A null run ID or
+status means delivery is unconfirmed. Use `status` to reconnect.
 
 Each command prints JSON. `watch` reads one stream connection for up to
 30 seconds and prints assistant deltas followed by the run snapshot.
@@ -221,8 +229,9 @@ argmax cursor-cloud return "$job" "$PWD" --create-branch PUSHED_HEAD
 `return` checks the GitHub origin and ancestry using local Git objects.
 It requires no API key. The JSON field `source: "localReview"` identifies a
 snapshot that can differ from the current remote branch. Git may eventually
-prune unreferenced objects. If they are missing, repeat the online review
-while the original run and branch still match.
+prune unreferenced objects. If they are missing, use `lookup` to find
+`reviewedBranch` and `reviewedHead`. Repeat the online `review` with that
+branch while the original run and branch tip still match.
 
 `--create-branch` creates `argmax/hosted/<full SHA>` without switching branches,
 staging, merging or pushing. The JSON field `localBranch` gives its name.

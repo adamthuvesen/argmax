@@ -328,7 +328,7 @@ async providersSendQueuedMessageNow(input: ProvidersSendQueuedMessageNowInput) :
     else return { status: "error", error: e  as any };
 }
 },
-async cloudPrepare(input: CloudPrepareInput) : Promise<Result<CloudHandoffPreview, ArgmaxError>> {
+async cloudPrepare(input: CloudPrepareInput) : Promise<Result<CloudPreparation, ArgmaxError>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("cloud_prepare", { input }) };
 } catch (e) {
@@ -2340,14 +2340,16 @@ pluginServers: number;
  * 4 at connector URLs, 20 in the init event).
  */
 pluginServersAtConnectorUrls: number }
+export type ClaudeReceipt = { repository: string; branch: string; commit: string; url: string | null }
 export type ClearOpencodeGatewayKeyInput = { gateway: OpencodeGateway }
 export type CloudEnvironment = { id: string; name: string }
-export type CloudHandoffPreview = { provider: CloudProvider; repository: string; branch: string; commit: string; brief: string; environments: CloudEnvironment[]; environmentDescription: string; environmentId: string }
+export type CloudHandoffPreview = { claudeGuard?: string | null; provider: CloudProvider; repository: string; branch: string; commit: string; brief: string; environments: CloudEnvironment[]; environmentDescription: string; environmentId: string }
 export type CloudHandoffResult = { url: string; warning?: string | null }
 export type CloudHostedInput = { kind: "account" } | { kind: "start"; operationId: string; userId: string; launch: CloudLaunchInput } | { kind: "lookup"; operationId: string } | { kind: "cancel"; operationId: string } | { kind: "review"; operationId: string; checkout: HostedCheckout; branch: string; restoreAt?: string | null } | { kind: "return"; operationId: string; checkout: HostedCheckout; createBranchAt?: string | null } | { kind: "refresh"; operationId: string }
 export type CloudHostedResult = { kind: "account"; environmentId: string; userId: string } | { kind: "run"; run: HostedRun }
-export type CloudLaunchInput = { provider: CloudProvider; sessionId?: string | null; projectId?: string | null; projectFolderId?: string | null; repository: string; branch: string; commit: string; brief: string; environmentId: string }
-export type CloudPrepareInput = { provider: CloudProvider; sessionId?: string | null; projectId?: string | null; projectFolderId?: string | null;
+export type CloudLaunchInput = { claudeGuard?: string | null; provider: CloudProvider; sessionId?: string | null; projectId?: string | null; projectFolderId?: string | null; repository: string; branch: string; commit: string; brief: string; environmentId: string }
+export type CloudPreparation = CloudHandoffPreview | { recovery: ClaudeReceipt; claudeGuard: string }
+export type CloudPrepareInput = { afterClaude?: string | null; provider: CloudProvider; sessionId?: string | null; projectId?: string | null; projectFolderId?: string | null;
 /**
  * What the user typed after `/cloud`. Only a chat source takes one: it
  * becomes the brief's closing instruction after the chat's transcript.

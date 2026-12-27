@@ -94,6 +94,7 @@ export type RemotePushTestResult = Bindings.RemotePushTestResult;
 export type RemotePushCapability = Bindings.RemotePushCapability;
 export type StartupPhaseRecord = Bindings.StartupPhaseRecord;
 export type CloudPrepareInput = Bindings.CloudPrepareInput;
+export type CloudPreparation = Bindings.CloudPreparation;
 export type CloudHandoffPreview = Bindings.CloudHandoffPreview;
 export type CloudHostedInput = Bindings.CloudHostedInput;
 export type CloudHostedResult = Bindings.CloudHostedResult;
@@ -618,7 +619,7 @@ export interface ArgmaxApi {
     ) => Promise<Bindings.SendInputResult>;
   };
   cloud: {
-    prepare: (input: CloudPrepareInput) => Promise<CloudHandoffPreview>;
+    prepare: (input: CloudPrepareInput) => Promise<CloudPreparation>;
     hosted: (input: CloudHostedInput) => Promise<CloudHostedResult>;
     launch: (input: CloudLaunchInput) => Promise<CloudHandoffResult>;
   };

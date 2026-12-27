@@ -268,6 +268,57 @@ describe("CloudTaskDialog", () => {
     });
   });
 
+  it.each([null, "https://claude.ai/code/session_saved"])(
+    "recovers %s on reopen without sending",
+    async (url) => {
+      const launch = vi.fn().mockResolvedValue({ url: "https://claude.ai/code/session_next" });
+      const recovery = {
+        repository: preview.repository,
+        branch: preview.branch,
+        commit: preview.commit,
+        url,
+      };
+      const prepare = vi
+        .fn()
+        .mockResolvedValueOnce({ recovery, claudeGuard: "last" })
+        .mockResolvedValueOnce({ ...preview, claudeGuard: "last" })
+        .mockResolvedValueOnce({ recovery, claudeGuard: "last" });
+      installCloudApi(prepare, launch);
+      const dialog = (
+        <CloudTaskDialog open provider="claude" sessionId="session-1" onClose={vi.fn()} />
+      );
+      const view = render(dialog);
+      expect(await screen.findByText(preview.branch)).toBeInTheDocument();
+      expect(
+        screen.getByRole("link", { name: url ? "Open in Claude Cloud" : "Check Claude Cloud" }),
+      ).toHaveAttribute("href", url ?? "https://claude.ai/code");
+      expect(screen.queryByRole("button", { name: /Send task|Try again/ })).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: /new task/i }));
+      expect(await screen.findByText(preview.brief)).toBeInTheDocument();
+      expect(prepare).toHaveBeenLastCalledWith({
+        provider: "claude",
+        sessionId: "session-1",
+        afterClaude: "last",
+      });
+      expect(launch).not.toHaveBeenCalled();
+      view.unmount();
+      render(dialog);
+      expect(await screen.findByText(preview.branch)).toBeInTheDocument();
+      expect(prepare).toHaveBeenLastCalledWith({ provider: "claude", sessionId: "session-1" });
+      expect(launch).not.toHaveBeenCalled();
+    },
+  );
+
+  it("binds a new launch to its preview and treats a dropped IPC reply as uncertain", async () => {
+    const launch = vi.fn().mockRejectedValue(new Error("Lost connection"));
+    installCloudApi(vi.fn().mockResolvedValue({ ...preview, claudeGuard: "first" }), launch);
+    render(<CloudTaskDialog open provider="claude" sessionId="session-1" onClose={vi.fn()} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Send task" }));
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(launch).toHaveBeenCalledWith(expect.objectContaining({ claudeGuard: "first" }));
+    expect(screen.queryByRole("button", { name: "Send task" })).not.toBeInTheDocument();
+  });
+
   it("offers no resend when the provider may already have the task", async () => {
     const launch = vi.fn().mockRejectedValueOnce({
       sub_code: "CLOUD_LAUNCH_DELIVERY_UNKNOWN",

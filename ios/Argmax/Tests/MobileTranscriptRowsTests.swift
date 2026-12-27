@@ -2,6 +2,23 @@ import XCTest
 @testable import Argmax
 
 final class MobileTranscriptRowsTests: XCTestCase {
+    func testReturnHintSurvivesRegroupingWhenAToolArrivesOrNarrationFolds() throws {
+        let session = NativeSession(sessionId: "chat", title: "", state: .running, attention: .normal)
+        let user = message("user", user: true)
+        let work = tools("work")
+        let answer = message("answer")
+        for detail in [MobileChatDetail.compact, .minimal] {
+            let start = detail == .compact ? [user, thought("thought")] : [user, message("narration"), work]
+            let live = MobileTranscriptRow.rows(start, detail: detail, latestTurnIsLive: true)
+            let marker = try XCTUnwrap(TranscriptDeparture(sessionID: "chat", last: live.last))
+            let end = start + (detail == .compact ? [work, answer] : [answer])
+            let settled = MobileTranscriptRow.rows(end, detail: detail, latestTurnIsLive: false)
+            XCTAssertFalse(settled.contains { $0.id == live.last?.id })
+            XCTAssertEqual(marker.update(in: settled, session: session, isLive: true), "New reply")
+            XCTAssertNil(marker.update(in: [.item(user), .item(answer)], session: session, isLive: true))
+        }
+    }
+
     func testCompactFoldsAlternatingThoughtsAndToolsBetweenMessages() {
         let items = [message("user", user: true), thought("thought-1"), tools("tool-1"), thought("thought-2"), tools("tool-2"), message("answer")]
         let rows = MobileTranscriptRow.rows(items, detail: .compact, latestTurnIsLive: false)

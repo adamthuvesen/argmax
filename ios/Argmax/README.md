@@ -44,12 +44,14 @@ to restore your groups and pins.
 The transcript opens at the bottom. When the remote response budget splits
 history into pages, the store accumulates them before publishing the rows so
 the screen opens on the latest messages. Live output follows the bottom until
-the reader scrolls away.
+the reader scrolls away. While reading history, the return button shows
+**Reply updated** as the last answer grows or **New reply** for a new answer.
+It shows **Approval needed** when a live chat needs an approval and its last
+row is the pending card. Tapping the button scrolls to the end. Only the
+approval card can send a decision.
 
-The chat header centers a compact title above the project and branch. It omits
-session activity labels such as Running and Idle. Messages scroll beneath a
-translucent blur that fades into the transcript, while Reduce Transparency
-uses an opaque background. Circular Back and Chat actions buttons flank the
+The chat header centers a compact title above the project and branch. Its
+solid background keeps messages out of the title. Back and Chat actions flank the
 title. Files and changes, including the live changed-file count, lives inside
 Chat actions alongside Fork chat and New chat here. Scratch chats omit the
 Files and changes entry, while transcript file links remain available.

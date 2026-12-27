@@ -129,6 +129,26 @@ final class ChatSectionsTests: XCTestCase {
 
     /// A multitask belongs to the chat that dispatched it, so it has no row
     /// of its own — but its parent's row stays lit while it runs.
+    func testReusedReasonsOnlyPromoteVisibleUnpinnedCheckouts() {
+        let snapshot = DashboardSnapshot(
+            workspaces: [
+                makeWorkspace(id: "pin", pinned: true), makeWorkspace(id: "side", kind: .scratch),
+                makeWorkspace(id: "active"), makeWorkspace(id: "folded", kind: .popup)
+            ],
+            sessions: [
+                makeSession(id: "a", workspaceId: "pin", attention: .approvalNeeded),
+                makeSession(id: "b", workspaceId: "side", attention: .questionAsked),
+                makeSession(id: "c", workspaceId: "active", attention: .reviewReady),
+                makeSession(id: "d", workspaceId: "folded", attention: .approvalNeeded)
+            ]
+        )
+        let sections = groupChatRows(snapshot: snapshot, now: testNow)
+        XCTAssertEqual(sections.priority.map(\.id), ["active"])
+        XCTAssertEqual(sections.pinned.first?.attention, .approvalNeeded)
+        XCTAssertEqual(sections.chats.first?.attention, .questionAsked)
+        XCTAssertEqual(sections.decisions.map(\.session.id), ["a", "b"])
+    }
+
     func testARunningMultitaskHasNoRowAndLightsItsParent() {
         let snapshot = DashboardSnapshot(
             workspaces: [makeWorkspace(id: "w-parent"), makeWorkspace(id: "w-child")],

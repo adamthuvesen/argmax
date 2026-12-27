@@ -9,7 +9,29 @@ use std::{ffi::OsString, path::Path};
 #[derive(Serialize, Deserialize, PartialEq)]
 pub(super) struct Pin {
     branch: String,
-    head: String,
+    pub(super) head: String,
+}
+
+#[derive(Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct HostedReview {
+    branch: String,
+    pushed_head: String,
+    diff: String,
+    local_branch: Option<String>,
+}
+
+impl HostedReview {
+    pub(super) fn cli(self, receipt: &Receipt, offline: bool) -> Value {
+        let mut value = json!({"agentId":receipt.agent_id, "runId":receipt.run_id,
+          "repository":receipt.repository, "commit":receipt.commit, "branch":self.branch,
+          "pushedHead":self.pushed_head, "diff":self.diff});
+        if offline {
+            value["source"] = json!("localReview");
+            value["localBranch"] = json!(self.local_branch);
+        }
+        value
+    }
 }
 
 pub(super) fn branches<'a>(run: &'a Run, repository: &str) -> Vec<&'a str> {
@@ -71,7 +93,7 @@ impl Job<'_> {
         latest: &str,
         repo: &Path,
         branch: &str,
-    ) -> Result<Value> {
+    ) -> Result<HostedReview> {
         // The API's git snapshot belongs to the entire agent. A later prompt
         // can replace its branch even when this particular run is terminal.
         if run.status != super::HostedStatus::Finished
@@ -125,10 +147,12 @@ impl Job<'_> {
         }
         self.receipt.review = Some(pin);
         self.save()?;
-        Ok(
-            json!({"agentId":run.agent_id,"runId":run.id,"repository":self.receipt.repository,
-            "commit":self.receipt.commit,"branch":branch,"pushedHead":head,"diff":diff}),
-        )
+        Ok(HostedReview {
+            branch: branch.into(),
+            pushed_head: head,
+            diff,
+            local_branch: None,
+        })
     }
 }
 
@@ -178,7 +202,7 @@ impl Receipt {
         &self,
         repo: &Path,
         expected: Option<&OsString>,
-    ) -> Result<Value> {
+    ) -> Result<HostedReview> {
         let pin = self
             .review
             .as_ref()
@@ -199,11 +223,12 @@ impl Receipt {
         } else {
             None
         };
-        Ok(json!({
-            "source": "localReview", "agentId": self.agent_id, "runId": self.run_id,
-            "repository": self.repository, "commit": self.commit, "branch": pin.branch,
-            "pushedHead": pin.head, "diff": diff, "localBranch": branch
-        }))
+        Ok(HostedReview {
+            branch: pin.branch.clone(),
+            pushed_head: pin.head.clone(),
+            diff,
+            local_branch: branch,
+        })
     }
 }
 

@@ -2344,7 +2344,7 @@ export type ClearOpencodeGatewayKeyInput = { gateway: OpencodeGateway }
 export type CloudEnvironment = { id: string; name: string }
 export type CloudHandoffPreview = { provider: CloudProvider; repository: string; branch: string; commit: string; brief: string; environments: CloudEnvironment[]; environmentDescription: string; environmentId: string }
 export type CloudHandoffResult = { url: string; warning?: string | null }
-export type CloudHostedInput = { kind: "account" } | { kind: "start"; operationId: string; userId: string; launch: CloudLaunchInput } | { kind: "lookup"; operationId: string } | { kind: "refresh"; operationId: string }
+export type CloudHostedInput = { kind: "account" } | { kind: "start"; operationId: string; userId: string; launch: CloudLaunchInput } | { kind: "lookup"; operationId: string } | { kind: "cancel"; operationId: string } | { kind: "review"; operationId: string; checkout: HostedCheckout; branch: string } | { kind: "return"; operationId: string; checkout: HostedCheckout; createBranchAt?: string | null } | { kind: "refresh"; operationId: string }
 export type CloudHostedResult = { kind: "account"; environmentId: string; userId: string } | { kind: "run"; run: HostedRun }
 export type CloudLaunchInput = { provider: CloudProvider; sessionId?: string | null; projectId?: string | null; projectFolderId?: string | null; repository: string; branch: string; commit: string; brief: string; environmentId: string }
 export type CloudPrepareInput = { provider: CloudProvider; sessionId?: string | null; projectId?: string | null; projectFolderId?: string | null;
@@ -2528,13 +2528,15 @@ export type GoalSetInput = { workspaceId: string; sessionId: string; condition: 
 export type GoalState = "active" | "achieved" | "impossible" | "stopped"
 export type HealthPingInput = Record<string, never>
 export type HealthPingOutput = { ok: boolean; timestamp: string }
+export type HostedCheckout = { sessionId?: string | null; projectId?: string | null; projectFolderId?: string | null }
 export type HostedObservation = { latestRunId: string; agentBranches: string[]; result: string | null }
-export type HostedRun = { operationId: string; environmentId: string; userId: string; repository: string; commit: string; agentId: string; runId: string | null; status: HostedStatus | null;
+export type HostedReview = { branch: string; pushedHead: string; diff: string; localBranch: string | null }
+export type HostedRun = { operationId: string; environmentId: string; userId: string; repository: string; commit: string; sourceBranch?: string | null; agentId: string; runId: string | null; status: HostedStatus | null;
 /**
  * Absent for an offline lookup. Branches belong to the agent and
  * require a separate Git review even when this is the latest run.
  */
-live: HostedObservation | null }
+live: HostedObservation | null; reviewedHead?: string | null; review?: HostedReview | null }
 export type HostedStatus = "CREATING" | "RUNNING" | "WAITING_FOR_BACKGROUND_WORK" | "FINISHED" | "ERROR" | "CANCELLED" | "EXPIRED"
 export type IdeId = "vscode" | "cursor" | "windsurf" | "zed" | "iterm" | "terminal"
 export type ImportChromeHistoryInput = { profileId: string }

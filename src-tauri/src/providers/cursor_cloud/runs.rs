@@ -62,6 +62,8 @@ struct Receipt {
     brief_digest: [u8; 32],
     #[serde(default, skip_serializing_if = "Option::is_none")]
     desktop_request: Option<[u8; 32]>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    desktop_checkout: Option<desktop::Checkout>,
     run_id: Option<String>,
     last_status: Option<HostedStatus>,
     cursor: Option<String>,
@@ -184,10 +186,11 @@ async fn execute(args: &[OsString]) -> Result<Value> {
     // A reviewed Git commit can be recovered even after account access expires.
     // This path never builds an API client or updates the provider receipt.
     if local_return {
-        return saved
-            .ok_or("No reviewed run.")?
+        let receipt = saved.ok_or("No reviewed run.")?;
+        return Ok(receipt
             .return_local(Path::new(&rest[0]), rest.get(2))
-            .await;
+            .await?
+            .cli(&receipt, true));
     }
 
     let api = RunApi::connect()?;
@@ -216,24 +219,11 @@ async fn execute(args: &[OsString]) -> Result<Value> {
         None
     };
     let mut run = job.run(&api, &path, &id).await?;
-    if command == "cancel" && run.status.active() {
-        let response = api.post(&format!("{path}/cancel"))?.send().await;
-        if let Ok(response) = response {
-            if !response.status().is_success() && response.status() != StatusCode::CONFLICT {
-                return Err(format!(
-                    "Cancellation returned HTTP {}. Check status.",
-                    response.status()
-                )
-                .into());
-            }
-        }
-        run = job.run(&api, &path, &id).await?;
-        if run.status.active() {
-            return Err("Cancellation unconfirmed. Check status.".into());
-        }
+    if command == "cancel" {
+        run = job.cancel(&api, &path, &id, run).await?;
     }
     if command == "review" {
-        return job
+        return Ok(job
             .review(
                 &api,
                 &agent,
@@ -242,7 +232,8 @@ async fn execute(args: &[OsString]) -> Result<Value> {
                 Path::new(&rest[0]),
                 rest[1].to_str().ok_or(USAGE)?,
             )
-            .await;
+            .await?
+            .cli(&job.receipt, false));
     }
     Ok(json!({
         "provider":"cursor-cloud", "userId":user_id, "agentId":job.receipt.agent_id, "runId":id,
@@ -270,6 +261,7 @@ impl Receipt {
             commit: snapshot.commit,
             brief_digest: [0; 32],
             desktop_request: None,
+            desktop_checkout: None,
             run_id: None,
             last_status: None,
             cursor: None,
@@ -335,6 +327,27 @@ impl Job<'_> {
         self.receipt.run_id = Some(checked_id(&created.run.id, "run-")?.into());
         self.save()?;
         Ok(())
+    }
+
+    async fn cancel(&mut self, api: &RunApi, path: &str, id: &str, run: Run) -> Result<Run> {
+        if !run.status.active() {
+            return Ok(run);
+        }
+        let response = api.post(&format!("{path}/cancel"))?.send().await;
+        if let Ok(response) = response {
+            if !response.status().is_success() && response.status() != StatusCode::CONFLICT {
+                return Err(format!(
+                    "Cancellation returned HTTP {}. Check status.",
+                    response.status()
+                )
+                .into());
+            }
+        }
+        let run = self.run(api, path, id).await?;
+        if run.status.active() {
+            return Err("Cancellation unconfirmed. Check status.".into());
+        }
+        Ok(run)
     }
 
     async fn resolve(&mut self, api: &RunApi, agent: &str) -> Result<(String, String, String)> {
@@ -436,6 +449,7 @@ mod tests {
             commit: "a".repeat(40),
             brief_digest: [0; 32],
             desktop_request: None,
+            desktop_checkout: None,
             run_id: None,
             cursor: None,
             last_status: None,

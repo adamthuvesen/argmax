@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { CloudHostedResult } from "../../shared/types.js";
 import { primaryProject, setupAppTestMocks } from "../../test/appTestHarness.js";
 import { autoTierSelection, type ModelPickerSelection } from "../lib/models.js";
 import { LaunchSurface } from "./LaunchSurface.js";
@@ -44,6 +45,7 @@ function renderLauncher(
 
 describe("cloud launch from the composer", () => {
   beforeEach(() => {
+    localStorage.clear();
     setupAppTestMocks();
     vi.spyOn(window.argmax!.cloud, "prepare").mockResolvedValue({
       provider: "claude",
@@ -79,15 +81,6 @@ describe("cloud launch from the composer", () => {
         reasoningEffort: "medium",
       },
       "Codex Cloud",
-    ],
-    [
-      {
-        provider: "cursor",
-        modelId: "composer-2.5",
-        label: "Composer 2.5 (Cursor)",
-        reasoningEffort: "medium",
-      },
-      "Cursor Cloud",
     ],
   ] as const)(
     "routes the selected $0.provider provider to its hosted agent",
@@ -132,6 +125,131 @@ describe("cloud launch from the composer", () => {
       expect(launchLocal).not.toHaveBeenCalled();
     },
   );
+
+  it("keeps a lost submission across launcher restarts and reviews its exact diff offline", async () => {
+    const model = {
+      provider: "cursor",
+      modelId: "composer-2.5",
+      label: "Cursor",
+      reasoningEffort: "medium",
+    } as const;
+    const { project } = renderLauncher(model);
+    const commit = "a".repeat(40);
+    const head = "b".repeat(40);
+    const branch = "cursor/result";
+    const checkout = { projectId: project.id, projectFolderId: project.id + ":primary" };
+    const preview = {
+      provider: "cursor" as const,
+      repository: "fixture/hosted",
+      branch: "main",
+      commit,
+      brief: "",
+      environmentDescription: "Cursor",
+      environmentId: "cursor-cloud",
+      environments: [],
+    };
+    vi.mocked(window.argmax!.cloud.prepare).mockResolvedValue(preview);
+    const hosted = vi.spyOn(window.argmax!.cloud, "hosted");
+    let reviewed = false;
+    hosted.mockImplementation((input) => {
+      if (input.kind === "account")
+        return Promise.resolve({
+          kind: "account",
+          environmentId: "cursor-cloud",
+          userId: "42",
+        } as const);
+      if (input.kind === "start") return Promise.reject(new Error("Reply lost"));
+      const observed = input.kind !== "lookup" && input.kind !== "return";
+      if (input.kind === "review") reviewed = true;
+      return Promise.resolve<CloudHostedResult>({
+        kind: "run",
+        run: {
+          operationId: input.operationId,
+          environmentId: "cursor-cloud",
+          userId: "42",
+          agentId: "bc-test",
+          repository: preview.repository,
+          commit,
+          runId: observed || reviewed ? "run-1" : null,
+          status: observed || reviewed ? "FINISHED" : null,
+          reviewedHead: reviewed ? head : null,
+          live: observed ? { agentBranches: [branch], latestRunId: "run-1", result: "Done" } : null,
+          review:
+            reviewed && input.kind !== "lookup"
+              ? {
+                  branch,
+                  pushedHead: head,
+                  diff: "+returned change",
+                  localBranch:
+                    input.kind === "return" && input.createBranchAt
+                      ? "argmax/hosted/" + head
+                      : null,
+                }
+              : null,
+        },
+      });
+    });
+    const click = async (name: string) =>
+      fireEvent.click(await screen.findByRole("button", { name }));
+    fireEvent.change(await screen.findByLabelText("Task prompt"), {
+      target: { value: "Private draft" },
+    });
+    await click("Run location: Local");
+    await click("Review cloud task");
+    expect(await screen.findByText(commit)).toBeVisible();
+    expect(screen.getByText("42")).toBeVisible();
+    const send = screen.getByRole("button", { name: "Send task" });
+    fireEvent.click(send);
+    fireEvent.click(send);
+    expect(await screen.findByText("Delivery unconfirmed")).toBeVisible();
+    const start = hosted.mock.calls.find(([input]) => input.kind === "start")?.[0];
+    if (start?.kind !== "start") throw new Error("no start");
+    const { operationId } = start;
+    expect(start).toMatchObject({
+      userId: "42",
+      launch: { ...checkout, commit, brief: "Private draft" },
+    });
+    expect(window.argmax!.cloud.launch).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "Send task" })).toBeNull();
+    await click("Close dialog");
+    expect(screen.getByLabelText("Task prompt")).toHaveValue("Private draft");
+    cleanup();
+    renderLauncher(model);
+    await click("Cloud tasks");
+    fireEvent.click(await screen.findByText("Task details"));
+    expect(await screen.findByText(operationId)).toBeVisible();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Refresh" })).toBeEnabled());
+    expect(hosted).toHaveBeenLastCalledWith({ kind: "lookup", operationId });
+    await click("Refresh");
+    await click("Review " + branch);
+    expect(await screen.findByText("+returned change")).toBeVisible();
+    expect(hosted).toHaveBeenLastCalledWith({ kind: "review", operationId, checkout, branch });
+    await click("Close dialog");
+    await click("Cloud tasks");
+    await click("Open saved diff");
+    expect(await screen.findByText("+returned change")).toBeVisible();
+    expect(hosted).toHaveBeenLastCalledWith({ kind: "return", operationId, checkout });
+    const confirm = vi
+      .spyOn(window.argmax!.system, "confirm")
+      .mockResolvedValueOnce(false)
+      .mockResolvedValue(true);
+    await click("Create local branch");
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Create local branch" })).toBeEnabled(),
+    );
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining(head));
+    expect(hosted).toHaveBeenLastCalledWith({ kind: "return", operationId, checkout });
+    await click("Create local branch");
+    expect(await screen.findByText("argmax/hosted/" + head)).toBeVisible();
+    expect(hosted).toHaveBeenLastCalledWith({
+      kind: "return",
+      operationId,
+      checkout,
+      createBranchAt: head,
+    });
+    expect(hosted.mock.calls.filter(([input]) => input.kind === "start")).toHaveLength(1);
+    expect(window.argmax!.cloud.prepare).toHaveBeenCalledTimes(1);
+  });
 
   it("keeps unsupported providers local and explains why", () => {
     renderLauncher({

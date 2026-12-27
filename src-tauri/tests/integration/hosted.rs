@@ -38,7 +38,8 @@ fn desktop_receipt() {
     let app = mock_builder()
         .manage(state)
         .invoke_handler(tauri::generate_handler![
-            argmax_lib::ipc::cloud::cloud_hosted
+            argmax_lib::ipc::cloud::cloud_hosted,
+            argmax_lib::ipc::cloud::cloud_prepare
         ])
         .build(mock_context(noop_assets()))
         .unwrap();
@@ -48,7 +49,12 @@ fn desktop_receipt() {
     let response = get_ipc_response(
         &webview,
         tauri::webview::InvokeRequest {
-            cmd: "cloud:hosted".into(),
+            cmd: if input.get("kind").is_some() {
+                "cloud:hosted"
+            } else {
+                "cloud:prepare"
+            }
+            .into(),
             callback: CallbackFn(0),
             error: CallbackFn(1),
             url: "tauri://localhost".parse().unwrap(),

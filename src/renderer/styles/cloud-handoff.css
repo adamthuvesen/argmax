@@ -411,3 +411,157 @@
 .cloud-task-dialog-launch:hover:not(:disabled):not([aria-disabled="true"]) {
   filter: brightness(1.08);
 }
+
+.hosted-task-picker,
+.hosted-review,
+.hosted-diff h3 {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+}
+
+.hosted-task-picker {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  color: var(--muted-strong);
+}
+
+.hosted-task-picker select,
+.hosted-review {
+  padding: var(--space-1_5) var(--space-2_5);
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-ui);
+  font: inherit;
+  cursor: pointer;
+}
+
+.hosted-review {
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.hosted-review:hover {
+  background: var(--panel-sunken);
+}
+
+.hosted-state {
+  color: var(--muted-strong);
+  font-size: var(--text-xs);
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.hosted-state::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--amber);
+}
+
+.hosted-state[data-status="FINISHED"]::before {
+  background: var(--sage);
+}
+
+.hosted-state[data-status="ERROR"]::before {
+  background: var(--rose);
+}
+
+.hosted-state[data-status="CANCELLED"]::before,
+.hosted-state[data-status="EXPIRED"]::before {
+  background: var(--muted);
+}
+
+.cloud-task-dialog-details .hosted-value {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+  white-space: normal;
+  text-align: right;
+  user-select: text;
+}
+
+.hosted-diff {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.hosted-diff pre {
+  max-height: 32vh;
+  overflow: auto;
+  padding: var(--space-3);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-ui);
+  background: var(--panel-sunken);
+  font: var(--text-xs) / 1.6 var(--font-mono);
+  user-select: text;
+}
+
+.hosted-diff p {
+  color: var(--muted-strong);
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+.hosted-dialog .cloud-task-dialog-details dd {
+  overflow-wrap: anywhere;
+  white-space: normal;
+  text-align: right;
+  user-select: text;
+}
+
+.hosted-dialog {
+  width: min(600px, 100%);
+  min-width: 0;
+}
+
+.hosted-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--space-3);
+  row-gap: var(--space-1);
+}
+
+.hosted-ids .cloud-task-dialog-details {
+  margin-top: var(--space-2);
+}
+
+.hosted-local {
+  display: grid;
+  gap: var(--space-1);
+  color: var(--muted-strong);
+  font-size: var(--text-xs);
+}
+
+.hosted-local code {
+  font: var(--text-xs) / 1.5 var(--font-mono);
+  color: var(--text);
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+@media (max-width: 560px) {
+  .hosted-dialog .cloud-task-dialog-details > div:has(.hosted-value) {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-1);
+    padding-block: var(--space-2);
+  }
+
+  .hosted-dialog .cloud-task-dialog-details dd:has(.hosted-value) {
+    justify-content: flex-start;
+  }
+
+  .hosted-dialog .hosted-value {
+    letter-spacing: -0.02em;
+    text-align: left;
+  }
+
+  .hosted-dialog .cloud-task-dialog-actions :is(button, a) {
+    padding-inline: var(--space-2_5);
+  }
+}

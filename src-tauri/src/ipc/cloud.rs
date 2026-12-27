@@ -291,6 +291,26 @@ async fn current_checkout(
 }
 
 #[derive(Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct HostedCheckout {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    session_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    project_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    project_folder_id: Option<String>,
+}
+
+impl HostedCheckout {
+    async fn resolve(self, state: &AppState) -> ArgmaxResult<PathBuf> {
+        let source = CloudSource::from_ids(self.session_id.as_deref(), self.project_id.as_deref())?;
+        Ok(cloud_checkout(state, source, None, self.project_folder_id)
+            .await?
+            .path)
+    }
+}
+
+#[derive(Deserialize, specta::Type)]
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
 pub enum CloudHostedInput {
     Account,
@@ -304,6 +324,27 @@ pub enum CloudHostedInput {
     Lookup {
         #[serde(rename = "operationId")]
         operation_id: String,
+    },
+    Cancel {
+        #[serde(rename = "operationId")]
+        operation_id: String,
+    },
+    Review {
+        #[serde(rename = "operationId")]
+        operation_id: String,
+        checkout: HostedCheckout,
+        branch: String,
+    },
+    Return {
+        #[serde(rename = "operationId")]
+        operation_id: String,
+        checkout: HostedCheckout,
+        #[serde(
+            default,
+            rename = "createBranchAt",
+            skip_serializing_if = "Option::is_none"
+        )]
+        create_branch_at: Option<String>,
     },
     Refresh {
         #[serde(rename = "operationId")]
@@ -344,6 +385,39 @@ pub async fn cloud_hosted(
         }
         CloudHostedInput::Refresh { operation_id } => {
             desktop::run(profile, operation_id, Operation::Refresh).await?
+        }
+        CloudHostedInput::Cancel { operation_id } => {
+            desktop::run(profile, operation_id, Operation::Cancel).await?
+        }
+        CloudHostedInput::Review {
+            operation_id,
+            checkout,
+            branch,
+        } => {
+            desktop::run(
+                profile,
+                operation_id,
+                Operation::Review {
+                    checkout: checkout.resolve(&state).await?,
+                    branch,
+                },
+            )
+            .await?
+        }
+        CloudHostedInput::Return {
+            operation_id,
+            checkout,
+            create_branch_at,
+        } => {
+            desktop::run(
+                profile,
+                operation_id,
+                Operation::Return {
+                    checkout: checkout.resolve(&state).await?,
+                    expected: create_branch_at,
+                },
+            )
+            .await?
         }
         CloudHostedInput::Start {
             operation_id,

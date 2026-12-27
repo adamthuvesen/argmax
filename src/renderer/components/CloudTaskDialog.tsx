@@ -1,4 +1,7 @@
 import { AlertCircle, Check, Copy, ExternalLink, X } from "lucide-react";
+import { isRemoteEnvironment } from "../../shared/remoteProtocol.js";
+import { hostedKey } from "../lib/hostedTasks.js";
+import { TrackedCloudTask } from "./TrackedCloudTask.js";
 import { cloudActions } from "../data/bridgeActions.js";
 import { useBridgeQuery } from "../data/useBridgeQuery.js";
 import { useCallback, useEffect, useRef, useState, type JSX, type ReactNode } from "react";
@@ -19,7 +22,24 @@ import { WebLink } from "./WebLink.js";
 import { showErrorToast } from "../state/toast.js";
 import "../styles/cloud-handoff.css";
 
-export function CloudTaskDialog({
+export function CloudTaskDialog(props: Parameters<typeof LinkHandoff>[0]): JSX.Element | null {
+  if (props.provider !== "cursor" || isRemoteEnvironment()) return <LinkHandoff {...props} />;
+  if (!props.open) return null;
+  const source = props.sessionId
+    ? { sessionId: props.sessionId }
+    : { projectId: props.projectId, projectFolderId: props.projectFolderId };
+  return (
+    <TrackedCloudTask
+      key={hostedKey(source)}
+      source={source}
+      instruction={props.initialBrief?.trim() ?? ""}
+      onLaunched={props.onLaunched}
+      onClose={props.onClose}
+    />
+  );
+}
+
+function LinkHandoff({
   open,
   provider,
   sessionId,

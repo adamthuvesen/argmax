@@ -5,7 +5,7 @@ import type {
   ProjectSummary,
   TimelineEvent,
 } from "../../shared/types.js";
-import { decodeTimelineEvent } from "./canonicalTimeline.js";
+import { decodeTimelineEvent, type CanonicalTimelineEvent } from "./canonicalTimeline.js";
 import { isSubAgentProseEcho, supersededAnswerDeltaIds } from "./turnBoundaries.js";
 
 export const emptySnapshot: DashboardSnapshot = {
@@ -101,10 +101,8 @@ const EVENT_PROTECTED_LIMIT = 2000;
  * importer deletes and re-imports rows), which is why the ids are checked
  * rather than inferred from the cursors.
  *
- * Measured on a 5000-event snapshot taking one-event deltas: p95 0.47 ms
- * through the Map-and-sort, 0.23 ms through the splice. The rest of the merge
- * (the eviction partition and the supersede sweep) still walks the array, so
- * this removes the sort and the Map, not the linear pass.
+ * The cursor and id checks still scan the retained rows, including when the
+ * answer stream can skip the separate eviction and supersession passes.
  */
 function appendNewerEvents(
   current: TimelineEvent[],
@@ -136,6 +134,20 @@ function appendNewerEvents(
   return [...head, ...current];
 }
 
+// Only a tail we have already capped and swept can skip those passes. A
+// deletion, reset or external snapshot supplies a different array and must
+// earn its own bound. The weak key lets evicted transcripts go.
+const remainingAnswerCapacity = new WeakMap<TimelineEvent[], number>();
+
+function isAnswerChunk(row: CanonicalTimelineEvent): boolean {
+  return (
+    !row.traceImported &&
+    row.kind === "message" &&
+    row.phase === "delta" &&
+    row.content === "answer"
+  );
+}
+
 function mergeEventsBounded(
   current: TimelineEvent[],
   updates: TimelineEvent[] | undefined,
@@ -155,7 +167,21 @@ function mergeEventsBounded(
       (event) => event.createdAt,
       (event) => event.rowCursor,
     );
+  } else {
+    // A strictly newer answer chunk cannot complete a turn or supersede
+    // earlier prose. Charge the whole batch against the fullest session so
+    // the bound stays safe even if sessions interleave.
+    const remaining = remainingAnswerCapacity.get(current);
+    if (
+      remaining !== undefined &&
+      updates.length <= remaining &&
+      updates.every((event) => isAnswerChunk(decodeTimelineEvent(event)))
+    ) {
+      remainingAnswerCapacity.set(sorted, remaining - updates.length);
+      return sorted;
+    }
   }
+  let maxAnswerCount = 0;
   const deltaKeptBySession = new Map<string, number>();
   let thinkingKept = 0;
   let traceKept = 0;
@@ -174,19 +200,21 @@ function mergeEventsBounded(
       thinkingKept += 1;
       return thinkingKept <= EVENT_THINKING_LIMIT;
     }
-    if (
-      canonical.kind === "message" &&
-      canonical.phase === "delta" &&
-      canonical.content === "answer"
-    ) {
+    if (isAnswerChunk(canonical)) {
       const kept = (deltaKeptBySession.get(event.sessionId) ?? 0) + 1;
       deltaKeptBySession.set(event.sessionId, kept);
+      maxAnswerCount = Math.max(maxAnswerCount, kept);
       return kept <= EVENT_DELTA_LIMIT;
     }
     protectedKept += 1;
     return protectedKept <= EVENT_PROTECTED_LIMIT;
   });
-  return pruneSupersededDeltas(capped.length === sorted.length ? sorted : capped);
+  const bounded = capped.length === sorted.length ? sorted : capped;
+  const pruned = pruneSupersededDeltas(bounded);
+  if (pruned === bounded && maxAnswerCount < EVENT_DELTA_LIMIT) {
+    remainingAnswerCapacity.set(pruned, EVENT_DELTA_LIMIT - maxAnswerCount);
+  }
+  return pruned;
 }
 
 export function mergeDashboardDelta(

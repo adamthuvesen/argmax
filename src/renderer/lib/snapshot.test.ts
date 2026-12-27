@@ -1,5 +1,6 @@
 // @vitest-environment node
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import * as timeline from "./canonicalTimeline.js";
 import type { DashboardSnapshot, ProjectSummary, TimelineEvent } from "../../shared/types.js";
 import {
   emptySnapshot,
@@ -557,6 +558,75 @@ describe("pruneSupersededDeltas — reference stability", () => {
   // rebuilding a Map and re-sorting. These pin that it stays indistinguishable
   // from the general path, including on the shapes that must reject it.
   // -------------------------------------------------------------------------
+
+  it("classifies only new answer chunks across successive appends to a settled tail", () => {
+    const at = "2026-05-12T15:00:00.000Z";
+    const rows = Array.from({ length: 250 }, (_, i) => event(`d${i}`, "message.delta", at, i));
+    let snapshot = mergeDashboardDelta(emptySnapshot, { events: rows });
+    const decode = vi.spyOn(timeline, "decodeTimelineEvent");
+    try {
+      for (const cursor of [250, 251, 252]) {
+        snapshot = mergeDashboardDelta(snapshot, {
+          events: [event(`d${cursor}`, "message.delta", at, cursor)],
+        });
+      }
+      expect(snapshot.events).toHaveLength(253);
+      expect(decode.mock.calls.map(([row]) => row.id)).toEqual(["d250", "d251", "d252"]);
+    } finally {
+      decode.mockRestore();
+    }
+    const completed = mergeDashboardDelta(snapshot, {
+      events: [event("done", "message.completed", at, 253)],
+    });
+    expect(completed.events.map((row) => row.id)).toEqual(["done"]);
+  });
+
+  it("sweeps unverified history and a late chunk below a completion", () => {
+    const at = "2026-05-12T15:00:00.000Z";
+    const done = event("done", "message.completed", at, 3);
+    const stale = event("stale", "message.delta", at, 1);
+    const live = event("live", "message.delta", at, 4);
+    const first = mergeDashboardDelta(
+      { ...emptySnapshot, events: [done, stale] },
+      { events: [live] },
+    );
+    expect(first.events).toEqual([live, done]);
+    const next = mergeDashboardDelta(first, { events: [event("new", "message.delta", at, 5)] });
+    const late = mergeDashboardDelta(next, { events: [event("late", "message.delta", at, 2)] });
+    expect(late.events).toEqual(next.events);
+  });
+
+  it("charges appended batches against the answer cap without evicting another session", () => {
+    const at = "2026-05-12T15:00:00.000Z";
+    const chunk = (i: number): TimelineEvent => event(`d${i}`, "message.delta", at, i);
+    const other = { ...chunk(0), sessionId: "other" };
+    const base = mergeDashboardDelta(emptySnapshot, {
+      events: [other, ...Array.from({ length: 3998 }, (_, i) => chunk(i + 1))],
+    });
+    const full = mergeDashboardDelta(base, { events: [chunk(3999), chunk(4000)] });
+    const next = mergeDashboardDelta(full, { events: [chunk(4001)] });
+    expect(next.events).toHaveLength(4001);
+    expect(next.events.at(-1)).toBe(other);
+    expect(next.events.at(-2)?.id).toBe("d2");
+    expect(next.events[0]?.id).toBe("d4001");
+  });
+
+  it.each([{ thinking: true }, { traceImported: true }])(
+    "still caps chunks in a separate bucket with %o",
+    (payload) => {
+      const at = "2026-05-12T15:00:00.000Z";
+      const chunk = (i: number): TimelineEvent => ({
+        ...event(`d${i}`, "message.delta", at, i),
+        payload,
+      });
+      const base = mergeDashboardDelta(emptySnapshot, {
+        events: Array.from({ length: 1000 }, (_, i) => chunk(i)),
+      });
+      const next = mergeDashboardDelta(base, { events: [chunk(1000)] });
+      expect(next.events).toHaveLength(1000);
+      expect(next.events.at(-1)?.id).toBe("d1");
+    },
+  );
 
   it("splices a streamed delta ahead of the retained events, newest first", () => {
     const base: DashboardSnapshot = {

@@ -3,12 +3,6 @@ import WebKit
 import XCTest
 @testable import Argmax
 
-/// WKWebView renders in its own WebContent process. Launching a cold one on a
-/// shared CI simulator can take longer than the 5 s these waits used to allow,
-/// which failed the visualization tests at random. A passing run returns as
-/// soon as its condition holds, so only a real hang reaches this ceiling.
-private let webContentLoadCeiling: TimeInterval = 30
-
 final class BridgeRecoveryTests: XCTestCase {
     @MainActor
     func testTranscriptClearsDisconnectedFailureAfterARecoveredPage() async throws {
@@ -217,24 +211,16 @@ final class BridgeRecoveryTests: XCTestCase {
                 onFollowUp: { _ in }, onLink: { _ in }, onControls: { groups = $0 },
                 onPersistenceFailure: { if let error = $0 { XCTFail(error) } }, onFailure: { XCTFail($0) }).id(identity))
         }
-        // A loop that ran out used to fall through silently and fail later on
-        // an unrelated assertion; this names the viewer it was waiting for.
-        @MainActor func waitForViewer(_ phase: String, line: UInt = #line) async throws {
-            let deadline = Date().addingTimeInterval(webContentLoadCeiling)
-            while groups.isEmpty || coordinator?.webView?.isLoading != false {
-                guard Date() < deadline else {
-                    XCTFail("Timed out waiting for the \(phase) viewer. Controls: \(groups.count), loading: \(String(describing: coordinator?.webView?.isLoading))", line: line)
-                    throw BridgeError.disconnected
-                }
-                try await Task.sleep(for: .milliseconds(10))
+        let controller = UIHostingController(rootView: view(value: nil, identity: "first"))
+        let host = try await VisualizationTestWindow(controller)
+        defer { host.close() }
+        @MainActor func waitForViewer(_ phase: String) async throws {
+            try await host.wait(for: "\(phase) viewer",
+                                details: "controls: \(groups.count), loading: \(String(describing: coordinator?.webView?.isLoading))") {
+                guard let viewer = coordinator?.webView else { return false }
+                return viewer.window === host.window && !viewer.isLoading && !groups.isEmpty
             }
         }
-        let controller = UIHostingController(rootView: view(value: nil, identity: "first"))
-        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 400))
-        window.rootViewController = controller
-        controller.view.frame = window.bounds
-        window.makeKeyAndVisible()
-        defer { window.isHidden = true; window.rootViewController = nil }
         try await waitForViewer("first")
         let first = try XCTUnwrap(coordinator)
         XCTAssertFalse(groups.isEmpty)
@@ -299,27 +285,15 @@ final class BridgeRecoveryTests: XCTestCase {
         let card = TranscriptVisualizationCard(sessionID: "s-1", reference: .artifact(artifactID), title: "Chart", summary: "Filter", client: client)
             .environment(\.visualizationSessionID, "s-1")
         let controller = UIHostingController(rootView: card)
-        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 640))
-        window.rootViewController = controller
-        controller.view.frame = window.bounds
-        @MainActor func waitUI(_ phase: String, _ condition: @MainActor () -> Bool, line: UInt = #line) async throws {
-            let deadline = Date().addingTimeInterval(webContentLoadCeiling)
-            while !condition() {
-                controller.view.setNeedsLayout()
-                controller.view.layoutIfNeeded()
-                window.layoutIfNeeded()
-                guard Date() < deadline else {
-                    XCTFail("Timed out waiting for visualization UI phase \(phase). Bounds: \(controller.view.bounds), active: \(pool.active.count), leases: \(pool.leases.count), requests: \(socket.requests.map { $0["channel"] as? String ?? "unknown" }), hierarchy: \(controller.view.subviews.map { String(describing: type(of: $0)) })", line: line)
-                    throw BridgeError.disconnected
-                }
-                try await Task.sleep(for: .milliseconds(10))
-            }
-        }
-        window.makeKeyAndVisible()
+        let host = try await VisualizationTestWindow(controller, height: 640)
         defer {
-            window.isHidden = true
-            window.rootViewController = nil
+            host.close()
             for id in pool.active { pool.release(id) }
+        }
+        @MainActor func waitUI(_ phase: String, _ condition: () -> Bool) async throws {
+            try await host.wait(for: phase,
+                details: "bounds: \(controller.view.bounds), active: \(pool.active.count), leases: \(pool.leases.count), requests: \(socket.requests.map { $0["channel"] as? String ?? "unknown" })",
+                until: condition)
         }
         try await waitUI("first read") { reads().count == 1 }
         let initialResponse = response(filter: 7)
@@ -345,9 +319,6 @@ final class BridgeRecoveryTests: XCTestCase {
         XCTAssertFalse(original === restored)
         let filter = try await restored.evaluateJavaScript("window.openai.widgetState.modelContent.filter") as? Int
         XCTAssertEqual(filter, 19)
-        window.isHidden = true
-        window.rootViewController = nil
-        for id in pool.active { pool.release(id) }
         await client.disconnect()
     }
 

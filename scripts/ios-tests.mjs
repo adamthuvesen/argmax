@@ -103,10 +103,21 @@ function reportFailure(message) {
 }
 
 function testClasses() {
-  return readdirSync(resolve(PROJECT_DIR, "Tests"))
-    .filter((file) => file.endsWith("Tests.swift"))
-    .map((file) => file.replace(/\.swift$/, ""))
+  // Injection needs explicit classes to exclude the performance suite. A file
+  // can define several cases (e.g. ReviewTests.swift) or none.
+  const tests = resolve(PROJECT_DIR, "Tests");
+  const classes = readdirSync(tests, { recursive: true })
+    .filter((file) => file.endsWith(".swift"))
+    .flatMap((file) => {
+      const source = readFileSync(resolve(tests, file), "utf8");
+      return Array.from(
+        source.matchAll(/^\s*(?:final\s+)?class\s+(\w+)\s*:\s*XCTestCase\b/gm),
+        (match) => match[1],
+      );
+    })
     .filter((name) => name !== SKIPPED_CLASS);
+  if (!classes.length) fail("no XCTest classes discovered");
+  return classes;
 }
 
 function coreSimulatorIsCurrent() {
@@ -132,8 +143,13 @@ function runThroughXcodebuild(udid) {
     ]);
   let status = attempt();
   // A launch flake of the simulator, not a test result. Seen on this suite.
-  if (status !== 0 && readFileSync(LOG_PATH, "utf8").includes("failed preflight checks"))
-    status = attempt();
+  if (status !== 0) {
+    const log = readFileSync(LOG_PATH, "utf8");
+    if (log.includes("failed preflight checks") && !/^Test Case /m.test(log)) {
+      console.warn("Simulator preflight failed before any tests started. Retrying launch once.");
+      status = attempt();
+    }
+  }
   return status;
 }
 
@@ -206,7 +222,16 @@ function summarize() {
   const assertions = [
     ...new Set([...log.matchAll(/^.*\.swift:\d+: error: .*$/gm)].map((match) => match[0])),
   ];
-  return { tests: executed?.[1] ?? "?", failed: executed?.[2] ?? "?", failures, assertions };
+  const suite = [
+    ...log.matchAll(/Executed \d+ tests?, with .*? in [\d.]+ \(([\d.]+)\) seconds/g),
+  ].at(-1);
+  return {
+    tests: executed?.[1] ?? "?",
+    failed: executed?.[2] ?? "?",
+    failures,
+    assertions,
+    suiteSeconds: suite?.[1] ?? "?",
+  };
 }
 
 const started = Date.now();
@@ -218,6 +243,7 @@ if (capture("which", ["xcodegen"]).status !== 0)
 if (runLogged("xcodegen", [], { cwd: PROJECT_DIR }) !== 0) reportFailure("xcodegen failed");
 
 const device = testSimulator();
+const buildStarted = Date.now();
 const buildStatus = runLogged(
   "xcodebuild",
   [
@@ -238,13 +264,19 @@ const buildStatus = runLogged(
 if (buildStatus !== 0) reportFailure("the test build failed");
 const builtAt = Date.now();
 
-const status = coreSimulatorIsCurrent()
-  ? runThroughXcodebuild(device.udid)
-  : runThroughInjection(device);
-const { tests, failed, failures, assertions } = summarize();
+const useXcodebuild = coreSimulatorIsCurrent();
+const testStarted = Date.now();
+const status = useXcodebuild ? runThroughXcodebuild(device.udid) : runThroughInjection(device);
+const { tests, failed, failures, assertions, suiteSeconds } = summarize();
 const seconds = (milliseconds) => (milliseconds / 1000).toFixed(0);
-const timing = `build ${seconds(builtAt - started)}s, tests ${seconds(Date.now() - builtAt)}s`;
-if (status !== 0) {
+const finished = Date.now();
+const timing = `build ${seconds(builtAt - started)}s, tests ${seconds(finished - builtAt)}s`;
+console.log(
+  `iOS phases: setup ${seconds(buildStarted - started)}s, build-for-testing ${seconds(builtAt - buildStarted)}s, ` +
+    `simulator check ${seconds(testStarted - builtAt)}s, ${useXcodebuild ? "test-without-building" : "injection"} ${seconds(finished - testStarted)}s (XCTest ${suiteSeconds}s)`,
+);
+if (status === 0 && (tests === "?" || tests === "0")) reportFailure("no completed XCTest cases");
+if (status !== 0 || Number(failed) > 0 || failures.length) {
   for (const name of failures) console.error(`failed: ${name}`);
   for (const line of assertions) console.error(line);
   reportFailure(

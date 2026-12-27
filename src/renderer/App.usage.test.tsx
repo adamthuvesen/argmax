@@ -83,6 +83,24 @@ describe("App usage", () => {
     expect(screen.getByRole("button", { name: "Hacking" })).not.toHaveAttribute("aria-current");
   });
 
+  it("keeps the active Hacking radio checked and focused in both directions", async () => {
+    await openUsage();
+
+    const usage = screen.getByRole("radio", { name: "Usage" });
+    expect(usage).not.toHaveFocus();
+    expect(usage).toBeChecked();
+    usage.focus();
+    fireEvent.click(screen.getByRole("radio", { name: "Activity" }));
+    const activity = await screen.findByRole("radio", { name: "Activity" });
+    expect(activity).toHaveFocus();
+    expect(activity).toBeChecked();
+
+    fireEvent.click(screen.getByRole("radio", { name: "Usage" }));
+    const returned = await screen.findByRole("radio", { name: "Usage" });
+    expect(returned).toHaveFocus();
+    expect(returned).toBeChecked();
+  });
+
   it("asks the backend for the window the user picked and relabels the range", async () => {
     await openUsage();
     expect(usageSummary).toHaveBeenCalledWith(

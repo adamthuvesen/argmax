@@ -1,10 +1,13 @@
 # Activity
 
-The Activity page (sidebar → Hacking, the view it opens on) shows the user's
-own engineering output over the last 24 hours, 7 days, 30 days, 12 months, or
-the current calendar year: commits and lines, a per-repository ledger, a chart,
-a year of contribution days, streaks, working cadence, and the pull requests and
-reviews that went with them.
+Open **Hacking** in the sidebar, then choose **Activity**. With the view switch
+focused, use the arrow keys to move between Usage and Activity. Tab moves to
+the provider or repository picker for the selected view.
+
+Activity shows your engineering output over the last 24 hours, 7 days,
+30 days, 12 months, or the current calendar year. It includes commits and
+lines, a per-repository ledger, a chart, a year of contribution days, streaks,
+working cadence, pull requests and reviews.
 
 It counts the person, not the app. Commits come out of `git log` in every
 registered project's main checkout, on **every branch**, whether Argmax

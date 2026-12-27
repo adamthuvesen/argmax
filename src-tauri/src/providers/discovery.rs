@@ -170,7 +170,11 @@ async fn discover_uncached(provider_id: ProviderId) -> ProviderCapabilityReport 
             let version_isolation = opencode_helper_isolation(provider_id);
             let auth_isolation = opencode_helper_isolation(provider_id);
             tokio::join!(
-                read_version(path, env_from_isolation(version_isolation.as_ref())),
+                probe_output(
+                    path,
+                    &["--version"],
+                    env_from_isolation(version_isolation.as_ref())
+                ),
                 probe_auth(
                     path,
                     definition.status_args,
@@ -267,13 +271,14 @@ async fn resolve_binary(provider_id: ProviderId, binary_name: &str) -> Option<St
     command_output("which", &[binary_name], Vec::new()).await
 }
 
-async fn read_version(binary_path: &str, extra_env: Vec<(String, String)>) -> Option<String> {
-    tokio::time::timeout(
-        PROBE_TIMEOUT,
-        command_output(binary_path, &["--version"], extra_env),
-    )
-    .await
-    .unwrap_or_default()
+pub(super) async fn probe_output(
+    binary_path: &str,
+    args: &[&str],
+    extra_env: Vec<(String, String)>,
+) -> Option<String> {
+    tokio::time::timeout(PROBE_TIMEOUT, command_output(binary_path, args, extra_env))
+        .await
+        .unwrap_or_default()
 }
 
 /// Probe the provider's auth/login status command. Returns `Some(true)` on a
@@ -308,6 +313,7 @@ async fn command_output(
 ) -> Option<String> {
     let env = build_provider_environment(extra_env);
     let output = Command::new(command)
+        .kill_on_drop(true)
         .args(args)
         .env_clear()
         .envs(env)

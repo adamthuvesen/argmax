@@ -82,6 +82,12 @@ automatically. If there are several, choose one in the review dialog.
 Argmax rechecks that association before launching, rather than storing a
 personal environment ID or accepting an environment from another repository.
 
+Before looking up environments, Argmax checks `codex help cloud exec` for
+`--env`, `--branch` and `--attempts`. If the command fails, times out or lacks
+a required option, preparation and launch return `CLOUD_CODEX_UNSUPPORTED`.
+The newer `codex exec --cloud` interface has no verified equivalent for this
+branch selection. Argmax leaves the choice of a different location to you.
+
 Launch runs in an isolated temporary checkout and uses `codex cloud exec --env <id> --branch <branch> --attempts 1`
 with the task brief passed as a positional argument after `--`. Codex resolves
 the branch remotely. The reviewed commit is the verified branch tip at

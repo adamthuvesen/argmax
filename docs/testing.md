@@ -226,6 +226,11 @@ file and symbol references in that guide. Keep both tables in sync.
 `check:changed` at the end of a turn. Add path guidance to
 [feedback-rules.json](../scripts/agent-hooks/feedback-rules.json).
 Clients without hooks still run `npm run check:changed` before finishing.
+Without explicit paths it checks the working tree against the merge base with
+local `main`'s fetched remote `main`, or `origin/main` when tracking is unset.
+It uses local `main` if that remote ref is absent and includes untracked files.
+It does not fetch. If Git cannot find a unique merge base, fetch the missing
+history before retrying. Named checks and the push hook select files separately.
 See [ratchets](#ratchets) before changing an enforcement baseline.
 
 | Rule | Enforced by |

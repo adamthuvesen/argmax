@@ -75,6 +75,7 @@ node scripts/bridge.mjs perf --seconds 300 --output ./argmax-performance.json
 | The CLI starts while the checkpoint runs; the prompt waits for it | `the_prompt_waits_for_the_checkpoint_gate_after_initialize` ([claude_control.rs](../src-tauri/src/providers/claude_control.rs)) |
 | Claude turns skip the post-turn summary call | `every_claude_turn_env_pair_is_in_the_process_env_not_the_settings`, `a_claude_pty_launch_puts_every_turn_env_pair_in_the_process_env` |
 | A chat revisit makes none of the reads it kept | [SessionPane.revisit.test.tsx](../src/renderer/components/SessionPane.revisit.test.tsx) |
+| Refreshing the Files panel with identical paths keeps its tree. A rename between unchanged endpoints replaces it. | [useWorkspaceFileList.test.tsx](../src/renderer/hooks/useWorkspaceFileList.test.tsx) |
 | A single search term ranks 1,100 matching file paths without splitting any path into words. | [paletteSearch.test.ts](../src/renderer/lib/paletteSearch.test.ts) |
 | A long chat mounts its newest 8 items first. Each 8-item fill step renders only the new rows when the transcript and other inputs are unchanged. | [SessionConversation.window.test.tsx](../src/renderer/components/SessionConversation.window.test.tsx) |
 | Git runs the real binary, not Apple's `xcrun` shim | `the_xcrun_shim_on_path_resolves_to_the_real_git` ([git_exec.rs](../src-tauri/crates/argmax-process/src/git_exec.rs)) |

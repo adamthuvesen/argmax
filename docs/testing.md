@@ -95,11 +95,17 @@ compilation for both tests and Clippy and
 omits debug symbols through environment overrides. Local Cargo profiles retain
 their existing debug information.
 
-Each Rust lane caches its dependencies, workspace artifacts, and incremental
-state. Keys include the lane, platform, Cargo manifest and lockfile, toolchain
-file, and workflow. Each successful main build refreshes the cache under its commit
-SHA. A PR with no compatible cache can seed a cache scoped to that PR, which
-allows measuring warm runs before merging the workflow change.
+Each Rust lane caches dependencies, workspace artifacts, and incremental
+state by platform, lane, dependency inputs and workspace contents. Main
+restores the same workspace or the most recent build with matching manifests,
+lockfile, toolchain and Cargo configuration. It saves a new cache only on
+a miss or a workspace change. Renderer-only and docs-only merges can reuse
+the exact cache without another upload.
+
+A PR can also restore an older build for the same platform and lane after a
+dependency change. Only a completely cold PR seeds its own scoped cache.
+Main excludes this broader fallback to keep old dependency versions out of
+successive shared caches. Cache hits never skip Cargo checks or tests.
 
 The dependency audit runs on every pull request and every push to `main`.
 Advisories can appear without a lockfile change, so limiting the PR audit to

@@ -118,7 +118,8 @@ const DRIVES = {
         const row = await until(() => [...document.querySelectorAll(".session-link")].find((el) => el.textContent.includes("Build review studio shell")), "the chat row");
         row.click();
         const main = await until(() => { const t = document.querySelector("main")?.innerText ?? ""; return t.includes("Build the first review studio shell.") && t; }, "the transcript");
-        return { prompt: main.includes("Build the first review studio shell."), check: /npm run tauri:build\\s+PASSED/.test(main), composer: !!document.querySelector('[aria-label="Task prompt"], [aria-label="Message"], .cm-editor') }; })()`,
+        const composer = document.querySelector('[aria-label="Chat prompt"]');
+        return { prompt: main.includes("Build the first review studio shell."), check: /npm run tauri:build\\s+PASSED/.test(main), composer: composer instanceof HTMLTextAreaElement ? !composer.disabled && !composer.readOnly : !!composer?.isContentEditable }; })()`,
       );
       expect(facts.prompt, "the transcript does not show the chat's first prompt");
       expect(facts.check, 'the checks card does not show "npm run tauri:build PASSED"');

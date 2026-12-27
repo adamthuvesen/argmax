@@ -5,7 +5,7 @@
 
    The page is wider than settings because it is a dashboard,
    not a form. It reads top to bottom in one column: a summary
-   band (the total beside the ranked provider tiles), then the
+   band (the total and ranked provider rows), then the
    chart at full width, then the token flow, then one table.
    The chart is the one thing on the page that needs width —
    thirty days squeezed into half a window is a smear — so it
@@ -16,7 +16,7 @@
    ============================================================ */
 
 :root {
-  /* Wider than --settings-measure: a five-tile row and a 30-day chart do not
+  /* Wider than --settings-measure: the provider list and a 30-day chart do not
      fit a form's column. */
   --usage-measure: 1180px;
 }
@@ -187,19 +187,14 @@
   background: var(--panel);
 }
 
-/* The summary band: the total across the top, the provider tiles in one row
-   under it. Both halves get the card's whole width — five tiles beside a
-   display figure left each of them too narrow for a name and a share. */
+/* Use the summary's available width, independent of the sidebar. */
 .usage-summary {
-  gap: var(--space-4);
-  /* The hero's small print flips to the left once it wraps under the figure,
-     which is a question about this card's width and not the window's: the
-     sidebar can be any width. */
   container-type: inline-size;
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: var(--space-4) var(--space-6);
 }
 
-/* A small-caps label that names the block under it: the total, the ranked
-   tiles. Same voice in both places so the band reads as parts of one card. */
 .usage-eyebrow {
   margin: 0;
   font-size: var(--text-2xs);
@@ -207,7 +202,7 @@
   line-height: 1.2;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: var(--muted);
+  color: var(--muted-strong);
 }
 
 /* ---------- Shared series colour tokens ---------- */

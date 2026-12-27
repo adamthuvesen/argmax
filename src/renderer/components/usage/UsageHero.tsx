@@ -17,16 +17,16 @@ import {
 
 /** Where the headline number comes from, said plainly under it. */
 function provenance(costSource: UsageCostSource, metric: UsageMetric): string {
-  if (metric === "tokens") return "processed tokens";
+  if (metric === "tokens") return "Processed tokens";
   switch (costSource) {
     case "provider_reported":
-      return "reported by the provider CLIs";
+      return "Reported by the provider CLIs";
     case "estimated":
-      return "estimated from Cursor chat transcripts";
+      return "Estimated from Cursor chat transcripts";
     case "unpriced":
-      return "no list price for these models";
+      return "No list price for these models";
     case "mixed":
-      return "part reported, part list price";
+      return "Part reported, part list price";
     default:
       return "API estimate at list price";
   }
@@ -50,7 +50,7 @@ const DELTA_WORD: Record<UsageDelta["direction"], string> = {
  * more this month than last is not an error state, and painting it in
  * `--rose` would be the page moralising about the user's own bill.
  */
-function UsageDeltaChip({ delta }: { delta: UsageDelta }): JSX.Element {
+function UsageDeltaLabel({ delta }: { delta: UsageDelta }): JSX.Element {
   return (
     <span
       className="usage-hero-delta"
@@ -75,7 +75,7 @@ export function UsageHero({
 }: {
   summary: UsageSummary;
   metric: UsageMetric;
-  /** How this window compares with the one before it; omitted is no chip. */
+  /** How this window compares with the one before it; absent without enough history. */
   delta?: UsageDelta | null;
   onShowAll: () => void;
 }): JSX.Element {
@@ -84,6 +84,9 @@ export function UsageHero({
   const sessions = formatCount(summary.sessions);
   const narrowed: ProviderId | null = summary.provider ?? null;
   const allEstimated = isEstimatedProvider(narrowed);
+  const source = allEstimated
+    ? "Estimated from Cursor chat transcripts"
+    : provenance(summary.costSource, metric);
   // Only said when the estimate is a part of the figure; a Cursor-only
   // figure already reads ≈ and says where it comes from.
   const estimatedPart = metric === "cost" ? summary.estimatedCostUsd : summary.estimatedTokens;
@@ -108,53 +111,33 @@ export function UsageHero({
           <p className="usage-hero-figure" aria-labelledby={eyebrowId}>
             {approximately(formatMetric(total, metric), allEstimated)}
           </p>
-          {delta ? <UsageDeltaChip delta={delta} /> : null}
+          {delta ? <UsageDeltaLabel delta={delta} /> : null}
         </div>
       </div>
-      {/* The small print sets beside the figure rather than under it: three
-          stacked lines of it were the tallest thing on a page whose point is
-          the chart. */}
       <div className="usage-hero-meta">
         <p className="usage-hero-sub">
           {narrowed ? (
-            <span
-              className="usage-hero-clause usage-hero-scope usage-series"
-              data-provider={narrowed}
-            >
+            <span className="usage-hero-scope usage-series" data-provider={narrowed}>
               <span className="usage-series-dot" aria-hidden="true" />
               {providerLabel(narrowed)}
             </span>
           ) : null}
-          <span className="usage-hero-clause">
-            {narrowed ? (
-              <span className="usage-dot-sep" aria-hidden="true">
-                ·{" "}
-              </span>
-            ) : null}
+          <span>
             {sessions} {summary.sessions === 1 ? "session" : "sessions"}
+            {!narrowed ? ` · ${source}` : null}
           </span>
-          <span className="usage-hero-clause">
-            <span className="usage-dot-sep" aria-hidden="true">
-              ·{" "}
-            </span>
-            {allEstimated
-              ? "estimated from Cursor chat transcripts"
-              : provenance(summary.costSource, metric)}
-          </span>
-          {!allEstimated && estimatedPart > 0 ? (
-            <span className="usage-hero-clause">
-              <span className="usage-dot-sep" aria-hidden="true">
-                ·{" "}
-              </span>
-              {`≈${formatMetric(estimatedPart, metric)} estimated for Cursor`}
-            </span>
-          ) : null}
           {narrowed ? (
             <button type="button" className="usage-hero-show-all" onClick={onShowAll}>
               Show all
             </button>
           ) : null}
         </p>
+        {narrowed ? <p className="usage-hero-note">{source}</p> : null}
+        {!allEstimated && estimatedPart > 0 ? (
+          <p className="usage-hero-note">
+            {`≈${formatMetric(estimatedPart, metric)} estimated for Cursor`}
+          </p>
+        ) : null}
         {insight.length > 0 ? <p className="usage-hero-insight">{insight.join(" · ")}</p> : null}
         {/* The last line is always present, and always says the thing that
             qualifies the figure beside it. Dropping it in one metric made the

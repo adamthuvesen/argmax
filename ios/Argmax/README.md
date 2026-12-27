@@ -34,6 +34,13 @@ for the boundary and maintenance tradeoff.
 - `Sources/Transcript/TranscriptScreen.swift` connects the transcript to the
   existing composer, review routes, and chat actions.
 
+On the iPhone, **Needs you** filters the list to sessions reporting an
+approval or question. Approvals come first, oldest first within each group.
+This filter includes pinned and delegated chats and can open an older session
+in a shared checkout. The transcript checks the request with the host. The
+filter never resolves it. Going back keeps the filter open. Tap **All chats**
+to restore your groups and pins.
+
 The transcript opens at the bottom. When the remote response budget splits
 history into pages, the store accumulates them before publishing the rows so
 the screen opens on the latest messages. Live output follows the bottom until

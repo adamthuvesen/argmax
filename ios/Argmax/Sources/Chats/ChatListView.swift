@@ -31,6 +31,7 @@ struct ChatListView: View {
     /// The one-time row settle. False for exactly one frame after the first
     /// rows arrive.
     @State private var settled = false
+    @State private var showingDecisions = false
     /// Stable session ids connect each visible row to the transcript it
     /// opens. The system owns the animation and its interactive reversal.
     @Namespace private var chatTransitions
@@ -246,11 +247,28 @@ struct ChatListView: View {
         // are worth having. Everything it would otherwise draw — background,
         // separators, cell insets, selection — is turned off below.
         List {
-            arcsSection
-            section("Pinned", id: "pinned", rows: store.sections.pinned, from: 0)
-            section("Priority", id: "priority", rows: store.sections.priority, from: store.sections.pinned.count)
-            ForEach(store.dateGroups) { group in
-                section(group.label, id: group.id, rows: group.rows, from: store.sections.pinned.count + store.sections.priority.count)
+            if showingDecisions || !store.sections.decisions.isEmpty {
+                ChatAttentionFilter(
+                    requests: store.sections.decisions,
+                    focused: showingDecisions,
+                    saved: store.connection != .live || store.isCachedSnapshot || store.loadFailure != nil,
+                    toggle: { showingDecisions.toggle() }
+                )
+                .plainRow()
+            }
+            if showingDecisions {
+                ForEach(store.sections.decisions, id: \.session.id) { row in
+                    ChatDecisionRow(row: row, now: store.now) { path.append(row) }
+                        .matchedTransitionSource(id: row.session.id, in: chatTransitions)
+                        .plainRow()
+                }
+            } else {
+                arcsSection
+                section("Pinned", id: "pinned", rows: store.sections.pinned, from: 0)
+                section("Priority", id: "priority", rows: store.sections.priority, from: store.sections.pinned.count)
+                ForEach(store.dateGroups) { group in
+                    section(group.label, id: group.id, rows: group.rows, from: store.sections.pinned.count + store.sections.priority.count)
+                }
             }
             // The last row needs somewhere to end, and the home indicator is
             // not it.

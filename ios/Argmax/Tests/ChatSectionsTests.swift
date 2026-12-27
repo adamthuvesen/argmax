@@ -5,6 +5,63 @@ import XCTest
 /// `src/renderer/mobile/MobileApp.tsx` and `src/renderer/lib/priority.ts`.
 /// A row lives in exactly one section, and these pin which one.
 final class ChatSectionsTests: XCTestCase {
+    func testDecisionsOpenTheirOwnSessionsWithoutMovingPinsOrClearingOnRead() {
+        let snapshot = DashboardSnapshot(
+            workspaces: [
+                makeWorkspace(id: "pin", pinned: true, priorityDismissedAt: "2026-09-11T00:00:00.000Z"),
+                makeWorkspace(id: "question"),
+                makeWorkspace(id: "finished")
+            ],
+            sessions: [
+                makeSession(id: "recent-peer", workspaceId: "pin", lastActivityAt: "2026-09-11T00:00:00.000Z"),
+                makeSession(id: "ask", workspaceId: "question", attention: .questionAsked),
+                makeSession(id: "done", workspaceId: "finished", attention: .reviewReady),
+                makeSession(id: "older", workspaceId: "pin", attention: .approvalNeeded),
+                makeSession(id: "first", workspaceId: "pin", attention: .approvalNeeded,
+                            attentionChangedAt: "2026-09-09T01:00:00.000Z")
+            ]
+        )
+        let before = groupChatRows(snapshot: snapshot, now: testNow)
+        XCTAssertEqual(before.pinned.map(\.session.id), ["recent-peer"])
+        XCTAssertEqual(before.decisions.map(\.session.id), ["first", "older", "ask"])
+        let read = groupChatRows(snapshot: snapshot, now: testNow.addingTimeInterval(3600), unreadWorkspaceIDs: [])
+        XCTAssertEqual(read.decisions, before.decisions)
+        let updated = mergeDashboardDelta(snapshot, DashboardDelta(
+            sessions: [makeSession(id: "first", workspaceId: "pin", attention: .normal)],
+            removedSessionIds: ["ask"]
+        ))
+        XCTAssertEqual(groupChatRows(snapshot: updated, now: testNow).decisions.map(\.session.id), ["older"])
+    }
+
+    func testDelegatedRequestsAreReachableButClosedAndMissingWorkspacesStayOut() {
+        let snapshot = DashboardSnapshot(
+            workspaces: [
+                makeWorkspace(id: "parent"), makeWorkspace(id: "child"),
+                makeWorkspace(id: "gone", state: .archived), makeWorkspace(id: "kept", state: .kept),
+                makeWorkspace(id: "closing", state: .archiving), makeWorkspace(id: "popup", kind: .popup)
+            ],
+            sessions: [
+                makeSession(id: "parent", workspaceId: "parent"),
+                makeSession(id: "child", workspaceId: "child", attention: .questionAsked,
+                            launchKind: "multitask", launchedBySessionId: "parent")
+            ] + ["gone", "kept", "closing", "popup", "missing"].map {
+                makeSession(id: $0, workspaceId: $0, attention: .approvalNeeded)
+            }
+        )
+        let rows = groupChatRows(snapshot: snapshot, now: testNow)
+        XCTAssertEqual(rows.decisions.map(\.session.id), ["child"])
+        XCTAssertFalse((rows.chats + rows.priority + rows.pinned).contains { $0.session.id == "child" })
+    }
+
+    func testNoDecisionForOrdinaryActivityOrAPendingCheck() {
+        let workspace = makeWorkspace(id: "current", prState: "OPEN", prActivityAt: "2026-09-10T12:00:00.000Z")
+        let sessions = [AttentionState.normal, .reviewReady, .blocked, .failed].enumerated().map {
+            makeSession(id: String($0.offset), workspaceId: "current", attention: $0.element)
+        }
+        let snapshot = DashboardSnapshot(workspaces: [workspace], sessions: sessions)
+        XCTAssertTrue(groupChatRows(snapshot: snapshot, now: testNow).decisions.isEmpty)
+    }
+
     func testAWorkspaceWithNoChatIsNotARow() {
         // Tapping it would resolve nothing; the launcher's connection-lost
         // path can strand exactly such a workspace.

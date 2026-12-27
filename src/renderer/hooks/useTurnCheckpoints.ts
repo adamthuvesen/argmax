@@ -1,3 +1,4 @@
+import { useCallback } from "react";
 import { useBridgeQuery } from "../data/useBridgeQuery.js";
 import { objectValue, stringValue } from "../../shared/typeGuards.js";
 
@@ -31,11 +32,13 @@ export function useTurnCheckpoints(
     retain: true,
   });
 
+  const refresh = useCallback(() => void refetch(), [refetch]);
+
   // A checkout with no readable checkpoints simply offers no revert. The
   // failure is not kept, so the next mount reads again.
   return {
     checkpointIds: workspaceId === undefined ? NO_CHECKPOINTS : (data ?? NO_CHECKPOINTS),
-    refresh: () => void refetch(),
+    refresh,
   };
 }
 

@@ -1,8 +1,8 @@
 import { arrayValue, objectValue, stringValue } from "../../shared/typeGuards.js";
 import type { TerminateSessionOptions } from "../hooks/useSessionCommands.js";
-import type { RenderItem } from "../lib/foldConversation.js";
+import type { TimelineEvent } from "../../shared/types.js";
 
-export type UserMessageAttachment = {
+type UserMessageAttachment = {
   filePath: string;
   mimeType: string;
 };
@@ -36,10 +36,8 @@ export async function sendAfterTerminate(
   }
 }
 
-export function parseUserMessageAttachments(
-  item: Extract<RenderItem, { kind: "user-message" }>,
-): UserMessageAttachment[] {
-  const rawAttachments = arrayValue(item.event.payload.attachments) ?? [];
+export function parseUserMessageAttachments(event: TimelineEvent): UserMessageAttachment[] {
+  const rawAttachments = arrayValue(event.payload.attachments) ?? [];
   return rawAttachments
     .map((entry) => {
       const obj = objectValue(entry);

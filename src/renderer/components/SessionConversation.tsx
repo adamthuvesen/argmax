@@ -108,7 +108,7 @@ import { MultitaskGroup, type MultitaskLive } from "./MultitaskGroup.js";
 import { dismissMultitask, readDismissedMultitasks } from "../lib/multitaskDismissals.js";
 import { recordChatCue, type ChatCueReason } from "../lib/chatCueLog.js";
 import { uuidV4 } from "../lib/uuid.js";
-import { parseUserMessageAttachments, sendAfterTerminate } from "./sessionConversationHelpers.js";
+import { sendAfterTerminate } from "./sessionConversationHelpers.js";
 import {
   SessionConversationTurn,
   SessionConversationUserMessage,
@@ -653,6 +653,12 @@ export function SessionConversation({
     session?.state,
     workspace?.lastActivityAt,
   );
+  // A fresh callback per row defeats the turn memo on every window fill step.
+  const handleReverted = useCallback(() => {
+    refreshCheckpoints();
+    review.workspaceFiles.refreshList();
+    review.openChangesPanel();
+  }, [refreshCheckpoints, review]);
   // A turn whose before-turn checkpoint failed carries the reason on its own
   // user message, keyed the same way `checkpointIds` is. Without this the
   // Revert control simply never appeared for that turn, which reads as the
@@ -1750,7 +1756,6 @@ export function SessionConversation({
                         <SessionConversationUserMessage
                           key={item.event.id}
                           event={item.event}
-                          attachments={parseUserMessageAttachments(item)}
                           isTurnAnchor={item.event.id === lastTurnPromptId}
                           onOpenSession={onOpenSession}
                         />
@@ -1789,11 +1794,7 @@ export function SessionConversation({
                         onForkSession={onForkSession}
                         revertCheckpointIds={checkpointIds}
                         revertCheckpointUnavailable={checkpointUnavailable}
-                        onReverted={() => {
-                          refreshCheckpoints();
-                          review.workspaceFiles.refreshList();
-                          review.openChangesPanel();
-                        }}
+                        onReverted={handleReverted}
                         defaultToolCallsDisplay={defaultToolCallsDisplay}
                         defaultToolCallGroupsExpanded={defaultToolCallGroupsExpanded}
                         thinkingDisplay={thinkingDisplay}

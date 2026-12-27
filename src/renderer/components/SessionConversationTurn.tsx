@@ -47,10 +47,7 @@ import { TurnBlock, type TurnBodyChild } from "./TurnBlock.js";
 import { TurnRevert } from "./TurnRevert.js";
 import { StreamingMarkdown } from "./StreamingMarkdown.js";
 import { WebLink } from "./WebLink.js";
-import {
-  parseUserMessageAttachments,
-  type UserMessageAttachment,
-} from "./sessionConversationHelpers.js";
+import { parseUserMessageAttachments } from "./sessionConversationHelpers.js";
 import type { FileChipOpenOptions } from "./FileChip.js";
 import { ALWAYS_FOLLOWING, type TranscriptFollow } from "../hooks/useConversationScroll.js";
 
@@ -442,13 +439,7 @@ function SessionConversationTurnInner({
     createdAt: event.createdAt,
     sortAt: event.createdAt,
     sortPriority: -1,
-    node: (
-      <SessionConversationUserMessage
-        key={event.id}
-        event={event}
-        attachments={parseUserMessageAttachments({ kind: "user-message", event })}
-      />
-    ),
+    node: <SessionConversationUserMessage key={event.id} event={event} />,
   }));
   const sortedChildren = [...assistantChildren, ...toolChildren, ...steerChildren].sort((a, b) => {
     const cmp = a.sortAt.localeCompare(b.sortAt);
@@ -623,10 +614,8 @@ function SessionConversationTurnInner({
   );
 }
 
-// Memoized so a render of the parent SessionConversation (e.g. a composer
-// keystroke, or a delta for a different turn) only re-renders turns whose props
-// actually changed. Default shallow comparison is sufficient because every prop
-// is referentially stable across a parent render that didn't touch this turn.
+// The window grows above mounted turns without changing their props. A new
+// timeline snapshot still supplies fresh turn items from the fold.
 export const SessionConversationTurn = memo(SessionConversationTurnInner);
 
 /**
@@ -740,14 +729,12 @@ function readMessageIsSteer(payload: unknown): boolean {
 }
 
 /** User-message row from a render item (not a turn). */
-export function SessionConversationUserMessage({
+function SessionConversationUserMessageInner({
   event,
-  attachments,
   isTurnAnchor = false,
   onOpenSession,
 }: {
   event: Extract<RenderItem, { kind: "user-message" }>["event"];
-  attachments: UserMessageAttachment[];
   isTurnAnchor?: boolean;
   /** Focuses another session's chat, for a message that came from one. Absent
    *  on hosts with no way to reach a second chat, which leaves the header's
@@ -776,6 +763,7 @@ export function SessionConversationUserMessage({
       </div>
     );
   }
+  const attachments = parseUserMessageAttachments(event);
   let displayMessage = event.message;
   for (const a of attachments) {
     displayMessage = displayMessage.split(`@${a.filePath}`).join("");
@@ -865,3 +853,7 @@ export function SessionConversationUserMessage({
     </div>
   );
 }
+
+// Parse attachments inside the memo so each fill step passes the original event
+// instead of a newly allocated array for every prompt already on screen.
+export const SessionConversationUserMessage = memo(SessionConversationUserMessageInner);

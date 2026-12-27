@@ -1,5 +1,7 @@
 import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import * as turnView from "../lib/sessionTurnView.js";
+import * as helpers from "./sessionConversationHelpers.js";
 import type { TimelineEvent } from "../../shared/types.js";
 import {
   baseSession,
@@ -69,6 +71,7 @@ describe("SessionConversation — render window", () => {
   });
   afterEach(() => {
     cleanup();
+    vi.restoreAllMocks();
     vi.useRealTimers();
   });
 
@@ -104,6 +107,21 @@ describe("SessionConversation — render window", () => {
     expect(screen.getByText("answer 0")).toBeTruthy();
     expect(screen.getAllByText(/^answer \d+$/)).toHaveLength(60);
     expect(screen.queryByRole("button", { name: /Show earlier messages/ })).toBeNull();
+  });
+
+  it("renders only the new prompts and replies on each window fill step", async () => {
+    renderConversation(baseSession(), longTranscript(60));
+    expect(screen.getAllByTestId("turn-block")).toHaveLength(4);
+
+    // Each helper runs once in its row's render. Growing above the reader
+    // should leave the previously mounted rows alone.
+    const prompts = vi.spyOn(helpers, "parseUserMessageAttachments");
+    const replies = vi.spyOn(turnView, "lastThinkingGroupId");
+    for (let step = 1; step <= 3; step += 1) {
+      await act(() => vi.advanceTimersByTimeAsync(FILL_STEP_MS));
+      expect(screen.getAllByTestId("turn-block")).toHaveLength(4 + 4 * step);
+      expect([prompts.mock.calls.length, replies.mock.calls.length]).toEqual([4 * step, 4 * step]);
+    }
   });
 
   it("offers Show earlier only for items outside the full window while it fills", () => {

@@ -75,7 +75,10 @@ so spaces and non-ASCII filenames cannot hide a change. Documentation-only
 changes run the static checks and skip the language lanes. An unclassified path runs both language lanes until it is
 deliberately classified.
 
-CI runs the same lanes with the same path filter. CI also runs `npm audit` and
+CI compares the pull request event's base and head commits from their merge
+base, so a concurrent push to the target branch cannot change the comparison.
+A missing, ambiguous or empty diff runs every lane, as does a push to main.
+CI also runs `npm audit` and
 `cargo audit`, because advisories change without a code change and need network.
 Never bypass the hook with `--no-verify`; if a lane is wrong for the change,
 fix the filters in `precheck.mjs` and `.github/workflows/ci.yml`.

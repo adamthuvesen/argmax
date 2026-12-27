@@ -234,7 +234,14 @@ struct TranscriptDeparture {
     init?(sessionID: String?, last: MobileTranscriptRow?) {
         guard let sessionID, let last else { return nil }
         self.sessionID = sessionID
-        lastID = last.id
+        // Grouping can move a thought or tool into a differently named
+        // activity row. The underlying item survives that change.
+        switch last {
+        case .item(let item): lastID = item.id
+        case .activity(let items):
+            guard let id = items.last?.id else { return nil }
+            lastID = id
+        }
         if case .item(.assistant(let reply)) = last {
             replyBytes = reply.text.utf8.count
         } else {
@@ -253,7 +260,12 @@ struct TranscriptDeparture {
                 return "Reply updated"
             }
             // A reloaded or cleared history can have an entirely new tail.
-            guard rows.dropLast().lastIndex(where: { $0.id == lastID }) != nil else { return nil }
+            guard rows.dropLast().reversed().contains(where: { row in
+                switch row {
+                case .item(let item): return item.id == lastID
+                case .activity(let items): return items.contains { $0.id == lastID }
+                }
+            }) else { return nil }
             return "New reply"
         default:
             return nil

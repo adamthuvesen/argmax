@@ -80,16 +80,42 @@ export interface PaletteHit {
 
 /** Lower is better. Fuzzy order breaks ties, preserving recency for equal hits. */
 export function searchMatchRank(text: string, rawQuery: string): number {
-  const value = text.toLocaleLowerCase().trim();
+  return rankForQuery(rawQuery)(text);
+}
+
+const wordSeparator = /[\s/\\._-]+/u;
+
+// A broad prefix can match thousands of files. Normalize the query once and
+// check word boundaries at the literal matches instead of splitting every path.
+function rankForQuery(rawQuery: string): (text: string) => number {
   const query = rawQuery.toLocaleLowerCase().trim();
-  if (value === query) return 0;
-  if (value.startsWith(query)) return 1;
-  const words = value.split(/[\s/\\._-]+/u);
-  if (words.some((word) => word === query)) return 2;
   const terms = query.split(/\s+/u);
-  if (terms.every((term) => words.some((word) => word.startsWith(term)))) return 3;
-  if (value.includes(query)) return 4;
-  return 5;
+  const singleWord = !wordSeparator.test(query);
+  return (text) => {
+    const value = text.toLocaleLowerCase().trim();
+    if (value === query) return 0;
+    if (value.startsWith(query)) return 1;
+    if (terms.length > 1) {
+      const words = value.split(wordSeparator);
+      if (terms.every((term) => words.some((word) => word.startsWith(term)))) return 3;
+      return value.includes(query) ? 4 : 5;
+    }
+
+    let index = value.indexOf(query);
+    if (index < 0) return 5;
+    // A separator inside a single term (e.g. "src/") rules out a word match.
+    if (!singleWord) return 4;
+    let rank = 4;
+    while (index >= 0) {
+      const end = index + query.length;
+      if (wordSeparator.test(value.charAt(index - 1))) {
+        if (end === value.length || wordSeparator.test(value.charAt(end))) return 2;
+        rank = 3; // A later whole word still wins over this prefix.
+      }
+      index = value.indexOf(query, end);
+    }
+    return rank;
+  };
 }
 
 // Single-error typo tolerance (one substitution/transposition/insertion/deletion
@@ -144,20 +170,14 @@ export function searchFilePaths(
   if (!idxs) return [];
   const ranked = info && order?.length ? order.map((index) => info.idx[index]) : idxs;
   const pathQuery = /[/\\]/u.test(query);
+  const rank = rankForQuery(query);
   return ranked
     .map((index) => {
       const path = paths[index];
+      if (pathQuery) return { path, rank: rank(path) - preference(path) };
       const name = path.slice(Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\")) + 1);
-      const nameRank = searchMatchRank(name, query);
-      return {
-        path,
-        rank:
-          (pathQuery
-            ? searchMatchRank(path, query)
-            : nameRank < 5
-              ? nameRank
-              : 6 + searchMatchRank(path, query)) - preference(path),
-      };
+      const nameRank = rank(name);
+      return { path, rank: (nameRank < 5 ? nameRank : 6 + rank(path)) - preference(path) };
     })
     .sort((left, right) => left.rank - right.rank)
     .slice(0, limit)
@@ -238,6 +258,7 @@ function rankBy(
   // keeps the info pass cheap on large haystacks.
   const [idxs, info, order] = fuzzy.search(haystack, needle, 1, 1000);
   if (!idxs) return [];
+  const rank = rankForQuery(needle);
   if (!info || !order) {
     // Large sets and out-of-order terms can skip uFuzzy's detail pass.
     // Highlight literal terms without guessing the position of a typo match.
@@ -253,7 +274,7 @@ function rankBy(
           item: items[idx],
           labelRanges: field === "label" ? ranges : null,
           subtitleRanges: field === "subtitle" ? ranges : null,
-          matchRank: searchMatchRank(haystack[idx], needle) + offset,
+          matchRank: rank(haystack[idx]) + offset,
         };
       })
       .sort((left, right) => left.matchRank - right.matchRank);
@@ -265,7 +286,7 @@ function rankBy(
     const ranges = info.ranges[infoIdx] ?? EMPTY_RANGES;
     hits.push({
       item: items[itemIdx],
-      matchRank: searchMatchRank(haystack[itemIdx], needle) + offset,
+      matchRank: rank(haystack[itemIdx]) + offset,
       labelRanges: field === "label" ? ranges : null,
       subtitleRanges: field === "subtitle" ? ranges : null,
     });

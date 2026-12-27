@@ -148,7 +148,8 @@ struct TranscriptApprovalCard: View {
                 }
             }
 
-            if let workingDirectory = approval.workingDirectory, !workingDirectory.isEmpty {
+            if let workingDirectory = approval.workingDirectory, !workingDirectory.isEmpty,
+               !(typeSize.isAccessibilitySize && location != nil && isPending) {
                 Label {
                     Text(workingDirectory).typeStyle(.caption, mono: true)
                 } icon: {
@@ -225,44 +226,47 @@ struct TranscriptApprovalCard: View {
     // The full-size request can exceed the transcript viewport on its own.
     // Keep the risk and choices together while the reader inspects the details.
     private func review(_ location: ApprovalLocation) -> some View {
-        NavigationStack {
-            VStack(spacing: 0) {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: Spacing.gutter) {
-                        detail("Command", approval.command, mono: true)
-                        if let directory = approval.workingDirectory, !directory.isEmpty {
-                            detail("Directory", directory, mono: true)
-                        }
-                        detail("Chat", location.title)
-                        detail("Workspace", location.checkout)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .screenGutter()
-                    .padding(.vertical, Spacing.row)
+        VStack(spacing: 0) {
+            ScreenHeader(title: "Review") {
+                Button { reviewing = false } label: {
+                    Image(systemName: "xmark")
+                        .typeSymbol(.body, weight: .medium)
+                        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                        .foregroundStyle(Theme.ink)
+                        .frame(width: 44, height: 44)
+                        .contentShape(.rect)
                 }
-                Divider()
-                VStack(spacing: Spacing.snug) {
-                    if canReviewLive {
-                        risk
-                        decisionButtons
-                    } else {
-                        Text("Reconnect to your Mac to respond.")
-                            .typeStyle(.footnote)
+                .accessibilityLabel("Close")
+                .disabled(submitting != nil)
+            }
+            .padding(.top, Spacing.row)
+            ScrollView {
+                VStack(alignment: .leading, spacing: Spacing.gutter) {
+                    detail("Command", approval.command, mono: true)
+                    if let directory = approval.workingDirectory, !directory.isEmpty {
+                        detail("Directory", directory, mono: true)
                     }
+                    detail("Chat", location.title)
+                    detail("Workspace", location.checkout)
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .screenGutter()
                 .padding(.vertical, Spacing.row)
             }
-            .background(Theme.ground)
-            .navigationTitle("Review request")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Close", systemImage: "xmark") { reviewing = false }
-                        .disabled(submitting != nil)
+            Divider()
+            VStack(spacing: Spacing.snug) {
+                if canReviewLive {
+                    risk
+                    decisionButtons
+                } else {
+                    Text("Reconnect to your Mac to respond.")
+                        .typeStyle(.footnote)
                 }
             }
+            .screenGutter()
+            .padding(.vertical, Spacing.row)
         }
+        .background(Theme.ground)
         .interactiveDismissDisabled(submitting != nil)
         .alert("Could not send response", isPresented: Binding(
             get: { failure != nil }, set: { if !$0 { failure = nil } }
@@ -275,7 +279,7 @@ struct TranscriptApprovalCard: View {
 
     private func detail(_ name: String, _ value: String, mono: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: Spacing.tight) {
-            Text(name).typeMeta()
+            Text(name).typeStyle(.footnote, ink: Theme.mutedStrong)
             Text(value).typeStyle(.footnote, mono: mono)
                 .foregroundStyle(Theme.ink)
                 .fixedSize(horizontal: false, vertical: true)

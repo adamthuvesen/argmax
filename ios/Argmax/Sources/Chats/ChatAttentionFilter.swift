@@ -22,34 +22,46 @@ struct ChatAttentionFilter: View {
     var body: some View {
         Button(action: toggle) {
             HStack(spacing: Spacing.row) {
-                Image(systemName: focused ? "list.bullet" : "tray.full")
-                    .typeSymbol(.body, weight: .semibold)
-                    .foregroundStyle(Theme.ink)
-                    .frame(width: Spacing.glyphColumn, height: Spacing.glyphColumn)
-                    .background(Theme.raised, in: Circle())
-                    .accessibilityHidden(true)
+                if !focused {
+                    Image(systemName: "tray.full")
+                        .typeSymbol(.body, weight: .medium)
+                        .foregroundStyle(Theme.ink)
+                        .frame(minWidth: Spacing.gutter)
+                        .accessibilityHidden(true)
+                }
                 VStack(alignment: .leading, spacing: Spacing.tight) {
-                    Text(focused ? "All chats" : "Needs you")
+                    Text("Needs you")
                         .typeStyle(.headline, ink: Theme.ink)
+                        .fixedSize(horizontal: false, vertical: true)
                     Text(summary)
                         .typeStyle(.subheadline, ink: Theme.mutedStrong)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)
-                Image(systemName: focused ? "xmark" : "chevron.forward")
-                    .typeSymbol(.caption, weight: .semibold)
-                    .foregroundStyle(Theme.mutedStrong)
-                    .accessibilityHidden(true)
+                if focused {
+                    Text("All chats")
+                        .typeStyle(.subheadline, weight: .semibold, ink: Theme.sage)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .layoutPriority(1)
+                } else {
+                    Image(systemName: "chevron.forward")
+                        .typeSymbol(.caption, weight: .semibold)
+                        .foregroundStyle(Theme.mutedStrong)
+                        .accessibilityHidden(true)
+                }
             }
-            .padding(Spacing.row)
-            .background(Theme.inset, in: RoundedRectangle(cornerRadius: Radius.card))
+            .frame(minHeight: 44)
             .contentShape(.rect)
         }
         .buttonStyle(RowPress())
+        .multilineTextAlignment(.leading)
         .accessibilityIdentifier("needs-you")
         .accessibilityHint(focused ? "Show all chats" : "Show only chats waiting for your response")
         .screenGutter()
-        .padding(.vertical, Spacing.snug)
+        // Align with the first section heading and clear the reconnect strip
+        // without moving the rows when the connection changes.
+        .padding(.top, Spacing.section)
+        .padding(.bottom, focused ? Spacing.row : Spacing.tight)
     }
 }
 
@@ -66,12 +78,13 @@ struct ChatDecisionRow: View {
         return formatter
     }()
 
-    private var source: String {
+    private var status: String {
+        let kind = approval ? "Approval" : "Question"
         let provider = ProviderMark.displayName(row.session.provider)
         guard let date = parseWireTimestamp(row.session.attentionChangedAt ?? row.session.lastActivityAt) else {
-            return provider
+            return "\(kind) · \(provider)"
         }
-        return "\(provider) · \(Self.elapsed.localizedString(for: date, relativeTo: now))"
+        return "\(kind) · \(provider) · \(Self.elapsed.localizedString(for: date, relativeTo: now))"
     }
 
     private var context: String {
@@ -87,11 +100,10 @@ struct ChatDecisionRow: View {
                 Image(systemName: approval ? "checkmark.shield" : "questionmark.bubble")
                     .typeSymbol(.body, weight: .medium)
                     .foregroundStyle(approval ? Theme.amber : Theme.sage)
-                    .frame(width: Spacing.glyphColumn, height: Spacing.glyphColumn)
-                    .background((approval ? Theme.amber : Theme.sage).opacity(0.12), in: Circle())
+                    .frame(minWidth: Spacing.gutter)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: Spacing.tight) {
-                    Text(approval ? "Approval needed" : "Question")
+                    Text(status)
                         .typeStyle(.caption, weight: .semibold, ink: Theme.mutedStrong)
                     Text(row.workspace.taskLabel)
                         .typeRowTitle()
@@ -100,21 +112,16 @@ struct ChatDecisionRow: View {
                         .typeStyle(.subheadline, ink: Theme.mutedStrong)
                         .lineLimit(2)
                         .truncationMode(.middle)
-                    Text(source)
-                        .typeStyle(.caption, ink: Theme.mutedStrong)
                 }
                 .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
-                Image(systemName: "chevron.forward")
-                    .typeSymbol(.caption, weight: .semibold)
-                    .foregroundStyle(Theme.muted)
-                    .accessibilityHidden(true)
             }
             .padding(.vertical, Spacing.row)
             .screenGutter()
             .contentShape(.rect)
         }
         .buttonStyle(RowPress())
+        .multilineTextAlignment(.leading)
         .accessibilityIdentifier("decision-\(row.session.id)")
         .accessibilityHint("Open chat to review the request")
     }

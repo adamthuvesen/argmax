@@ -268,7 +268,35 @@ jobs:
 
       - run: brew install xcodegen
 
+      - name: Identify the compiler and simulator SDK
+        id: xcode
+        run: |
+          build=$(xcodebuild -version | awk '/Build version/ { print $3 }')
+          sdk=$(xcrun --sdk iphonesimulator --show-sdk-build-version)
+          test -n "$build"
+          test -n "$sdk"
+          echo "platform=$ImageVersion-$build-$sdk" >> "$GITHUB_OUTPUT"
+
+      # Only the compiler's content-addressed store. Recreate the project,
+      # resolve packages, build, link and run XCTest even on an exact hit.
+      - id: ios-cache
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: node_modules/.cache/ios-tests/CompilerCache
+          key: ios-compiler-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.xcode.outputs.platform }}-${{ hashFiles('ios/Argmax/project.yml', 'ios/Argmax/**/*.swift') }}
+          restore-keys: |
+            ios-compiler-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.xcode.outputs.platform }}-
+
       - run: npm run test:ios
+        env:
+          ARGMAX_IOS_COMPILER_CACHE: "1"
+
+      # Refresh changed snapshots on main. Seed a PR only on a complete miss.
+      - if: ${{ (github.ref == 'refs/heads/main' && steps.ios-cache.outputs.cache-hit != 'true') || steps.ios-cache.outputs.cache-matched-key == '' }}
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: node_modules/.cache/ios-tests/CompilerCache
+          key: ${{ steps.ios-cache.outputs.cache-primary-key }}
 
   dependency-audit:
     name: dependency audit

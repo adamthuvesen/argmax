@@ -14,6 +14,7 @@ import {
   closeSync,
   existsSync,
   mkdirSync,
+  mkdtempSync,
   openSync,
   readFileSync,
   readdirSync,
@@ -234,6 +235,72 @@ function summarize() {
   };
 }
 
+// Timing only. Diagnostic formats vary by Xcode, so never use these logs to
+// decide whether the build or suite passed. Print durations, not app output.
+function reportTimings(log, testStarted, finished) {
+  const seconds = (ms) => (ms / 1000).toFixed(1);
+  const remarks = [
+    ...log.matchAll(/^note: Replay cache (hit|miss) \(in target .* from project '([^']+)'/gm),
+  ];
+  const packages = remarks.filter((match) => match[2] !== "Argmax");
+  const hits = (matches) => matches.filter((match) => match[1] === "hit").length;
+  const fetches = log.match(/^Fetching from .+$/gm) ?? [];
+  const cached = fetches.filter((line) => line.endsWith("(cached)")).length;
+  console.log(
+    `iOS compiler cache: ${hits(remarks)}/${remarks.length} hits (${hits(packages)}/${packages.length} package hits), ${cached}/${fetches.length} package fetches marked cached`,
+  );
+  const suite = log.match(/^Test Suite '.+' started at (\d{4}-\d\d-\d\d) (\d\d:\d\d:\d\d\.\d+)/m);
+  const end = log.matchAll(
+    /^Test Suite '.+' (?:passed|failed) at (\d{4}-\d\d-\d\d) (\d\d:\d\d:\d\d\.\d+)/gm,
+  );
+  const last = [...end].at(-1);
+  if (!suite || !last) return;
+  const first = Date.parse(`${suite[1]}T${suite[2]}`);
+  const done = Date.parse(`${last[1]}T${last[2]}`);
+  console.log(
+    `iOS first suite after ${seconds(first - testStarted)}s, teardown ${seconds(finished - done)}s`,
+  );
+
+  const result = log.match(
+    /Test session results, code coverage, and logs:\s+([^\n]+\.xcresult)/,
+  )?.[1];
+  if (!result) return;
+  const output = mkdtempSync(resolve(CACHE_DIR, "diagnostics-"));
+  try {
+    const info = spawnSync(
+      "xcrun",
+      ["xcresulttool", "export", "diagnostics", "--path", result, "--output-path", output],
+      { timeout: 15000, stdio: "ignore" },
+    );
+    if (info.status !== 0) return;
+    const session = readdirSync(output, { recursive: true }).find((file) =>
+      file.includes("/Session-ArgmaxTests-"),
+    );
+    if (!session) return;
+    const lines = readFileSync(resolve(output, session), "utf8").split("\n");
+    function at(label) {
+      const line = lines.find((l) => l.includes(label) && l.includes(" xcodebuild["));
+      return Date.parse(`${suite[1]}T${line?.slice(0, 12)}`);
+    }
+    const install = at("Installing app at path:");
+    const installed = at("Installed app at path:");
+    const launched = at("Launched app with identifier:");
+    if (
+      testStarted <= install &&
+      install <= installed &&
+      installed <= launched &&
+      launched <= first
+    ) {
+      console.log(
+        `iOS pre-install ${seconds(install - testStarted)}s, install ${seconds(installed - install)}s, launch ${seconds(launched - installed)}s, app readiness ${seconds(first - launched)}s`,
+      );
+    }
+  } finally {
+    rmSync(output, { recursive: true, force: true });
+  }
+}
+
+const useCompilerCache = process.env.ARGMAX_IOS_COMPILER_CACHE === "1";
 const started = Date.now();
 mkdirSync(CACHE_DIR, { recursive: true });
 rmSync(LOG_PATH, { force: true });
@@ -258,6 +325,13 @@ const buildStatus = runLogged(
     DERIVED_DATA,
     // A simulator needs no signature, and CI has no team to sign with.
     "CODE_SIGNING_ALLOWED=NO",
+    ...(useCompilerCache
+      ? [
+          "COMPILATION_CACHE_ENABLE_CACHING=YES",
+          "COMPILATION_CACHE_ENABLE_DIAGNOSTIC_REMARKS=YES",
+          `COMPILATION_CACHE_CAS_PATH=${resolve(CACHE_DIR, "CompilerCache")}`,
+        ]
+      : []),
   ],
   { cwd: PROJECT_DIR },
 );
@@ -270,6 +344,13 @@ const status = useXcodebuild ? runThroughXcodebuild(device.udid) : runThroughInj
 const { tests, failed, failures, assertions, suiteSeconds } = summarize();
 const seconds = (milliseconds) => (milliseconds / 1000).toFixed(0);
 const finished = Date.now();
+if (useCompilerCache) {
+  try {
+    reportTimings(readFileSync(LOG_PATH, "utf8"), testStarted, finished);
+  } catch {
+    console.warn("iOS timing diagnostics unavailable");
+  }
+}
 const timing = `build ${seconds(builtAt - started)}s, tests ${seconds(finished - builtAt)}s`;
 console.log(
   `iOS phases: setup ${seconds(buildStarted - started)}s, build-for-testing ${seconds(builtAt - buildStarted)}s, ` +

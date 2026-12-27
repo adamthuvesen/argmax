@@ -49,7 +49,7 @@ struct NativeTranscriptView: View {
     }
 
     var body: some View {
-        let isLive = transcript.phase == .ready && transcript.connection == .live && !transcript.showingCachedContent
+        let isLive = transcript.isLive
         let allRows = allRows
         let rowIDs = allRows.map(\.id)
         let openingCount = rowWindow.isOpening ? TranscriptRowWindow.openingCount(allRows) : nil

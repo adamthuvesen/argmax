@@ -84,6 +84,11 @@ struct ApprovalLocation: Equatable, Sendable {
     let sessionID: String
     let title: String
     let checkout: String
+
+    @MainActor
+    func canRespond(in transcript: TranscriptStore) -> Bool {
+        transcript.sessionID == sessionID && transcript.isLive
+    }
 }
 
 extension EnvironmentValues {
@@ -201,7 +206,7 @@ struct TranscriptApprovalCard: View {
         let actions = typeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(spacing: Spacing.snug))
             : AnyLayout(HStackLayout(spacing: Spacing.snug))
-        actions {
+        return actions {
             QuietButton(title: submitting == .rejected ? "Rejecting…" : "Reject") {
                 resolve(.rejected)
             }

@@ -175,8 +175,7 @@ struct TranscriptInteractiveRow: View {
                 TranscriptApprovalCard(
                     approval: approval,
                     location: approvalLocation,
-                    canReviewLive: transcript.connection == .live && transcript.phase == .ready
-                        && !transcript.showingCachedContent && approvalLocation?.sessionID == transcript.sessionID
+                    canReviewLive: approvalLocation?.canRespond(in: transcript) == true
                 ) { resolution in
                     let resolved = await actions.resolveApproval(id: approval.id, resolution: resolution)
                     if resolved { await transcript.reload() }

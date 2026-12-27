@@ -80,6 +80,7 @@ export const VERIFICATION_CURSOR_SUBAGENT = Object.freeze({
 });
 
 export const VERIFICATION_BARRIERS = Object.freeze({
+  detachedHost: "detached-host",
   chatResumeStream: "chat-resume-stream",
   chatResumeTool: "chat-resume-tool",
   sessionMoveScheduled: "session-move-scheduled",
@@ -92,6 +93,10 @@ export const VERIFICATION_FORK_CHILD_CONVERSATION_ID =
 export const VERIFICATION_FORK_MERGE_MARKER = "Argmax fork merge ";
 
 export const VERIFICATION_SCENARIOS = Object.freeze({
+  detachedHost: {
+    prompt: "[argmax-verification:detached-host]",
+    visibleText: "Created host-result.txt after disconnect.",
+  },
   chatResumeFirst: {
     prompt: "[argmax-verification:chat-resume:first]",
     visibleText: "Verification first turn complete.",
@@ -1428,6 +1433,16 @@ async function runForkHold(prompt) {
 // quote earlier turns, so the more specific signature is matched first.
 function workflowTurn(prompt) {
   const scenarios = VERIFICATION_SCENARIOS;
+  if (prompt.includes(scenarios.detachedHost.prompt)) {
+    return async () => {
+      if (!process.env.ARGMAX_VERIFICATION_CONTROL_DIR)
+        throw new Error("Missing host fixture controls");
+      await waitAtBarrier(VERIFICATION_BARRIERS.detachedHost);
+      const text = scenarios.detachedHost.visibleText;
+      await writeFile("host-result.txt", text, { flag: "wx" });
+      await runQuickTurn(prompt, text);
+    };
+  }
   if (prompt.includes(VERIFICATION_FORK_MERGE_MARKER)) {
     return () => runQuickTurn(prompt, scenarios.forkMerge.visibleText);
   }

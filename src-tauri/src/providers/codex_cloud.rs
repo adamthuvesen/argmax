@@ -327,11 +327,33 @@ fn valid_task_id(value: &str) -> bool {
 }
 
 pub async fn binary_path(discovery: &super::discovery::ProviderDiscovery) -> ArgmaxResult<String> {
-    discovery
+    let path = discovery
         .discover(ProviderId::Codex)
         .await
         .binary_path
-        .ok_or_else(|| ArgmaxError::service("CLOUD_CODEX_NOT_INSTALLED", "Codex is not installed."))
+        .ok_or_else(|| {
+            ArgmaxError::service("CLOUD_CODEX_NOT_INSTALLED", "Codex is not installed.")
+        })?;
+    require_cloud_exec(&path).await?;
+    Ok(path)
+}
+
+// Preparation and launch both resolve the CLI before looking up environments.
+// `exec --cloud` cannot substitute for the reviewed branch handoff.
+async fn require_cloud_exec(binary: &str) -> ArgmaxResult<()> {
+    let help = super::discovery::probe_output(binary, &["help", "cloud", "exec"], Vec::new()).await;
+    if help.as_deref().is_some_and(|text| {
+        text.contains("cloud exec")
+            && ["--env", "--branch", "--attempts"]
+                .iter()
+                .all(|flag| text.split_whitespace().any(|word| word == *flag))
+    }) {
+        return Ok(());
+    }
+    Err(ArgmaxError::service(
+        "CLOUD_CODEX_UNSUPPORTED",
+        "Argmax could not verify that this Codex CLI supports cloud exec with a selected branch. No task was sent. Start a local Codex chat or open Codex Cloud manually.",
+    ))
 }
 
 pub fn environment_is_current(environments: &[CloudEnvironment], environment_id: &str) -> bool {
@@ -348,6 +370,41 @@ mod tests {
     };
 
     use super::*;
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn cloud_probe_requires_success_and_branch_selection_before_environment_lookup() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let directory = tempfile::tempdir().unwrap();
+        let binary = directory.path().join("codex");
+        let supported =
+            "Usage: codex cloud exec [OPTIONS]\n--env <ID> --branch <BRANCH> --attempts <N>";
+        for (help, exit, expected) in [
+            (supported, 0, true),
+            (supported, 2, false),
+            ("Usage: codex exec --cloud --env <ID>", 0, false),
+            (
+                "Usage: codex cloud exec --env <ID> --attempts <N>",
+                0,
+                false,
+            ),
+            ("unrecognized subcommand cloud", 2, false),
+        ] {
+            std::fs::write(&binary, format!(
+                "#!/bin/sh\n[ \"$*\" = 'help cloud exec' ] || exit 99\nprintf '%s\\n' '{help}'\nexit {exit}\n"
+            )).unwrap();
+            std::fs::set_permissions(&binary, std::fs::Permissions::from_mode(0o700)).unwrap();
+            let result = require_cloud_exec(binary.to_str().unwrap()).await;
+            if expected {
+                result.unwrap();
+            } else {
+                assert!(
+                    matches!(result, Err(ArgmaxError::ServiceError { sub_code, .. }) if sub_code == "CLOUD_CODEX_UNSUPPORTED")
+                );
+            }
+        }
+    }
 
     #[test]
     fn parses_only_codex_task_links() {

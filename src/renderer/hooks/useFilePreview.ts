@@ -175,6 +175,7 @@ export function useFilePreview(args: {
   sourceId: string | null;
   sourceKind: ReviewSourceKind | null;
   dispatch: ReviewIpcDispatch | null;
+  onSaved?: () => void;
   canEdit: boolean;
   mode: ReviewPanelMode;
   isPanelOpen: boolean;
@@ -183,7 +184,7 @@ export function useFilePreview(args: {
   // navigation reopens the files it showed. Null keeps tabs in memory only.
   storageKey?: string | null;
 }): WorkspaceFilesState & { resetForSourceChange: () => void } {
-  const { sourceId, sourceKind, dispatch, canEdit, mode, isPanelOpen, rootPath } = args;
+  const { sourceId, sourceKind, dispatch, onSaved, canEdit, mode, isPanelOpen, rootPath } = args;
   const storageKey = args.storageKey ?? null;
 
   const dispatchRef = useRef<ReviewIpcDispatch | null>(dispatch);
@@ -603,6 +604,9 @@ export function useFilePreview(args: {
           return "saved";
         }
         const result = await writePromise;
+        // An acknowledged write can change the diff without changing the file
+        // count, even if the tab closed while the write was in flight.
+        if (result.ok === "true" && sourceGeneration.current === generation) onSaved?.();
         if (
           sourceGeneration.current !== generation ||
           workspaceTabLifetimes.current.get(filePath) !== tabLifetime ||
@@ -645,7 +649,7 @@ export function useFilePreview(args: {
         return "error";
       }
     },
-    [updateTab],
+    [onSaved, updateTab],
   );
 
   const saveFilePath = useCallback(

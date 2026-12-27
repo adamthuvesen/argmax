@@ -776,6 +776,7 @@ export function useReviewState(
     sourceId,
     sourceKind,
     dispatch,
+    onSaved: reviewDiff.refreshChanges,
     canEdit,
     mode: layout.modes.includes("files") ? "files" : mode,
     isPanelOpen,

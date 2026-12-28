@@ -195,10 +195,10 @@ describe("SessionConversation — streaming & composer", () => {
     fireEvent.click(screen.getByRole("button", { name: "Chat model" }));
     fireEvent.click(
       within(screen.getByRole("listbox", { name: "Chat model" })).getByRole("button", {
-        name: "GPT-6.1 Sol",
+        name: "GPT-6.2 Sol",
       }),
     );
-    expect(screen.getByRole("button", { name: "Chat model" }).textContent).toContain("GPT-6.1 Sol");
+    expect(screen.getByRole("button", { name: "Chat model" }).textContent).toContain("GPT-6.2 Sol");
 
     // Parent rebuilds the SessionSummary object on every dashboard delta. A new
     // object reference with the same id, even one carrying a server-side model
@@ -224,7 +224,7 @@ describe("SessionConversation — streaming & composer", () => {
       />,
     );
 
-    expect(screen.getByRole("button", { name: "Chat model" }).textContent).toContain("GPT-6.1 Sol");
+    expect(screen.getByRole("button", { name: "Chat model" }).textContent).toContain("GPT-6.2 Sol");
     window.localStorage.removeItem("argmax.sessionModel.session-a");
   });
 
@@ -1473,7 +1473,7 @@ describe("SessionConversation — streaming & composer", () => {
     {
       currentProvider: "claude",
       currentModel: { modelLabel: "Sonnet 5.5", modelId: "claude-sonnet-5-5" },
-      switchedModel: "GPT-5.6 Terra",
+      switchedModel: "GPT-6.1 Terra",
       switchedProvider: "codex",
       dialogName: "Switch this chat to Codex",
     },

@@ -6,6 +6,7 @@ import {
   contextWindowForModel,
   costOf,
   effortForModel,
+  isPickerModel,
   MODEL_PRICING,
   normalizeModelId,
   PROVIDER_MODEL_DEFAULTS,
@@ -20,6 +21,30 @@ const million: UsageCounts = { input: 1_000_000, output: 0, cacheRead: 0, cacheW
 
 afterEach(() => {
   vi.restoreAllMocks();
+});
+
+describe("OpenCode picker", () => {
+  const choices = [
+    ["openrouter/deepseek/deepseek-v4.1-flash-1214", 1_048_576, 0.3, ["low", "high", "max"]],
+    ["openrouter/moonshotai/kimi-k3.1-pro", 1_000_000, 2.0, ["low", "high", "max"]],
+    ["openrouter/mistralai/mistral-5-flash", 1_048_576, 0.105, ["low", "high", "max"]],
+    ["openrouter/z-ai/glm-5.4", 1_048_576, 1.4, ["low", "high", "max"]],
+    ["openrouter/qwen/qwen4-35b-a3b", 1_048_576, 0.06, ["low", "high", "xhigh"]],
+    ["openrouter/mistralai/mistral-5-nano", 1_048_576, 0.0525, ["low", "high", "max"]],
+  ] as const;
+
+  it("offers only the six current choices", () => {
+    expect(PROVIDER_MODELS.opencode.filter(isPickerModel).map((row) => row.modelId)).toEqual(
+      choices.map(([id]) => id),
+    );
+  });
+
+  it.each(choices)("pins %s across both gateways", (id, context, price, efforts) => {
+    expect(resolveModelId("opencode", id)).toBe(id);
+    expect(contextWindowForModel(id)).toBe(context);
+    expect(costOf(million, id)).toBeCloseTo(price, 6);
+    expect(reasoningEffortsForModel("opencode", id)).toEqual(efforts);
+  });
 });
 
 describe("pinned provider models", () => {
@@ -58,12 +83,12 @@ describe("PROVIDER_MODEL_DEFAULTS", () => {
   // DEFAULT_REASONING_EFFORT via modelDefaultForProvider when unset here.
   it("matches the documented launch defaults", () => {
     expect(PROVIDER_MODEL_DEFAULTS.claude).toMatchObject({
-      modelId: "claude-opus-5-5",
+      modelId: "claude-opus-5-6",
       supportsReasoningEffort: true,
     });
     expect(PROVIDER_MODEL_DEFAULTS.claude.reasoningEffort).toBeUndefined();
     expect(PROVIDER_MODEL_DEFAULTS.codex).toMatchObject({
-      modelId: "gpt-6.1-sol",
+      modelId: "gpt-6.2-sol",
       supportsReasoningEffort: true,
     });
     expect(PROVIDER_MODEL_DEFAULTS.codex.reasoningEffort).toBeUndefined();
@@ -72,7 +97,7 @@ describe("PROVIDER_MODEL_DEFAULTS", () => {
       supportsReasoningEffort: true,
     });
     expect(PROVIDER_MODEL_DEFAULTS.opencode).toMatchObject({
-      modelId: "openrouter/z-ai/glm-5.3-flash",
+      modelId: "openrouter/deepseek/deepseek-v4.1-flash-1214",
       supportsReasoningEffort: true,
       reasoningEffort: "high",
     });

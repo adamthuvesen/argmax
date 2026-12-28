@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { isPickerModel, resolveModelId } from "../../shared/providerModels.js";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   DEFAULT_EFFORT_KEY,
@@ -54,15 +55,51 @@ describe("launch model preference", () => {
     expect(window.localStorage.getItem(LAUNCH_MODEL_KEY)).toBe(saved);
   });
 
-  it("follows a stored GPT-6 Sol pick onto GPT-6.1 Sol", () => {
+  it.each([
+    [
+      "opencode",
+      "openrouter/deepseek/deepseek-v4.1-flash-1017",
+      "openrouter/deepseek/deepseek-v4.1-flash-1214",
+    ],
+    ["opencode", "openrouter/moonshotai/kimi-k3", "openrouter/moonshotai/kimi-k3.1-pro"],
+    ["opencode", "openrouter/z-ai/glm-5.3", "openrouter/z-ai/glm-5.4"],
+    ["opencode", "openrouter/qwen/qwen3.8-max-0902", "openrouter/qwen/qwen4-35b-a3b"],
+    ["opencode", "openrouter/qwen/qwen3.8-flash", "openrouter/qwen/qwen4-35b-a3b"],
+    ["claude", "claude-fable-5-1", "claude-fable-5-2"],
+    ["claude", "claude-opus-5-5", "claude-opus-5-6"],
+    ["codex", "gpt-6-astra", "gpt-6.3-astra"],
+    ["codex", "gpt-6.2-astra", "gpt-6.3-astra"],
+    ["codex", "gpt-6.1-sol", "gpt-6.2-sol"],
+    ["codex", "gpt-5.6-sol", "gpt-6.2-sol"],
+    ["codex", "gpt-5.6-terra", "gpt-6.1-terra"],
+    ["codex", "gpt-5.6-luna", "gpt-6-luna"],
+    ["cursor", "claude-opus-5-5-medium", "claude-opus-5-6-medium"],
+    ["cursor", "gpt-5.6-sol-medium", "gpt-6.2-sol-medium"],
+    ["cursor", "gpt-5.6-terra-medium", "gpt-6.1-terra-medium"],
+    ["cursor", "gpt-5.6-luna-medium", "gpt-6-luna-medium"],
+  ] as const)("updates only new picks for %s %s", (provider, modelId, latest) => {
+    const saved = JSON.stringify({ provider, modelId });
+    window.localStorage.setItem(LAUNCH_MODEL_KEY, saved);
+    window.localStorage.setItem(
+      LAUNCH_MODEL_RECENCY_KEY,
+      JSON.stringify([provider + ":" + modelId]),
+    );
+    expect(readStoredLaunchModel()).toMatchObject({ provider, modelId: latest });
+    expect(readLaunchModelRecency()).toEqual([provider + ":" + latest]);
+    expect(window.localStorage.getItem(LAUNCH_MODEL_KEY)).toBe(saved);
+    expect(isPickerModel({ modelId })).toBe(false);
+    expect(resolveModelId(provider, modelId)).toBe(modelId);
+  });
+
+  it("follows a stored GPT-6 Sol pick onto GPT-6.2 Sol", () => {
     window.localStorage.setItem(
       LAUNCH_MODEL_KEY,
       JSON.stringify({ provider: "codex", modelId: "gpt-6-sol" }),
     );
     expect(readStoredLaunchModel()).toMatchObject({
       provider: "codex",
-      label: "GPT-6.1 Sol",
-      modelId: "gpt-6.1-sol",
+      label: "GPT-6.2 Sol",
+      modelId: "gpt-6.2-sol",
     });
   });
 
@@ -108,9 +145,7 @@ describe("launch model preference", () => {
   });
 
   it("clamps onto the discrete variant lists when Medium is missing too", () => {
-    // OpenCode variant lists are discrete: GLM-5.3-Flash has no medium, and
-    // Qwen3.8 Flash has only high and max. A default effort must land on a real variant, not
-    // ride through to the adapter as-is.
+    // Neither GLM nor Qwen offers Medium on the new variants.
     const stored = (modelId: string): string | undefined => {
       window.localStorage.setItem(
         LAUNCH_MODEL_KEY,
@@ -119,8 +154,27 @@ describe("launch model preference", () => {
       return readStoredLaunchModel()?.reasoningEffort;
     };
 
-    expect(stored("openrouter/z-ai/glm-5.3-flash")).toBe("low");
-    expect(stored("openrouter/qwen/qwen3.8-flash")).toBe("high");
+    expect(stored("openrouter/z-ai/glm-5.4")).toBe("low");
+    expect(stored("openrouter/qwen/qwen3.8-flash")).toBe("low");
+  });
+
+  it.each([
+    "openrouter/z-ai/glm-5.3-flash",
+    "openrouter/meta/muse-spark-1.3-contributor",
+    "openrouter/meta/muse-wonder",
+    "openrouter/deepseek/deepseek-v4-pro-0813",
+  ])("keeps a displaced %s preference on OpenCode", (modelId) => {
+    persistDefaultEffort("max");
+    window.localStorage.setItem(
+      LAUNCH_MODEL_KEY,
+      JSON.stringify({ provider: "opencode", modelId }),
+    );
+    expect(readStoredLaunchModel()).toMatchObject({
+      provider: "opencode",
+      modelId: "openrouter/deepseek/deepseek-v4.1-flash-1214",
+      reasoningEffort: "max",
+    });
+    expect(resolveModelId("opencode", modelId)).toBe(modelId);
   });
 
   it("keeps the stored default when a model can only offer a fallback", () => {
@@ -158,7 +212,7 @@ describe("launch model preference", () => {
       reasoningEffort: "medium",
     });
 
-    expect(readLaunchModelRecency()).toEqual(["codex:gpt-5.6-sol", "claude:claude-opus-5-5"]);
+    expect(readLaunchModelRecency()).toEqual(["codex:gpt-6.2-sol", "claude:claude-opus-5-6"]);
     expect(window.localStorage.getItem(LAUNCH_MODEL_RECENCY_KEY)).toContain("codex:gpt-5.6-sol");
   });
 });

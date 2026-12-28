@@ -391,6 +391,60 @@ pub static CATALOGUE_MODELS: &[CatalogueModel] = &[
     },
     CatalogueModel {
         provider: ProviderId::Opencode,
+        model_id: "openrouter/deepseek/deepseek-v4.1-flash-1214",
+        label: Some("DeepSeek V4.1 Flash 1214"),
+        efforts: &[ReasoningEffort::Low, ReasoningEffort::High, ReasoningEffort::Max],
+        supports_fast_mode: false,
+        fast_mode_model_id: None,
+        context_window: Some(1048576),
+    },
+    CatalogueModel {
+        provider: ProviderId::Opencode,
+        model_id: "openrouter/moonshotai/kimi-k3.1-pro",
+        label: Some("Kimi K3.1 Pro"),
+        efforts: &[ReasoningEffort::Low, ReasoningEffort::High, ReasoningEffort::Max],
+        supports_fast_mode: false,
+        fast_mode_model_id: None,
+        context_window: Some(1000000),
+    },
+    CatalogueModel {
+        provider: ProviderId::Opencode,
+        model_id: "openrouter/mistralai/mistral-5-flash",
+        label: Some("Mistral 5 Flash"),
+        efforts: &[ReasoningEffort::Low, ReasoningEffort::High, ReasoningEffort::Max],
+        supports_fast_mode: false,
+        fast_mode_model_id: None,
+        context_window: Some(1048576),
+    },
+    CatalogueModel {
+        provider: ProviderId::Opencode,
+        model_id: "openrouter/z-ai/glm-5.4",
+        label: Some("GLM-5.4"),
+        efforts: &[ReasoningEffort::Low, ReasoningEffort::High, ReasoningEffort::Max],
+        supports_fast_mode: false,
+        fast_mode_model_id: None,
+        context_window: Some(1048576),
+    },
+    CatalogueModel {
+        provider: ProviderId::Opencode,
+        model_id: "openrouter/qwen/qwen4-35b-a3b",
+        label: Some("Qwen4 35B A3B"),
+        efforts: &[ReasoningEffort::Low, ReasoningEffort::High, ReasoningEffort::Xhigh],
+        supports_fast_mode: false,
+        fast_mode_model_id: None,
+        context_window: Some(1048576),
+    },
+    CatalogueModel {
+        provider: ProviderId::Opencode,
+        model_id: "openrouter/mistralai/mistral-5-nano",
+        label: Some("Mistral 5 Nano"),
+        efforts: &[ReasoningEffort::Low, ReasoningEffort::High, ReasoningEffort::Max],
+        supports_fast_mode: false,
+        fast_mode_model_id: None,
+        context_window: Some(1048576),
+    },
+    CatalogueModel {
+        provider: ProviderId::Opencode,
         model_id: "openrouter/z-ai/glm-5.3-flash",
         label: Some("GLM-5.3-Flash"),
         efforts: &[ReasoningEffort::Low, ReasoningEffort::High, ReasoningEffort::Max],
@@ -510,6 +564,10 @@ pub static SUCCESSOR_MODEL_IDS: &[(ProviderId, &str, &str)] = &[
 
 /// OpenRouter model part to Vercel AI Gateway slug, where the two differ.
 pub static VERCEL_SLUGS: &[(&str, &str)] = &[
+    ("mistralai/mistral-5-flash", "mistral/mistral-5-flash"),
+    ("z-ai/glm-5.4", "zai/glm-5.4"),
+    ("qwen/qwen4-35b-a3b", "alibaba/qwen4-35b-a3b"),
+    ("mistralai/mistral-5-nano", "mistral/mistral-5-nano"),
     ("z-ai/glm-5.3-flash", "zai/glm-5.3-flash"),
     ("z-ai/glm-5.3", "zai/glm-5.3"),
     ("qwen/qwen3.8-max-0902", "alibaba/qwen3.8-max-0902"),
@@ -520,13 +578,13 @@ pub static VERCEL_SLUGS: &[(&str, &str)] = &[
 pub fn provider_defaults(provider: ProviderId) -> ProviderDefaults {
     match provider {
         ProviderId::Claude => ProviderDefaults {
-            model_label: "Opus 5.5",
-            model_id: "claude-opus-5-5",
+            model_label: "Opus 5.6",
+            model_id: "claude-opus-5-6",
             reasoning_effort: Some("medium"),
         },
         ProviderId::Codex => ProviderDefaults {
-            model_label: "GPT-6.1 Sol",
-            model_id: "gpt-6.1-sol",
+            model_label: "GPT-6.2 Sol",
+            model_id: "gpt-6.2-sol",
             reasoning_effort: Some("medium"),
         },
         ProviderId::Cursor => ProviderDefaults {
@@ -535,8 +593,8 @@ pub fn provider_defaults(provider: ProviderId) -> ProviderDefaults {
             reasoning_effort: Some("medium"),
         },
         ProviderId::Opencode => ProviderDefaults {
-            model_label: "GLM-5.3-Flash",
-            model_id: "openrouter/z-ai/glm-5.3-flash",
+            model_label: "DeepSeek V4.1 Flash 1214",
+            model_id: "openrouter/deepseek/deepseek-v4.1-flash-1214",
             reasoning_effort: Some("high"),
         },
         ProviderId::Grok => ProviderDefaults {

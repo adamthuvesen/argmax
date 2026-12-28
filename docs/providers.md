@@ -763,6 +763,10 @@ Chat launches run over Agent Client Protocol (ACP) against a pooled `cursor-agen
 
 ## OpenCode
 
+The server integration uses the OpenCode 1.x session and event API.
+[OpenCode 2 changes the server API](https://opencode.ai/docs/migrate-v1).
+A model appearing in the 2.x CLI does not establish chat compatibility.
+
 OpenCode chats use a dedicated authenticated localhost `opencode serve` process. Argmax subscribes to SSE before submitting the prompt and responds to native permissions through HTTP. Requests carry the workspace directory. The `run --format json` argument builder remains for restricted helper flows.
 - **File changes:** `edit` sends `filePath`, `oldString`, and `newString`. `write` sends `filePath` and `content`. The renderer builds an inline diff from those values and includes the path in the changed-files card. Replacement strings are snippets, so their synthetic diff hides line numbers rather than claiming the change starts at line 1.
 - **Plan mode stays off.** `OPENCODE_EXPERIMENTAL_PLAN_MODE=true` (honored only for client `cli`) adds `plan_exit` and no other tool: OpenCode 1.18.32 has no `plan_enter` tool, and Argmax never selects the `plan` agent. OpenCode's defaults deny `plan_exit` outside that agent, but Argmax's inline `permission` override (`allow` / `ask`) re-allows it for `build`. Verified live: the build agent calls it, and its Yes/No question arrives through the question card. A Yes then injects a synthetic "The plan at .opencode/plans/<file>.md has been approved... Execute the plan" message pointing at a file that was never written, and the agent spends the turn searching for it.
@@ -770,7 +774,7 @@ OpenCode chats use a dedicated authenticated localhost `opencode serve` process.
 - **Every model runs through the selected gateway.** Settings → Agents → OpenCode gateway picks OpenRouter (the default) or Vercel AI Gateway; the choice lives in `ui_state` (`opencode.gateway`) and is mirrored in memory at startup so one-shot helpers and the Usage page read it without a database handle. The picker offers only `openrouter/<vendor>/<model>` ids, and that stays the stored spelling whatever the gateway: chats, pricing and routing never fork on it. `OpencodeGateway::route` maps an id at launch, to `openrouter` unchanged or to `vercel` with Vercel's slug (`VERCEL_SLUGS` lists the ones that differ: `zai/`, `alibaba/qwen…`, `meta/muse-wonder-1.0`). One launch reads the gateway once, so the server's config, the prompt and any steer name the same gateway even if Settings changes mid-turn.
 - **Gateway keys are optional and live in the Keychain.** A key saved in Settings (services `Argmax OpenRouter API key` and `Argmax Vercel AI Gateway API key`, account per profile, through the shared `util::keychain` helper the Jev key uses) is proved with one authenticated read (OpenRouter's `/api/v1/key`, Vercel's `/v1/credits`) and then sent as `provider.<gateway>.options.apiKey` in the server's inline config, which OpenCode prefers to its own auth. A Keychain that cannot be read fails the launch (a helper call is skipped) rather than falling back to another credential. Without a saved key, OpenCode's own login for that gateway is used (`opencode auth login`; `OPENROUTER_API_KEY` or `AI_GATEWAY_API_KEY` also work). The inline config is in the server's environment, so the agent's own shell commands inherit it, as they can already read OpenCode's `auth.json`. The OpenCode Zen free models and OpenCode Go were retired on 2026-10-04, and MiniMax M2.7 (pinned to Groq) on 2026-10-15, with no compatibility kept: their ids are unpriced, and usage recorded on them shows as unpriced. `opencode_variant_args` matches each full model id, because the effort ladders differ by model. On Vercel the Qwen models take Vercel's ladder (low, medium, xhigh) through `opencode_variant_args_on`, so the picker's High and Max clamp down onto it. The CLI's `minimal` variant on Qwen3.8 Max, Muse Spark, and Muse Wonder has no rung on Argmax's ladder.
 - **OpenCode's `cost` is not the bill for OpenRouter models.** OpenCode prices a turn from the OpenRouter catalog, which lists the cheapest rate for each field across all hosts. No host charges that combination. Two test turns reported $0.005 and billed $0.097. `opencode_cost_is_billed` in [pricing.rs](../src-tauri/src/providers/pricing.rs) ignores that figure for `openrouter/` ids. The pricing table prices those turns from the model maker's own host rate on OpenRouter. That rate is an estimate, because OpenRouter can route a turn to a host that charges a different rate.
-- **Muse Spark 1.3 Contributor is cheap because Meta trains on it.** Meta trains on the prompts and completions this SKU sees, which is what `contributor` in its id means. The plain `meta/muse-spark-1.3` costs more and is not in the picker.
+- **Older Muse Spark 1.3 Contributor chats retain their data policy.** Meta trains on the prompts and completions this SKU sees, which is what `contributor` in its id means. Neither variant is offered for new chats.
 
 ## Grok Build
 
@@ -935,11 +939,11 @@ See
 ## Pinned models and availability
 
 The desktop and iPhone pickers share a catalogue. Selecting a version pins its ID.
-Saved models, title models, automatic routing and fresh-install defaults keep their previous IDs.
+Saved chats, title models and automatic routing keep their previous IDs.
 The picker lists supported versions. A provider can still restrict a model by account,
 workspace, region or CLI version.
 
-- [Codex](https://developers.openai.com/codex/models) accepts `gpt-6.3-astra` when it appears in the account's `/model` list. GPT-6.2 Astra, GPT-6.2 Sol and GPT-6.1 Terra are also selectable. Terra needs Codex 0.159.0 or later. Codex CLI 0.180.0 lists fixed efforts through Ultra for Astra 6.3 in `codex debug models`. Persistent reasoning is a separate mode. Codex reports the live context window when available.
+- [Codex](https://developers.openai.com/codex/models) accepts `gpt-6.3-astra` when it appears in the account's `/model` list. The picker also offers GPT-6.2 Sol, GPT-6.1 Terra and GPT-6 Luna. Terra needs Codex 0.159.0 or later. Codex CLI 0.180.0 lists fixed efforts through Ultra for Astra 6.3 in `codex debug models`. Persistent reasoning is a separate mode. Codex reports the live context window when available.
 - [Claude Code](https://code.claude.com/docs/en/model-config) requires 2.1.354 or later for Opus 5.6 and Sonnet 5.6, and 2.1.321 or later for Fable 5.2. Check organization retention rules before selecting these models. [Opus 5.6](https://platform.claude.com/docs/en/models/opus-5-6/overview) requires 30-day retention unless the organization qualifies for zero data retention. The picker never opts an organization into retention.
 - Usage estimates use [Anthropic](https://platform.claude.com/docs/en/about-claude/pricing) and [OpenAI](https://developers.openai.com/api/docs/pricing) standard short-context rates. Subscription credits, cache lifetime, Fast and long-context pricing can differ.
 
@@ -948,8 +952,10 @@ workspace, region or CLI version.
 [Grok Build](https://docs.grok.com/build/whats-new) now has a unified CLI. Argmax keeps
 the multi-model Cursor integration under its existing provider ID. The separate
 Grok-only integration and Sonnet 5.5 remain readable for saved chats but are hidden
-from new model picks, including recent models. A hidden launch preference falls back
-to the normal new-chat default without changing the model of a saved session.
+from new model picks, including recent models. The new-chat picker shows only the latest Fable, Opus,
+Astra, Sol, Terra and Luna for each provider. Older preferences for those
+families follow the latest version in new chats. Other hidden preferences
+fall back to the normal default. Saved chats and tasks keep their model IDs.
 No installed CLI is replaced.
 
 The [Grok Build model list](https://docs.grok.com/build/agents-window/models-and-pricing)
@@ -997,20 +1003,23 @@ lists every provider dispatch, and `Record<ProviderId, ...>` lists every TypeScr
 table. Add the provider to `PROVIDER_MODELS` and run `npm run export:provider-models`.
 Parse stored strings with `ProviderId::parse` and match without a wildcard.
 
-### DeepSeek Flash 1017
+### OpenCode model choices
 
-The catalog uses `openrouter/deepseek/deepseek-v4.1-flash-1017`.
-Vercel launches it as `vercel/deepseek/deepseek-v4.1-flash-1017`.
-Both live catalogs confirmed a 1,048,576-token context window and low/high/max
-reasoning on 2026-10-17. Saved selections on the older Flash id follow this snapshot.
-Historical usage keeps the older id and its pricing.
+New chats offer DeepSeek V4.1 Flash 1214, Kimi K3.1 Pro, Mistral 5 Flash,
+GLM-5.4, Qwen4 35B A3B and Mistral 5 Nano. The default is DeepSeek at High.
+A previous choice follows its family where available. For a removed entry
+without a direct replacement, a saved OpenCode launcher default stays on
+OpenCode and uses DeepSeek. Existing sessions, title generation, historical
+prices and automatic routing retain their original model IDs.
 
-[OpenRouter's catalog](https://openrouter.ai/api/v1/models) lists $0.15 input,
-$0.60 output, and $0.003 cache reads per million tokens, with peak-time overrides.
-Argmax retains these base rates as its OpenRouter estimate.
-[Vercel's catalog](https://ai-gateway.vercel.sh/v1/models) lists $0.14 input,
-$0.42 output, and $0.0042 cache reads, with provider-dependent pricing.
-Vercel usage continues to use OpenCode's reported cost.
+On 2026-12-28 the refreshed OpenCode 1.19.6 catalog exposed Low, High and
+Max on both gateways, except Qwen4, which exposes Extra High in place of Max.
+The picker uses the smaller advertised context for Kimi (1,000,000 tokens).
+The other five support 1,048,576 tokens on both gateways.
+[OpenRouter](https://openrouter.ai/api/v1/models) estimates use each model
+maker’s endpoint rates, including the non-contributor Mistral rates. Actual
+routing and rates depend on gateway settings. [Vercel](https://ai-gateway.vercel.sh/v1/models)
+usage continues to use OpenCode's reported cost.
 
 ### Where a session's model label comes from
 
@@ -1030,8 +1039,8 @@ provider-specific launch options. The parametrised test in
 ## Default Model Selection
 
 Defaults are configured in Settings → Agents → Default model (`localStorage.argmax.launch.model`). When unset, the app selects the highest priority installed provider:
-1. Claude (Opus 5.5)
-2. Codex (GPT-6.1 Sol)
+1. Claude (Opus 5.6)
+2. Codex (GPT-6.2 Sol)
 3. Cursor (Grok 4.7)
-4. OpenCode (GLM-5.3-Flash)
-5. Fallback: OpenCode (GLM-5.3-Flash)
+4. OpenCode (DeepSeek V4.1 Flash 1214)
+5. Fallback: OpenCode (DeepSeek V4.1 Flash 1214)

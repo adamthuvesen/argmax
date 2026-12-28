@@ -912,6 +912,7 @@ function ScheduledTaskEditor({
                 <SettingsListPicker
                   ariaLabel="Model"
                   value={draft.modelId}
+                  fallbackLabel={modelLabelFor(draft.provider, draft.modelId) ?? draft.modelId}
                   onChange={(modelId) =>
                     patch({ modelId: resolveModelId(draft.provider, modelId) })
                   }

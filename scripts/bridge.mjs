@@ -47,12 +47,12 @@ import { connectBridge, readBridgeConfig, realProfileDataDir } from "./bridge-cl
 // because that module's import graph is not runnable under plain node;
 // src/test/bridgeDefaults.test.ts fails the suite when the two drift.
 export const LAUNCH_MODEL_DEFAULTS = {
-  claude: { modelLabel: "Opus 5.5", modelId: "claude-opus-5-5", reasoningEffort: null },
-  codex: { modelLabel: "GPT-6.1 Sol", modelId: "gpt-6.1-sol", reasoningEffort: null },
+  claude: { modelLabel: "Opus 5.6", modelId: "claude-opus-5-6", reasoningEffort: null },
+  codex: { modelLabel: "GPT-6.2 Sol", modelId: "gpt-6.2-sol", reasoningEffort: null },
   cursor: { modelLabel: "Grok 4.7 (Cursor)", modelId: "grok-4.7-medium", reasoningEffort: null },
   opencode: {
-    modelLabel: "GLM-5.3-Flash",
-    modelId: "openrouter/z-ai/glm-5.3-flash",
+    modelLabel: "DeepSeek V4.1 Flash 1214",
+    modelId: "openrouter/deepseek/deepseek-v4.1-flash-1214",
     reasoningEffort: "high",
   },
   grok: { modelLabel: "Grok 4.7", modelId: "grok-4.7", reasoningEffort: null },

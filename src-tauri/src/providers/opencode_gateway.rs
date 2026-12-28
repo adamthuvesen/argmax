@@ -235,6 +235,27 @@ mod tests {
     fn vercel_maps_every_catalog_model_to_its_slug() {
         let gateway = OpencodeGateway::Vercel;
         for (catalog, vercel) in [
+            (
+                "openrouter/deepseek/deepseek-v4.1-flash-1214",
+                "vercel/deepseek/deepseek-v4.1-flash-1214",
+            ),
+            (
+                "openrouter/moonshotai/kimi-k3.1-pro",
+                "vercel/moonshotai/kimi-k3.1-pro",
+            ),
+            (
+                "openrouter/mistralai/mistral-5-flash",
+                "vercel/mistral/mistral-5-flash",
+            ),
+            ("openrouter/z-ai/glm-5.4", "vercel/zai/glm-5.4"),
+            (
+                "openrouter/qwen/qwen4-35b-a3b",
+                "vercel/alibaba/qwen4-35b-a3b",
+            ),
+            (
+                "openrouter/mistralai/mistral-5-nano",
+                "vercel/mistral/mistral-5-nano",
+            ),
             ("openrouter/z-ai/glm-5.3-flash", "vercel/zai/glm-5.3-flash"),
             ("openrouter/z-ai/glm-5.3", "vercel/zai/glm-5.3"),
             (

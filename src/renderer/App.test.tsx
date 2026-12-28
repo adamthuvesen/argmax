@@ -90,7 +90,7 @@ describe("App", () => {
     render(<App />);
 
     expect(await screen.findByRole("button", { name: "Switch model" })).toHaveTextContent(
-      "GPT-6.1 Sol",
+      "GPT-6.2 Sol",
     );
   });
 
@@ -217,11 +217,11 @@ describe("App", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Chat model" }));
     fireEvent.click(
       within(await screen.findByRole("listbox", { name: "Chat model" })).getByRole("button", {
-        name: "GPT-6.1 Sol",
+        name: "GPT-6.2 Sol",
       }),
     );
     const initialLabel = screen.getByRole("button", { name: "Chat model" }).textContent ?? "";
-    expect(initialLabel).toContain("GPT-6.1 Sol");
+    expect(initialLabel).toContain("GPT-6.2 Sol");
 
     // A pick is session scoped. Deltas for the same session, even one that
     // swaps its model, must not overwrite it while the session stays selected.
@@ -763,7 +763,7 @@ describe("App", () => {
     render(<App />);
 
     expect(await screen.findByRole("button", { name: "Switch model" })).toHaveTextContent(
-      "Opus 5.5",
+      "Opus 5.6",
     );
     fireEvent.change(await screen.findByLabelText("Task prompt"), {
       target: { value: "Implement PTY launch" },
@@ -781,8 +781,8 @@ describe("App", () => {
       workspaceId: "workspace-1",
       provider: "claude",
       prompt: "Implement PTY launch",
-      modelLabel: "Opus 5.5",
-      modelId: "claude-opus-5-5",
+      modelLabel: "Opus 5.6",
+      modelId: "claude-opus-5-6",
       reasoningEffort: "medium",
       fastMode: false,
       agentMode: "auto",

@@ -173,6 +173,26 @@ describe("ScheduledTasksPanel", () => {
     );
   });
 
+  it("keeps the saved version on the trigger without offering it for new picks", async () => {
+    routinesStub.list.mockResolvedValue([
+      routine({ modelLabel: "Opus 5.5", modelId: "claude-opus-5-5" }),
+    ]);
+    render(<ScheduledTasksPanel projects={[project()]} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Edit Morning triage" }));
+    const picker = screen.getByRole("button", { name: "Model" });
+    expect(picker).toHaveTextContent("Opus 5.5");
+    fireEvent.click(picker);
+    expect(screen.queryByRole("option", { name: "Opus 5.5" })).toBeNull();
+    expect(screen.getByRole("option", { name: "Opus 5.6" })).toBeInTheDocument();
+    fireEvent.click(picker);
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() =>
+      expect(routinesStub.upsert).toHaveBeenCalledWith(
+        expect.objectContaining({ modelLabel: "Opus 5.5", modelId: "claude-opus-5-5" }),
+      ),
+    );
+  });
+
   it("creates a task through the editor with the generated daily cron", async () => {
     routinesStub.list.mockResolvedValue([]);
     render(<ScheduledTasksPanel projects={[project()]} />);

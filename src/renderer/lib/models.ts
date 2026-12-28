@@ -149,7 +149,7 @@ export function effortLabel(reasoningEffort: ReasoningEffort): string {
 
 /** The provider's catalog default, run at the app-wide default effort. The
  *  catalog's own seed stands in when that effort isn't on the model's ladder
- *  and the seed is (GLM-5.3-Flash offers no Medium, and Low reads as a worse
+ *  and the seed is (DeepSeek Flash offers no Medium, and Low reads as a worse
  *  default than the High the catalog names). */
 export function modelDefaultForProvider(
   provider: ProviderId,

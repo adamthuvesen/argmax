@@ -56,7 +56,7 @@ IPC channels:
 
 ## Checks
 
-[src-tauri/src/checks/service.rs](../src-tauri/src/checks/service.rs) executes configured workspace check commands with timeout, environment sanitation, output limits, and cancellation support. Results persist in SQLite and stream through `dashboard:delta`.
+[src-tauri/src/checks/service.rs](../src-tauri/src/checks/service.rs) executes configured workspace check commands with timeout, environment sanitation, output limits, and cancellation support. Results persist in SQLite and stream through `dashboard:delta`. A check settles when its command exits: a process it leaves in the background keeps running and does not hold the check open.
 
 IPC channels:
 - `checks:run`

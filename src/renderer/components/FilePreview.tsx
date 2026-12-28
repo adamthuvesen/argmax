@@ -28,7 +28,7 @@ import {
   type DecorationSet,
   type ViewUpdate,
 } from "@codemirror/view";
-import type { Extension } from "@codemirror/state";
+import { EditorState, type Extension } from "@codemirror/state";
 import CodeMirror from "@uiw/react-codemirror";
 import { ChevronRight, Code, Eye, FileText, Image as ImageIcon, RotateCcw } from "lucide-react";
 import {
@@ -394,8 +394,12 @@ export function FilePreview({
           </ReactMarkdown>
         </div>
       ) : (
+        // Keyed by file: one shared editor kept one undo history, so undo after
+        // switching tabs wrote the previous file's text into this one.
         <SourceEditor
+          key={`${state.rootPath}:${state.selectedPath}`}
           path={state.selectedPath}
+          lineEnding={lineEndingOf(preview.kind === "text" ? preview.content : "")}
           value={buffer}
           onChange={state.editFile}
           onSave={state.saveFile}
@@ -629,8 +633,16 @@ function semanticHighlightingFor(path: string): Extension[] {
   return path.endsWith(".py") ? [pythonSemanticHighlighting] : [];
 }
 
+type LineEnding = "lf" | "crlf" | "mixed";
+
+function lineEndingOf(content: string): LineEnding {
+  if (!content.includes("\r")) return "lf";
+  return /\r(?!\n)|(?<!\r)\n/.test(content) ? "mixed" : "crlf";
+}
+
 function SourceEditor({
   path,
+  lineEnding,
   value,
   onChange,
   onSave,
@@ -639,6 +651,10 @@ function SourceEditor({
   editable,
 }: {
   path: string;
+  /** How the file on disk ends its lines. CodeMirror reads every ending as a
+   * line break and writes them all back as LF, so saving a one-line edit
+   * would otherwise rewrite the whole file. */
+  lineEnding: LineEnding;
   value: string;
   onChange: (next: string) => void;
   onSave: () => Promise<void>;
@@ -653,6 +669,11 @@ function SourceEditor({
     // pop the Save Page dialog).
     return true;
   }, [onSave]);
+
+  const handleChange = useCallback(
+    (next: string) => onChange(lineEnding === "crlf" ? next.replaceAll("\n", "\r\n") : next),
+    [onChange, lineEnding],
+  );
 
   // Reports Ln/Col to the panel status bar. Gated on selection/doc changes so a
   // pure scroll or focus ping doesn't re-render the panel.
@@ -682,15 +703,17 @@ function SourceEditor({
       editorSyntaxHighlighting,
       cursorReporter,
       EditorView.lineWrapping,
+      // Only LF breaks a line here, which leaves each CR in the text as it was.
+      ...(lineEnding === "mixed" ? [EditorState.lineSeparator.of("\n")] : []),
     ],
-    [path, handleSave, editable, cursorReporter],
+    [path, handleSave, editable, cursorReporter, lineEnding],
   );
 
   return (
     <div className="file-preview-editor" data-saving={saving ? "true" : "false"}>
       <CodeMirror
-        value={value}
-        onChange={onChange}
+        value={lineEnding === "crlf" ? value.replaceAll("\r\n", "\n") : value}
+        onChange={handleChange}
         editable={editable}
         readOnly={!editable}
         extensions={extensions}

@@ -587,7 +587,8 @@ describe("App grid", () => {
     // The panel's tab carries the spawn's codename ("task-1" hashes to Gauss).
     expect(screen.getByRole("tab", { name: /Gauss/ })).toBeInTheDocument();
     expect(within(pane).getByRole("heading", { name: "Map renderer" })).toBeInTheDocument();
-    // The brief shows on open, capped, and its chip folds it away.
+    expect(within(pane).queryByText(promptText)).toBeNull();
+    fireEvent.click(within(pane).getByRole("button", { name: "Expand instructions" }));
     expect(within(pane).getAllByText(promptText)).toHaveLength(1);
     const collapseInstructions = within(pane).getByRole("button", {
       name: "Collapse instructions",
@@ -1008,6 +1009,7 @@ describe("App grid", () => {
     fireEvent.click(await screen.findByRole("button", { name: startedAgentName("Map renderer") }));
 
     const pane = await screen.findByRole("region", { name: /^Agent activity: / });
+    fireEvent.click(within(pane).getByRole("button", { name: "Expand instructions" }));
     expect(within(pane).getByText("renderer").tagName).toBe("STRONG");
     expect(
       within(pane).getByRole("button", { name: "Open src/renderer/App.tsx" }),

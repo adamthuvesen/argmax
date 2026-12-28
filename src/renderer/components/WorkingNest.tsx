@@ -6,22 +6,11 @@ import {
 } from "../lib/activityMark.js";
 import { stableHash32 } from "../lib/stableHash.js";
 
-/** How long the landing runs — gather, pulse, open back out. Exported because a
- *  caller that swaps the nest for a finished mark has to hold the nest mounted
- *  this long, or the landing is replaced before it plays. */
-export const WORKING_NEST_SETTLE_MS = 220;
+const WORKING_NEST_SETTLE_MS = 220;
 
 /**
- * The working nest: the app's single "this is running right now" mark.
- *
- * One mark for every such surface — a session row in the sidebar, a sub-agent
- * launch in the transcript, an agent tab, an agent pane header. Live work looks
- * the same wherever the user is looking. `active` drives both the accent colour
- * and the motion. A settled mark rests still and muted, and gets there through
- * a landing: on the running → finished edge it gathers, pulses in the leader's
- * colour, and opens back out. A caller that swaps the mark for a finished glyph
- * has to keep it mounted for `WORKING_NEST_SETTLE_MS` first
- * (hooks/useSettleHold.ts) or the landing is unmounted before it plays.
+ * Activity mark for the sidebar and loading surfaces. The transcript uses
+ * status text instead. A mounted mark settles when active changes to false.
  *
  * Which shape it takes is Settings → Appearance → Activity mark
  * (`lib/activityMark.ts`): four dots relaying round a 2x2 (`nest`), a wave down

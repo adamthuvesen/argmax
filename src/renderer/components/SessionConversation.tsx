@@ -1852,6 +1852,9 @@ export function SessionConversation({
                 <div className="conversation-tail" data-testid="conversation-tail">
                   {isThinkingVisible || leavingThinking !== null ? (
                     <ThinkingLabel
+                      quiet={
+                        defaultToolCallsDisplay === "collapsed" && !defaultToolCallGroupsExpanded
+                      }
                       phaseKey={workspace?.id ?? session?.id}
                       startedAtMs={isThinkingVisible ? thinkingAnchorMs : leavingThinking?.anchorMs}
                       leaving={!isThinkingVisible}

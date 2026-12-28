@@ -54,16 +54,6 @@
   box-shadow: 0 0 0 4px var(--thread-surface);
 }
 
-/* A backgrounded launch keeps the working nest in this slot; the solid thread
-   mask reads as a dark tile behind the nest's open geometry. The same
-   translucent emblem wash the masthead uses (agent-emblems.css) keeps the
-   agent's hue without blocking the surface — the box-shadow still masks the
-   spine. */
-.turn-body-item[data-activity] .agent-emblem-tint .agent-launch-mark.working-nest:is([data-active="true"], [data-settling="true"]) {
-  border-radius: var(--radius-sm);
-  background: color-mix(in oklab, var(--emblem-face) 15%, transparent);
-}
-
 .turn-body-item[data-activity] :is(.tool-call-group-header, .tool-call-row-button, .thought-block-eyebrow) {
   column-gap: var(--space-2);
 }
@@ -117,11 +107,11 @@
 
 .todo-card-list {
   margin: var(--space-1_5) 0 0;
-  padding-left: calc(var(--activity-mark-size) + var(--space-2));
+  padding-left: 0;
 }
 
 .todo-card-item {
-  padding-block: var(--space-1_5);
+  padding-block: 2px;
   align-items: start;
   font-size: var(--text-base);
   line-height: 1.5;
@@ -141,10 +131,6 @@
 
 .todo-card-item[data-state="active"] .todo-card-mark {
   color: var(--sage);
-}
-
-.todo-card-dot {
-  box-shadow: 0 0 0 3px color-mix(in oklab, var(--sage) 14%, transparent);
 }
 
 .turn-body-item[data-activity] .agent-launch-list {
@@ -200,7 +186,7 @@
 }
 
 .turn-body-item[data-activity] .agent-launch-row[data-status="running"] .agent-launch-status {
-  color: var(--sage);
+  color: var(--muted-strong);
 }
 
 .turn-body-item[data-activity] .agent-launch-row[data-status="error"] .agent-launch-status {
@@ -211,30 +197,38 @@
   margin-left: var(--thread-inset);
 }
 
-/* The wait cue lives outside TurnBlock to preserve scroll height. It joins
-   only a live turn whose final visible row is activity. */
-.conversation-content > .turn-block[data-running]:has(+ .conversation-tail > .thinking-indicator) > .turn-block-body:last-child > .turn-body-item[data-activity]:last-child::after {
-  content: "";
-  position: absolute;
-  left: calc(var(--activity-mark-size) / 2 - 0.5px);
-  top: calc(var(--thread-center) + 12px);
-  bottom: calc(-1 * var(--space-4));
-  width: 1px;
-  background: var(--thread-line);
-  pointer-events: none;
+/* Compact follows the prose column. Keep detail icons inside disclosures. */
+.turn-block[data-compact] .turn-block-header::after,
+.turn-block[data-compact] .turn-body-item[data-activity]::before,
+.turn-block[data-compact] .turn-body-item[data-activity]::after,
+.turn-block[data-compact] .tool-call-group-header > .activity-icon-slot,
+.turn-block[data-compact] .thought-block-eyebrow > .activity-icon-slot,
+.turn-block[data-compact] .thought-block-excerpt {
+  display: none;
 }
 
-.conversation-content > .turn-block[data-running]:has(> .turn-block-body:last-child > .turn-body-item[data-activity]:last-child) + .conversation-tail:has(> .thinking-indicator)::before {
-  content: "";
-  position: absolute;
-  left: calc(var(--activity-mark-size) / 2 - 0.5px);
-  top: 0;
-  height: calc(4px + var(--text-base) * 0.6 - 6px);
-  width: 1px;
-  background: var(--thread-line);
-  pointer-events: none;
+.turn-block[data-compact] .turn-block-chip,
+.turn-block[data-compact] .tool-call-group-header,
+.turn-block[data-compact] .thought-block-header,
+.todo-card-head {
+  min-height: 30px;
 }
 
-.conversation-tail {
-  position: relative;
+.turn-block[data-compact] .turn-block-chip:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.turn-block[data-compact] .turn-block-header + .turn-block-body {
+  margin-top: 0;
+}
+
+.turn-block[data-compact] .turn-block-body {
+  gap: var(--space-3);
+}
+
+.turn-tool-error {
+  flex: none;
+  color: var(--rose);
+  font-size: var(--text-sm);
 }

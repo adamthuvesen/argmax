@@ -597,6 +597,8 @@ describe("AgentsView", () => {
     ]);
 
     expect(screen.getByRole("heading", { name: "Explore repo" })).toBeInTheDocument();
+    expect(screen.queryByLabelText("Agent details")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Explore repo" }));
     const details = screen.getByLabelText("Agent details");
     expect(details).toHaveTextContent(/Gauss\s*·\s*Opus 5\.5\s*·\s*Extra High/);
     expect(screen.queryByRole("status", { name: "Agent model" })).toBeNull();

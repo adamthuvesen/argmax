@@ -467,6 +467,8 @@ describe("SessionConversation — streaming & composer", () => {
     expect(screen.queryByRole("button", { name: "Thought" })).not.toBeInTheDocument();
 
     rerenderConversation(rerender, session, history, { ...options, thinkingDisplay: "collapsed" });
+    expect(screen.queryByRole("button", { name: "Thought" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Worked/ }));
     const folded = screen.getByRole("button", { name: "Thought" });
     expect(folded).toHaveAttribute("aria-expanded", "false");
     // Folded to its header: the one-line excerpt is all that remains.
@@ -771,7 +773,7 @@ describe("SessionConversation — streaming & composer", () => {
     expect(screen.getByText(thinking)).toBeInTheDocument();
   });
 
-  it("expands the Thought block when the turn chip expands the turn", () => {
+  it("opens the work summary without automatically expanding the Thought block", () => {
     const thinking = "Checking the IPC layer first.";
     renderConversation(
       baseSession({ state: "complete" }),
@@ -796,14 +798,11 @@ describe("SessionConversation — streaming & composer", () => {
       },
     );
 
+    expect(screen.queryByText(thinking)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Worked/ }));
     const activity = screen.getByRole("button", { name: "Read a file" });
     expect(activity).toHaveAttribute("aria-expanded", "false");
-    expect(screen.queryByText(thinking)).toBeNull();
-
-    // Chip starts collapsed (tool defaults off); expanding it reveals the
-    // Thought block too, not just the tool rows.
-    fireEvent.click(screen.getByRole("button", { name: /Worked/ }));
-
+    fireEvent.click(activity);
     expect(activity).toHaveAttribute("aria-expanded", "true");
     const detailsId = activity.getAttribute("aria-controls");
     expect(detailsId).toBeTruthy();
@@ -811,11 +810,11 @@ describe("SessionConversation — streaming & composer", () => {
       .queryAllByTestId("tool-call-group-body")
       .find((body) => body.id === detailsId);
     expect(details).toBeDefined();
-    if (details)
-      expect(within(details).getByRole("button", { name: "Thought" })).toHaveAttribute(
-        "aria-expanded",
-        "true",
-      );
+    if (details) {
+      const thought = within(details).getByRole("button", { name: "Thought" });
+      expect(thought).toHaveAttribute("aria-expanded", "false");
+      fireEvent.click(thought);
+    }
     expect(screen.getByText(thinking)).toBeTruthy();
   });
 
@@ -1292,7 +1291,7 @@ describe("SessionConversation — streaming & composer", () => {
       ];
       const view = renderConversation(session, events, options);
       const activity = screen.getByRole("button", { name: /Read a file/ });
-      const working = screen.getByRole("button", { name: "Working" });
+      const working = screen.getByTestId("turn-block");
 
       for (const [type, at] of [
         ["session.compacting", "2026-05-12T15:00:04.000Z"],
@@ -1304,7 +1303,7 @@ describe("SessionConversation — streaming & composer", () => {
           vi.advanceTimersByTime(10000);
         });
         expect(working).toBeInTheDocument();
-        expect(working).toHaveAccessibleName("Working");
+        expect(working).toHaveAttribute("data-running", "true");
         expect(activity).toBeInTheDocument();
         expect(screen.queryByRole("button", { name: /^Worked/ })).not.toBeInTheDocument();
       }
@@ -1315,7 +1314,9 @@ describe("SessionConversation — streaming & composer", () => {
       ];
       rerenderConversation(view.rerender, session, events, options);
       expect(screen.getByText("I found the cause.")).toBeVisible();
-      expect(screen.getAllByRole("button", { name: "Working" })).toHaveLength(1);
+      expect(
+        screen.getAllByTestId("turn-block").filter((row) => row.hasAttribute("data-running")),
+      ).toHaveLength(1);
 
       rerenderConversation(view.rerender, { ...session, state: "complete" }, events, options);
       expect(screen.queryByRole("button", { name: "Working" })).not.toBeInTheDocument();
@@ -1575,7 +1576,7 @@ describe("SessionConversation — streaming & composer", () => {
       const options = { defaultToolCallsDisplay: "collapsed" as const };
       const view = renderConversation(session, events, options);
       const agent = screen.getByRole("button", { name: startedAgentName("Review changes") });
-      const workingChip = screen.getByRole("button", { name: /Working/ });
+      const workingTurn = screen.getByTestId("turn-block");
       const prompt = screen.getByText("Review the change");
       expect(userMessageGroupFor(prompt)).toHaveAttribute("data-turn-anchor");
 
@@ -1605,8 +1606,10 @@ describe("SessionConversation — streaming & composer", () => {
         expect(
           screen.getByRole("img", { name: `Attached image: guidance-${index}.png` }),
         ).toHaveAttribute("src", attachmentProtocolUrl(`/tmp/guidance-${index}.png`));
-        expect(screen.getAllByRole("button", { name: /Working/ })).toHaveLength(1);
-        expect(screen.getByRole("button", { name: /Working/ })).toBe(workingChip);
+        expect(
+          screen.getAllByTestId("turn-block").filter((row) => row.hasAttribute("data-running")),
+        ).toHaveLength(1);
+        expect(screen.getByTestId("turn-block")).toBe(workingTurn);
         expect(screen.queryByRole("button", { name: /Worked/ })).not.toBeInTheDocument();
         const replies = screen.getAllByText("Acknowledged.");
         expect(replies).toHaveLength(index + 1);
@@ -1619,7 +1622,8 @@ describe("SessionConversation — streaming & composer", () => {
       act(() => {
         vi.advanceTimersByTime(1000);
       });
-      expect(screen.getAllByRole("button", { name: /Worked/ })).toHaveLength(1);
+      expect(workingTurn).not.toHaveAttribute("data-running");
+      expect(agent).toBeVisible();
       expect(screen.getByText("Do not post yet")).toBeVisible();
       expect(screen.getByText("Check the tests too")).toBeVisible();
 
@@ -1637,8 +1641,11 @@ describe("SessionConversation — streaming & composer", () => {
       expect(userMessageGroupFor(screen.getByText("Now review another change"))).toHaveAttribute(
         "data-turn-anchor",
       );
-      expect(screen.getAllByRole("button", { name: /Worked/ })).toHaveLength(1);
-      expect(screen.getAllByRole("button", { name: /Working/ })).toHaveLength(1);
+      expect(workingTurn).not.toHaveAttribute("data-running");
+      expect(agent).toBeVisible();
+      expect(
+        screen.getAllByTestId("turn-block").filter((row) => row.hasAttribute("data-running")),
+      ).toHaveLength(1);
     },
   );
 

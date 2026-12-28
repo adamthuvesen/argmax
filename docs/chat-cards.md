@@ -224,7 +224,7 @@ Exactly one line is live at a time. The rules, timings, and their measurements a
 
 `recordChatCue` writes a breadcrumb for each transition under scope `renderer::chat` ([debugging.md](debugging.md)).
 
-Running work is marked on the words with the reading wave ([reading-wave.css](../src/renderer/styles/reading-wave.css)). Its phase comes from the wall clock, so a remount does not restart the pass. The tuning is in [docs/design/live-text-motion](design/live-text-motion/README.md).
+In desktop Compact mode, the current action replaces its batch label until the call settles. Only live status text pulses. Waiting, terminal states, plan items and reduced motion stay still. The checklist sits outside the transcript window so it remains available when earlier work folds away.
 
 ## Seams
 
@@ -246,7 +246,7 @@ Claude never echoes a locally run slash command, so [claude_control.rs](../src-t
 Subagent tool calls draw a launch row through [AgentLaunchList.tsx](../src/renderer/components/AgentLaunchList.tsx). The pane opens in the review panel's Agents view ([AgentsView.tsx](../src/renderer/components/AgentsView.tsx), [AgentActivity.tsx](../src/renderer/components/AgentActivity.tsx)). A multitask draws in [MultitaskRow.tsx](../src/renderer/components/MultitaskRow.tsx) above the composer ([multitask.md](multitask.md)).
 
 - **The emblem is identity, and it is never a status.** `emblemForCodename` binds a mark to the codename, so Gauss is the same mark everywhere. [export-ios-agent-emblems.mjs](../scripts/export-ios-agent-emblems.mjs) ports the shapes, and `AgentEmblemTests` pins them against the renderer.
-- **A backgrounded launch keeps the nest, not the wave.** It is the one row marked running by inference, so a wave would claim progress the app cannot see.
+- **Background launches keep a static emblem.** The launch receipt alone cannot confirm ongoing progress. The side pane keeps its instructions folded by default and shows model and role details when the task title is expanded.
 - **Agent launches stand apart at every level.** A summary reading "started an agent" hid the row that opens the child's pane.
 - **Tabs keep launch order, and selecting never moves a tab.** A tab's place belongs to the agent.
 - **A subagent run reads at the chat's own verbosity.** A separate setting would be two settings for one reader.
@@ -260,7 +260,7 @@ Subagent tool calls draw a launch row through [AgentLaunchList.tsx](../src/rende
 
 Settings → Agents has four levels: Minimal, Compact (the default), Steps, Detailed. The phone uses the same names on its own device-local key. Which level shows what is one table in [fixtures/parity/chat-detail.json](../fixtures/parity/chat-detail.json).
 
-Each level adds one thing to the one below. Minimal drops finished work, Compact keeps one summary per stretch of work, Steps names every call, Detailed opens them.
+Desktop Compact keeps one summary between messages while the turn runs. Once an answer arrives and the turn finishes, Worked reveals the chronology with nested details still closed. A reader inspecting work or scrolled away from the tail keeps that work open. Errors, plans and agent links stay visible. Minimal keeps its single line, Steps names every call and Detailed opens the latest output.
 
 The phone's Minimal differs on purpose. It has no per-turn `Worked for` chip, because its row list is flat with no turn segmentation. A turn therefore never folds its work away there.
 

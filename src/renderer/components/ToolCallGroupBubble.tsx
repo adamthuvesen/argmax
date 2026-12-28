@@ -23,7 +23,6 @@ import { codenameForTool } from "../lib/agentNames.js";
 import type { ActivityMember } from "../lib/turnChildren.js";
 import type { TranscriptFollow } from "../hooks/useConversationScroll.js";
 import { useStableTailWindow } from "../hooks/useStableTailWindow.js";
-import { useReadingWave } from "../lib/readingWave.js";
 import { headlineClauses, usePacedHeadline } from "../lib/pacedHeadline.js";
 import { ActivityBeatContext, useOwnsActivityBeat } from "../lib/activityBeat.js";
 import { ActivityStat } from "./ActivityStat.js";
@@ -249,7 +248,7 @@ function ToolCallGroupBubbleInner({
   // The caption names the call that holds the beat. A running call holds it
   // for Claude and Cursor; OpenCode, Grok and Codex report start and finish
   // together, so their call is never seen running and the caption follows the
-  // beat owner instead (lib/activityBeat.ts), for as long as the line waves.
+  // beat owner instead (lib/activityBeat.ts), while that line owns the status.
   const beatTool = runningTool ?? group.tools.find((tool) => tool.id === beatToolId) ?? null;
   const beatAction = runningTool
     ? summary.currentAction
@@ -357,14 +356,27 @@ function ToolCallGroupBubbleInner({
     />
   );
   const activityStatus = activityStatusIsRunning ? "running" : summary.status;
-  // State, not a ref: the header only mounts once the group has a second call,
-  // and the wave has to measure the line the frame it appears.
-  const [header, setHeader] = useState<HTMLButtonElement | null>(null);
-  // Keyed on the wording actually on screen, not the newest one: the dwell in
-  // `usePacedHeadline` lands a clause a beat after the summary changed, and
-  // remeasuring on the summary leaves that clause's span without an offset —
-  // it then paints the band from the line's left edge, a second head.
-  useReadingWave(header, activityStatus === "running" || ownsBeat, paced.shown);
+  // In Compact the live action replaces its batch label. Keep the batch
+  // available to assistive tech, and restore it as soon as the call settles.
+  const liveAction =
+    compact && runningTool && !expanded && !minimal && summary.currentAction
+      ? summary.currentAction.replace(
+          /^(Ran|Read|Edited|Listed|Searched|Fetched)\b/,
+          (verb) =>
+            ({
+              Ran: "Running",
+              Read: "Reading",
+              Edited: "Editing",
+              Listed: "Listing",
+              Searched: "Searching",
+              Fetched: "Fetching",
+            })[verb] ?? verb,
+        )
+      : null;
+  const failed =
+    compact &&
+    !/\bfailed\b/i.test(activityHeadline) &&
+    group.tools.some((tool) => tool.status === "error" && !tool.cancelled);
   // A delete is a file change, not a failure; see ToolCallRow.
   const iconIsDanger =
     activityStatus === "error" ||
@@ -395,18 +407,16 @@ function ToolCallGroupBubbleInner({
         />
       ) : (
         <>
-          {/* The wave lives on the header, not the headline: the headline
-              already runs its own tick animation on every change, and one
-              `animation` declaration cannot hold both. */}
           <button
-            ref={setHeader}
             className="tool-call-group-header"
             data-testid="tool-call-group-header"
-            data-reading-wave={activityStatus === "running" || ownsBeat ? "true" : undefined}
+            data-pulse={
+              !expanded && (activityStatus === "running" || ownsBeat) ? "true" : undefined
+            }
             type="button"
             aria-expanded={expanded}
             aria-controls={detailsId}
-            aria-label={`${activityHeadline}${previewText ? ": " + previewText : ""}`}
+            aria-label={`${activityHeadline}${previewText ? ": " + (liveAction ?? previewText) : ""}${failed ? " · Tool failed" : ""}`}
             aria-busy={activityStatus === "running" ? true : undefined}
             onClick={() => toggleExpanded(!expanded)}
           >
@@ -424,50 +434,39 @@ function ToolCallGroupBubbleInner({
               data-testid="tool-call-group-eyebrow"
               aria-hidden="true"
             >
-              {clauses.map((clause, index) => {
-                const [verb, ...tail] = index === 0 ? clause.split(" ") : [];
-                const isNew = !previousClauses.includes(clause);
-                const detail = index === 0 ? tail.join(" ") : clause;
-                return (
-                  <Fragment key={clause}>
-                    {index === 0 ? (
-                      <span
-                        className="tool-call-group-eyebrow-label reading-wave-text"
-                        data-testid="reading-wave-text"
-                      >
-                        {verb}
-                      </span>
-                    ) : (
-                      <span
-                        className="tool-call-group-eyebrow-detail reading-wave-text"
-                        data-testid="reading-wave-text"
-                      >
-                        ,{" "}
-                      </span>
-                    )}
-                    {detail ? (
-                      <span
-                        className="tool-call-group-eyebrow-detail reading-wave-text"
-                        data-testid="reading-wave-text"
-                        data-arriving={isNew ? "true" : undefined}
-                      >
-                        {index === 0 ? " " : ""}
-                        {detail}
-                      </span>
-                    ) : null}
-                  </Fragment>
-                );
-              })}
+              {liveAction ??
+                clauses.map((clause, index) => {
+                  const [verb, ...tail] = index === 0 ? clause.split(" ") : [];
+                  const isNew = !previousClauses.includes(clause);
+                  const detail = index === 0 ? tail.join(" ") : clause;
+                  return (
+                    <Fragment key={clause}>
+                      {index === 0 ? (
+                        <span className="tool-call-group-eyebrow-label">{verb}</span>
+                      ) : (
+                        <span className="tool-call-group-eyebrow-detail">, </span>
+                      )}
+                      {detail ? (
+                        <span
+                          className="tool-call-group-eyebrow-detail"
+                          data-arriving={isNew ? "true" : undefined}
+                        >
+                          {index === 0 ? " " : ""}
+                          {detail}
+                        </span>
+                      ) : null}
+                    </Fragment>
+                  );
+                })}
             </span>
+            {failed ? <span className="turn-tool-error">Tool failed</span> : null}
             <ChevronRight size={11} className="tool-call-row-chevron" aria-hidden="true" />
-            {previewText ? (
+            {previewText && !liveAction ? (
               <span className="tool-call-group-preview" aria-hidden="true">
                 {previewText}
               </span>
             ) : null}
-            {/* While the group works the headline itself carries the reading
-                wave; the running total arrives when it stops, since a
-                still-growing count read as the finality of a result. */}
+            {/* Show totals only after the group settles. */}
             {activityStatus !== "running" && changeCounts ? (
               <span
                 className="tool-call-group-stat"

@@ -166,7 +166,7 @@ export const CHAT_VERBOSITY_LABELS: Record<ChatVerbosity, string> = {
 
 export const CHAT_VERBOSITY_HINTS: Record<ChatVerbosity, string> = {
   1: "One activity line while working. Finished turns keep the answer. Expand Worked to inspect every step, including failed attempts.",
-  2: "One short activity summary between messages, naming the current step while it runs.",
+  2: "Follow activity between messages. Open Worked to review it after the answer arrives.",
   3: "Every step listed by name with its output closed, and a live preview of the current thought.",
   4: "Steps open with their output on the latest turn, and thoughts in full.",
 };

@@ -14,6 +14,27 @@ import { startedAgentName } from "../../test/agentRowName.js";
 import { resetToastForTests, toastSnapshot } from "../state/toast.js";
 
 describe("SessionConversation — cards", () => {
+  it("does not replace a chat plan with a child agent's snapshot", () => {
+    renderConversation(
+      baseSession({ state: "running" }),
+      [
+        event("u", "user.message", "Check filters", "2026-05-12T15:00:00.000Z"),
+        event("plan", "todo.updated", "", "2026-05-12T15:00:01.000Z", {
+          mode: "snapshot",
+          items: [{ text: "Parent plan", status: "active" }],
+        }),
+        event("child", "todo.updated", "", "2026-05-12T15:00:02.000Z", {
+          parent_tool_use_id: "task-1",
+          mode: "snapshot",
+          items: [{ text: "Child plan", status: "active" }],
+        }),
+      ].reverse(),
+      { defaultToolCallsDisplay: "collapsed" },
+    );
+    expect(screen.getByText("Parent plan")).toBeVisible();
+    expect(screen.queryByText("Child plan")).toBeNull();
+  });
+
   afterEach(() => {
     vi.useRealTimers();
     delete (window as { argmax?: unknown }).argmax;

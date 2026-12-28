@@ -197,7 +197,7 @@ describe("SessionConversationTurn", () => {
     { hasPlan: false, hasAgent: false },
     { hasPlan: true, hasAgent: true },
   ])(
-    "renders connected activity in order with plan=$hasPlan and agent=$hasAgent",
+    "keeps the plan and agent reachable outside finished work with plan=$hasPlan and agent=$hasAgent",
     ({ hasPlan, hasAgent }) => {
       const item = hasAgent
         ? { ...turn, toolItems: [...turn.toolItems, { kind: "tool" as const, tool: agent }] }
@@ -210,13 +210,17 @@ describe("SessionConversationTurn", () => {
         defaultToolCallGroupsExpanded: false,
       });
 
+      expect(screen.queryByRole("button", { name: "Edited a file" })).toBeNull();
+      expect(Boolean(screen.queryByRole("group", { name: "Plan" }))).toBe(hasPlan);
+      expect(Boolean(screen.queryByRole("button", { name: /^Started agent / }))).toBe(hasAgent);
+      fireEvent.click(screen.getByRole("button", { name: /^Worked/ }));
       const activity = screen.getByRole("button", { name: "Edited a file" });
       const planGroup = screen.queryByRole("group", { name: "Plan" });
       const agentLaunch = screen.queryByRole("button", { name: /^Started agent / });
       const reply = screen.getByText("Done.");
       expect(Boolean(planGroup)).toBe(hasPlan);
       expect(Boolean(agentLaunch)).toBe(hasAgent);
-      const timeline = [activity, agentLaunch, planGroup, reply].filter(
+      const timeline = [planGroup, activity, agentLaunch, reply].filter(
         (node): node is HTMLElement => node !== null,
       );
       for (let index = 1; index < timeline.length; index += 1) {
@@ -237,6 +241,7 @@ describe("SessionConversationTurn", () => {
       onOpenAgent: () => undefined,
     };
     const { rerender } = renderTurn(options);
+    fireEvent.click(screen.getByRole("button", { name: /^Worked/ }));
     const activity = screen.getByRole("button", { name: "Edited a file" });
     const planToggle = within(screen.getByRole("group", { name: "Plan" })).getByRole("button");
     fireEvent.click(activity);
@@ -304,7 +309,7 @@ describe("SessionConversationTurn", () => {
       };
       const { rerender } = renderTurn(options);
       const activity = screen.getByRole("button", { name: /Edited/ });
-      expect(screen.getByRole("button", { name: "Working" })).toBeInTheDocument();
+      expect(screen.getByTestId("turn-block")).toHaveAttribute("data-running", "true");
 
       options.session = { ...options.session, state: "waiting", attention: "approval-needed" };
       rerender();
@@ -313,7 +318,7 @@ describe("SessionConversationTurn", () => {
       });
       expect(activity).toBeInTheDocument();
       expect(screen.queryByRole("button", { name: /^Worked/ })).not.toBeInTheDocument();
-      expect(screen.getByRole("button", { name: "Waiting" })).toBeInTheDocument();
+      expect(screen.getByText("Waiting")).toBeInTheDocument();
       expect(screen.queryByRole("button", { name: "Copy reply" })).not.toBeInTheDocument();
 
       options.session = { ...options.session, state: "running", attention: "normal" };
@@ -332,7 +337,7 @@ describe("SessionConversationTurn", () => {
         ],
       };
       rerender();
-      expect(screen.getByRole("button", { name: "Working" })).toBeInTheDocument();
+      expect(screen.getByTestId("turn-block")).toHaveAttribute("data-running", "true");
       expect(screen.getByText(/The approved operation has now finished/)).toBeVisible();
 
       options.session = { ...options.session, state: "complete" };
@@ -341,9 +346,114 @@ describe("SessionConversationTurn", () => {
         vi.advanceTimersByTime(600);
       });
       expect(screen.getByRole("button", { name: /^Worked/ })).toBeInTheDocument();
-      if (defaultToolCallsDisplay === "single-line") expect(activity).not.toBeInTheDocument();
+      expect(activity).not.toBeInTheDocument();
     },
   );
+
+  it("preserves substantial prose on both sides of a tool during background work", () => {
+    const first = "## Findings\n\nThe list restores filters from the URL on initial load.";
+    const last = "## Verification\n\nBack navigation now restores the same result set.";
+    const background = {
+      ...agent,
+      backgroundLaunch: true,
+      status: "running" as const,
+      completedAt: null,
+    };
+    const options = {
+      session: { ...session, state: "running" as SessionSummary["state"] },
+      defaultToolCallsDisplay: "collapsed" as const,
+      item: {
+        ...turn,
+        assistantEvents: [
+          {
+            ...turn.assistantEvents[0],
+            id: "before",
+            message: first,
+            createdAt: "2026-05-12T15:00:01.000Z",
+          },
+          { ...turn.assistantEvents[0], message: last },
+        ],
+        toolItems: [...turn.toolItems, { kind: "tool" as const, tool: background }],
+      },
+    };
+    const { rerender } = renderTurn(options);
+    const before = screen.getByText("Findings");
+    const work = screen.getByRole("button", { name: "Edited a file" });
+    const after = screen.getByText("Verification");
+    expect(before.compareDocumentPosition(work) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(work.compareDocumentPosition(after) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Worked/ })).toBeNull();
+    expect(screen.getByText("Running")).toBeVisible();
+    options.session = session;
+    rerender();
+    expect(before).toBeVisible();
+    expect(after).toBeVisible();
+    expect(work).toBeVisible();
+    expect(screen.getByText("Running")).toBeVisible();
+    expect(screen.queryByRole("button", { name: /^Worked/ })).toBeNull();
+    expect(screen.getByTestId("turn-block")).not.toHaveAttribute("data-running");
+    options.item = {
+      ...options.item,
+      toolItems: [...turn.toolItems, { kind: "tool", tool: agent }],
+    };
+    rerender();
+    expect(screen.getByRole("button", { name: /^Worked/ })).toBeVisible();
+    expect(work).not.toBeInTheDocument();
+    expect(before).toBeVisible();
+    expect(after).toBeVisible();
+  });
+
+  it("keeps a focused disclosure and the actual plan state through pause, resume and cancellation", () => {
+    const active = { id: "7", text: null, status: "active" as const };
+    const options = {
+      session: { ...session, state: "running" as SessionSummary["state"] },
+      defaultToolCallsDisplay: "collapsed" as const,
+      todo: { ...plan, items: [active], active } as TodoList,
+    };
+    const { rerender } = renderTurn(options);
+    fireEvent.click(screen.getByRole("button", { name: /Plan/ }));
+    const work = screen.getByRole("button", { name: /Edited/ });
+    act(() => work.focus());
+    fireEvent.click(work);
+    options.session = { ...session, state: "waiting", attention: "approval-needed" };
+    rerender();
+    expect(screen.getByTestId("turn-block")).toHaveAttribute("data-paused", "true");
+    expect(screen.getByRole("button", { name: /Plan.*Task 7/ })).toBeVisible();
+    options.session = { ...session, state: "running" };
+    rerender();
+    expect(screen.getByTestId("turn-block")).not.toHaveAttribute("data-paused");
+    options.session = { ...session, state: "cancelled" };
+    options.todo = { ...plan, items: [{ ...active, status: "cancelled" }], active: null };
+    rerender();
+    expect(screen.getByRole("button", { name: /Plan.*Cancelled/ })).toBeVisible();
+    expect(screen.queryByText(/not started/)).toBeNull();
+    expect(work).toHaveFocus();
+    expect(work).toHaveAttribute("aria-expanded", "true");
+  });
+
+  it("holds the mounted work for a detached reader when the answer settles", () => {
+    let detached = false;
+    const follow: TranscriptFollow = {
+      isDetached: () => detached,
+      newBelowCount: () => 0,
+      subscribe: () => () => undefined,
+    };
+    const options = {
+      session: { ...session, state: "running" as SessionSummary["state"] },
+      defaultToolCallsDisplay: "collapsed" as const,
+      follow,
+    };
+    const { rerender } = renderTurn(options);
+    const work = screen.getByTestId("tool-call-group-header");
+    detached = true;
+    options.session = session;
+    rerender();
+    expect(screen.getByTestId("tool-call-group-header")).toBe(work);
+    const summary = screen.getByRole("button", { name: /^Worked/ });
+    expect(summary).toHaveAttribute("aria-expanded", "true");
+    fireEvent.click(summary);
+    expect(screen.queryByTestId("tool-call-group-header")).toBeNull();
+  });
 
   it("does not re-derive the turn's file changes when nothing about the turn changed", () => {
     // Every mounted turn used to re-run the whole render-state derivation on
@@ -507,6 +617,7 @@ describe("SessionConversationTurn", () => {
 
     renderTurn({
       item: compactTurn,
+      session: { ...session, state: "running" },
       defaultToolCallsDisplay: "collapsed",
       defaultToolCallGroupsExpanded: false,
       thinkingDisplay: "collapsed",
@@ -520,6 +631,32 @@ describe("SessionConversationTurn", () => {
     fireEvent.click(activityGroups[0]);
 
     expect(screen.getAllByRole("button", { name: "Thought" })).toHaveLength(2);
+  });
+
+  it("folds finished Compact work while keeping failures and the answer visible", () => {
+    const options = {
+      item: {
+        ...turn,
+        toolItems: [
+          {
+            kind: "tool" as const,
+            tool: { ...edit, status: "error" as const, error: "Permission denied" },
+          },
+        ],
+      },
+      session: { ...session, state: "running" as SessionSummary["state"] },
+      defaultToolCallsDisplay: "collapsed" as const,
+    };
+    const { rerender } = renderTurn(options);
+    expect(screen.queryByRole("button", { name: "Working" })).toBeNull();
+    expect(screen.getByTestId("tool-call-group-header")).toHaveAccessibleName(/Tool failed/);
+    options.session = session;
+    rerender();
+    const worked = screen.getByRole("button", { name: /Worked.*Tool failed/ });
+    expect(screen.getByText("Done.")).toBeVisible();
+    expect(screen.queryByTestId("tool-call-group-header")).toBeNull();
+    fireEvent.click(worked);
+    expect(screen.getByTestId("tool-call-group-header")).toHaveAttribute("aria-expanded", "false");
   });
 
   it("keeps a thought-only Compact activity run connected to the turn chip", () => {

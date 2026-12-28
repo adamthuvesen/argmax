@@ -1,5 +1,5 @@
 import { ChevronRight } from "lucide-react";
-import { memo, useCallback, useMemo, useRef, useState, type JSX } from "react";
+import { memo, useMemo, useState, type JSX } from "react";
 import { interpretFileChange, summarizeFileChanges, type FileChange } from "../lib/fileChange.js";
 import { shortenPathsInText } from "../lib/pathDisplay.js";
 import { commandIconServer } from "../lib/commandIcons.js";
@@ -16,7 +16,6 @@ import type { FileChipOpenOptions } from "./FileChip.js";
 import { ToolCallDetail } from "./ToolCallDetail.js";
 import { toolCallHasExpandableDetail } from "./toolCallDetailLogic.js";
 import { ServerIcon } from "./ServerIcon.js";
-import { useReadingWave } from "../lib/readingWave.js";
 import { useOwnsActivityBeat } from "../lib/activityBeat.js";
 import { ToolActivityIcon } from "./ToolActivityIcon.js";
 
@@ -107,16 +106,11 @@ function ToolCallRowInner({
   const hasDetail = toolCallHasExpandableDetail(tool, { hasLeadingContent });
   // A backgrounded launch is marked running by inference, not by evidence:
   // no completion ever arrives for it, so a band would travel its words for
-  // the rest of the session. It keeps the nest, the way the launch row does.
+  // the rest of the session. A background launch stays static.
   const ownsBeat = useOwnsActivityBeat(useMemo(() => [tool.id], [tool.id]));
   // A settled row keeps the beat while the cue waits out its gap, which is the
   // only live line a provider that reports a call atomically ever has.
   const isRunning = (tool.status === "running" || ownsBeat) && tool.backgroundLaunch !== true;
-  const rowButtonRef = useRef<HTMLElement | null>(null);
-  const setRowButton = useCallback((node: HTMLElement | null) => {
-    rowButtonRef.current = node;
-  }, []);
-  useReadingWave(rowButtonRef, isRunning, `${verb}\u0000${target ?? ""}`);
   const expanded = hasDetail && (expandedOverride ?? localExpanded ?? defaultExpanded ?? false);
   // An agent row exists to open its run in the pane's Agents view. A surface
   // with no dock to host that view — the phone — keeps the row as a record:
@@ -155,25 +149,18 @@ function ToolCallRowInner({
           <ToolActivityIcon kind={iconKind} danger={iconIsDanger} />
         )}
       </span>
-      <span className="tool-call-row-verb reading-wave-text" data-testid="reading-wave-text">
-        {verb}
-      </span>
-      {target ? (
-        <span className="tool-call-row-target reading-wave-text" data-testid="reading-wave-text">
-          {shortenPathsInText(target)}
-        </span>
-      ) : null}
+      <span className="tool-call-row-verb">{verb}</span>
+      {target ? <span className="tool-call-row-target">{shortenPathsInText(target)}</span> : null}
       {counts ? <ActivityStat counts={counts} /> : null}
       {opensAgentPane || inertAgentRow || !hasDetail ? null : (
         <ChevronRight size={11} className="tool-call-row-chevron" aria-hidden="true" />
       )}
     </>
   );
-  // Every shape of the row carries the wave on the element that holds its words.
+  // Every shape of the row carries the pulse on the element that holds its words.
   const rowButtonProps = {
-    ref: setRowButton,
     className: "tool-call-row-button",
-    "data-reading-wave": isRunning ? "true" : undefined,
+    "data-pulse": isRunning ? "true" : undefined,
   };
   const rowButton = opensAgentPane ? (
     <button {...rowButtonProps} type="button" aria-label={action} onClick={() => onOpenAgent(tool)}>

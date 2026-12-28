@@ -340,6 +340,7 @@ describe("SessionConversation — tools & chrome", () => {
     // The launch is the row that opens the subagent's pane, so it stays
     // readable at Compact while the reads and commands around it fold. It also
     // ends the run: the work before and after it summarizes separately.
+    fireEvent.click(screen.getByRole("button", { name: /^Worked/ }));
     const readGroup = screen.getByRole("button", { name: "Read a file" });
     const agent = screen.getByRole("button", { name: startedAgentName("Audit renderer tools") });
     const commandGroup = screen.getByRole("button", { name: "Ran a command" });
@@ -1225,7 +1226,7 @@ describe("SessionConversation — single-line activity mode", () => {
       defaultToolCallsDisplay: "collapsed",
     });
     const compact = screen.getByRole("button", {
-      name: "Read a file, searched: Searched for src/**/*.ts",
+      name: "Read a file, searched: Searching for src/**/*.ts",
     });
     expect(innermostToolCallGroup(compact)).not.toHaveAttribute("data-chevron");
   });

@@ -156,14 +156,6 @@
   font-weight: var(--weight-medium);
 }
 
-/* While it is pulsing, rest on the same ink the Thinking cue and a running
-   tool row rest on. `--text` sits too close to the wave's peak (both anchor
-   the theme's strongest ink) to leave the gradient anywhere to travel; a
-   dimmer resting tone gives it the same swing everywhere it appears. */
-.todo-card-item[data-state="active"] .todo-card-label[data-reading-wave="true"] {
-  color: var(--muted-strong);
-}
-
 .todo-card-item[data-state="cancelled"] .todo-card-mark {
   color: var(--line-strong);
 }
@@ -193,14 +185,4 @@
   height: 7px;
   border-radius: 999px;
   border: 1.25px solid currentColor;
-}
-
-/* The active mark: the same ring, filled in. It stays still — the label
-   beside it carries the motion (the reading wave), so nothing here needs to
-   move or spin. */
-.todo-card-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 999px;
-  background: currentColor;
 }

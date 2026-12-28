@@ -49,6 +49,7 @@ import { StreamingMarkdown } from "./StreamingMarkdown.js";
 import { WebLink } from "./WebLink.js";
 import { parseUserMessageAttachments } from "./sessionConversationHelpers.js";
 import type { FileChipOpenOptions } from "./FileChip.js";
+import { useWorkInspection } from "../hooks/useWorkInspection.js";
 import { ALWAYS_FOLLOWING, type TranscriptFollow } from "../hooks/useConversationScroll.js";
 
 const HtmlVisualization = lazy(() =>
@@ -197,6 +198,20 @@ function SessionConversationTurnInner({
   const compactToolSummaries =
     defaultToolCallsDisplay === "collapsed" && defaultToolCallGroupsExpanded !== true;
   const compactActivity = compactToolSummaries && compactThinkingDisplay === "collapsed";
+  // A launch receipt can outlive its parent. Keep the chronology until
+  // the child reports back without reviving the parent's streaming state.
+  const pendingChild =
+    compactActivity &&
+    isLatestTurn &&
+    session?.state === "complete" &&
+    item.toolItems.some(({ tool }) => tool.backgroundLaunch && tool.status === "running");
+  // With no answer, the work itself may be the only useful result.
+  const summarizeWork =
+    compactActivity &&
+    !pendingChild &&
+    visibleAssistantGroups.some(
+      (group) => !group.thinking && !group.error && group.text.trim().length > 0,
+    );
   const toolsExpandedDefault =
     isLatestTurn && !minimalActivity
       ? (defaultToolCallGroupsExpanded ?? defaultToolCallsDisplay === "expanded")
@@ -217,13 +232,19 @@ function SessionConversationTurnInner({
       : null;
   const setToolsExpandOverride = (value: boolean): void =>
     setToolsExpandChoice({ value, verbosity: verbosityKey });
-  const toolsExpanded = toolsExpandOverride ?? toolsExpandedDefault;
+  const [inspected, inspect] = useWorkInspection(
+    (compactActivity && isStreamingTurn) || pendingChild,
+    follow,
+  );
+  const toolsExpanded =
+    toolsExpandOverride ?? ((summarizeWork && inspected) || toolsExpandedDefault);
   // Detailed opens individual rows as well as groups. An agent
   // launch row follows that rather than the group level, because what its
   // chevron reveals is the raw launch receipt — at Steps the row names the
   // delegated work and the subagent's pane holds the rest.
   const toolRowsExpanded =
     !minimalActivity &&
+    !compactActivity &&
     (toolsExpandOverride ?? (isLatestTurn && defaultToolCallsDisplay === "expanded"));
   // `createdAt` anchors the turn-start header timestamp; `sortAt` orders the
   // body. Assistant groups order by their LAST activity (see AssistantGroup.
@@ -238,7 +259,7 @@ function SessionConversationTurnInner({
     sortPriority?: number;
   };
   const lastToolCreatedAt = latestToolCreatedAt(item.toolItems);
-  // Finished Minimal keeps the answer and folds away the remarks around it.
+  // Minimal and Compact fold short progress remarks alongside the tools.
   // Claude, Codex, Grok, and OpenCode write progress as `message.completed`
   // before each tool; only that short narration hides, never a block of
   // writing that happens to precede a closing tool call. Expanding the chip
@@ -249,7 +270,7 @@ function SessionConversationTurnInner({
   // turn started.
   const hiddenNarrationIds = preToolNarrationGroupIds(
     visibleAssistantGroups,
-    minimalActivity && !isStreamingTurn && !toolsExpanded ? lastToolCreatedAt : null,
+    (minimalActivity || summarizeWork) && !isStreamingTurn ? lastToolCreatedAt : null,
   );
   // Settled reasoning folds away at Minimal — but only while the chip is
   // closed, so opening it brings the thought back the way it brings back the
@@ -293,7 +314,7 @@ function SessionConversationTurnInner({
       // the live "Thinking" indicator (governed by groupLive) survives, until
       // the chip is opened to inspect what the level hid.
       if (hidesSettledThoughts && group.thinking && !groupLive) return null;
-      if (hiddenNarrationIds.has(group.id)) {
+      if (!toolsExpanded && hiddenNarrationIds.has(group.id)) {
         return {
           kind: "assistant",
           id: group.id,
@@ -308,7 +329,7 @@ function SessionConversationTurnInner({
             key={group.id}
             display={thinkingDisplay}
             previewText={group.text}
-            defaultExpanded={toolsExpandOverride ?? false}
+            defaultExpanded={!summarizeWork && (toolsExpandOverride ?? false)}
             // Minimal names the live thought without spelling it out; the
             // block leaves the turn as soon as the next step lands.
             autoExpandWhileLive={!compactActivity && !minimalActivity}
@@ -386,7 +407,7 @@ function SessionConversationTurnInner({
       };
     })
     .filter((child): child is AnnotatedChild => child !== null);
-  if (todo) {
+  if (todo && !compactActivity) {
     assistantChildren.push({
       kind: "assistant",
       id: `todo-${item.id}`,
@@ -478,7 +499,7 @@ function SessionConversationTurnInner({
       // reader asked to inspect the work, so the group reads like Compact's —
       // captions, standing chevrons, and a lone call as its own named row.
       minimal={minimalActivity && !toolsExpanded}
-      defaultExpanded={!minimalActivity && toolsExpanded}
+      defaultExpanded={!minimalActivity && !summarizeWork && toolsExpanded}
       defaultToolsExpanded={toolRowsExpanded}
       follow={follow}
       workspaceCwd={workspace?.path ?? null}
@@ -500,6 +521,7 @@ function SessionConversationTurnInner({
       const id = first ? `agent-list-${first.id}` : child.id;
       return {
         kind: "tool" as const,
+        keepVisible: true,
         id,
         node: (
           <AgentLaunchList
@@ -586,6 +608,7 @@ function SessionConversationTurnInner({
       assistantTimestamps={item.assistantTimestamps}
       {...(Number.isFinite(turnStartedAtMs) ? { turnStartedAtMs } : {})}
       isTurnActive={isStreamingTurn}
+      pendingChild={pendingChild}
       isTurnPaused={isTurnPaused}
       toolsExpanded={toolsExpanded}
       onToggleTools={() => setToolsExpandOverride(!toolsExpanded)}
@@ -593,7 +616,10 @@ function SessionConversationTurnInner({
         compactActivity && bodyChildren.some((child) => child.kind === "tool")
       }
       hasHiddenWork={hasHiddenWork}
-      hideWorkingWhenCollapsed={minimalActivity}
+      compact={compactActivity}
+      onInspect={inspect}
+      plan={compactActivity && todo ? <TodoCard list={todo} running={isStreamingTurn} /> : null}
+      hideWorkingWhenCollapsed={minimalActivity || summarizeWork}
       body={bodyChildren}
       follow={follow}
       {...(earliestCreatedAt ? { headerTimestampIso: earliestCreatedAt } : {})}

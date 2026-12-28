@@ -26,6 +26,7 @@ pub mod one_shot;
 pub mod opencode_gateway;
 mod opencode_isolation;
 pub mod opencode_server;
+mod opencode_v2;
 mod orphan_cleanup;
 pub mod pricing;
 pub mod prompt_gate;

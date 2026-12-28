@@ -160,26 +160,26 @@ async fn discover_uncached(provider_id: ProviderId) -> ProviderCapabilityReport 
     let definition = get_provider_definition(provider_id);
     let binary_path = resolve_binary(provider_id, definition.binary_name).await;
 
-    // Version and auth are independent reads — run them together so the auth
-    // probe doesn't serialize behind `--version`. Both are skipped when the
-    // binary is absent (nothing to probe). OpenCode probes each get their own
-    // throwaway data dir so `--version` and `providers list` cannot lock the
-    // session store (or each other) while a launch is in flight.
+    // OpenCode 2 changed both the status command and its output. Other
+    // providers can probe version and auth concurrently.
     let (version, authenticated) = match binary_path.as_deref() {
+        Some(path) if provider_id == ProviderId::Opencode => {
+            let version = opencode_version(path).await;
+            let authenticated = if version.as_deref().is_some_and(super::opencode_v2::is_v2) {
+                opencode_gateway_status(path).await
+            } else if let Some(isolation) =
+                IsolatedOpenCodeData::prepare().filter(|_| version.is_some())
+            {
+                probe_auth(path, definition.status_args, isolation.env_overrides()).await
+            } else {
+                None
+            };
+            (version, authenticated)
+        }
         Some(path) => {
-            let version_isolation = opencode_helper_isolation(provider_id);
-            let auth_isolation = opencode_helper_isolation(provider_id);
             tokio::join!(
-                probe_output(
-                    path,
-                    &["--version"],
-                    env_from_isolation(version_isolation.as_ref())
-                ),
-                probe_auth(
-                    path,
-                    definition.status_args,
-                    env_from_isolation(auth_isolation.as_ref()),
-                )
+                probe_output(path, &["--version"], vec![]),
+                probe_auth(path, definition.status_args, vec![])
             )
         }
         None => (None, None),
@@ -250,18 +250,27 @@ fn goal_support(provider: ProviderId, installed: bool, display_name: &str) -> Pr
     }
 }
 
-fn opencode_helper_isolation(provider_id: ProviderId) -> Option<IsolatedOpenCodeData> {
-    if provider_id == ProviderId::Opencode {
-        IsolatedOpenCodeData::prepare()
-    } else {
-        None
-    }
+pub(super) async fn opencode_version(path: &str) -> Option<String> {
+    let isolation = IsolatedOpenCodeData::prepare()?;
+    probe_output(path, &["--version"], isolation.env_overrides()).await
 }
 
-fn env_from_isolation(isolation: Option<&IsolatedOpenCodeData>) -> Vec<(String, String)> {
-    isolation
-        .map(IsolatedOpenCodeData::env_overrides)
-        .unwrap_or_default()
+// v2 auth list exits successfully even when no gateway is configured.
+// Probe only the selected provider and never return CLI output to the UI.
+async fn opencode_gateway_status(path: &str) -> Option<bool> {
+    let gateway = super::opencode_gateway::selected();
+    if gateway.key().read().ok()?.is_some() {
+        return Some(true);
+    }
+    // v2 stores integrations in the native database. An isolated v1
+    // auth.json copy can be stale or absent even after a successful login.
+    let integrations = probe_output(
+        path,
+        &["auth", "list", "--standalone"],
+        vec![("NO_COLOR".into(), "1".into())],
+    )
+    .await?;
+    super::opencode_v2::gateway_available(&integrations, gateway.provider_id())
 }
 
 async fn resolve_binary(provider_id: ProviderId, binary_name: &str) -> Option<String> {
@@ -312,7 +321,12 @@ async fn command_output(
     extra_env: Vec<(String, String)>,
 ) -> Option<String> {
     let env = build_provider_environment(extra_env);
-    let output = Command::new(command)
+    let mut process = Command::new(command);
+    let gateway_probe = args == ["auth", "list", "--standalone"];
+    if gateway_probe {
+        process.current_dir(std::env::temp_dir());
+    }
+    let output = process
         .kill_on_drop(true)
         .args(args)
         .env_clear()
@@ -325,7 +339,7 @@ async fn command_output(
     }
     let stdout = String::from_utf8_lossy(&output.stdout);
     let stderr = String::from_utf8_lossy(&output.stderr);
-    let text = if stdout.trim().is_empty() {
+    let text = if !gateway_probe && stdout.trim().is_empty() {
         stderr
     } else {
         stdout

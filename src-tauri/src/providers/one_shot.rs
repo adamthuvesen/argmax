@@ -664,22 +664,30 @@ fn opencode_command(model_id: &str, instruction: &str, gateway: OpencodeGateway)
 async fn run_capture(
     timeout: Duration,
     provider: ProviderId,
-    command: OneShotCommand,
+    mut command: OneShotCommand,
 ) -> Option<String> {
     let binary = if argmax_process::environment::verification_requested() {
         super::verification::binary_path(provider)?
     } else {
         get_provider_definition(provider).binary_name.to_string()
     };
-    // OpenCode helpers must not share `~/.local/share/opencode/opencode.db` with
-    // the session `opencode run` that `providers:launch` has just spawned in the
-    // background. `workspaces:autotitle` fires as soon as that IPC returns, so
-    // a shared store fails both processes with `database is locked`. Skip the
-    // title call rather than fall back to the shared file if isolation fails.
-    let isolation = if provider == ProviderId::Opencode {
-        Some(IsolatedOpenCodeData::prepare()?)
-    } else {
+    // v1 helpers need a separate database to avoid locking a concurrent
+    // launch. v2 stores integrations in the native database and supports
+    // concurrent standalone processes. Keep its own data home and archive
+    // the helper session, without exporting credentials or copying the DB.
+    let isolation = if provider != ProviderId::Opencode {
         None
+    } else if super::opencode_v2::is_v2(&super::discovery::opencode_version(&binary).await?) {
+        if let Some(config) = command.opencode_config.as_mut() {
+            let mut value = serde_json::from_str(config).ok()?;
+            let model = command.args.windows(2).find(|pair| pair[0] == "-m")?;
+            super::opencode_v2::declare_model(&mut value, &model[1]);
+            *config = value.to_string();
+        }
+        super::opencode_v2::helper_args(&mut command.args);
+        None
+    } else {
+        Some(IsolatedOpenCodeData::prepare()?)
     };
     let mut overrides = vec![("NO_COLOR".to_string(), "1".to_string())];
     if let Some(isolation) = isolation.as_ref() {

@@ -398,15 +398,15 @@ mod tests {
     #[test]
     fn check_failure_follow_up_falls_back_to_the_factory_agent() {
         // Nothing mirrored yet — a fresh install launches the fix chat on the
-        // same agent the launcher shows: Opus 5.5 at Medium.
+        // same agent the launcher shows: Opus 5.6 at Medium.
         let input = build_check_failure_follow_up_input(
             "w1",
             &default_agent::DefaultAgent::factory(),
             &follow_up_context(),
         )
         .expect("follow-up input");
-        assert_eq!(input.model_label.as_str(), "Opus 5.5");
-        assert_eq!(input.model_id.as_str(), "claude-opus-5-5");
+        assert_eq!(input.model_label.as_str(), "Opus 5.6");
+        assert_eq!(input.model_id.as_str(), "claude-opus-5-6");
         assert_eq!(
             input.reasoning_effort.map(|effort| effort.as_str()),
             Some("medium")

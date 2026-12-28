@@ -424,9 +424,8 @@ pub(crate) fn opencode_variant_args(
     opencode_variant_args_on(model_id, effort, OpencodeGateway::Openrouter)
 }
 
-/// The same `--variant` for a turn on `gateway`. Vercel AI Gateway offers the
-/// Qwen models a different ladder (low, medium, xhigh in its `/v1/models`
-/// catalog, 2026-10-15); every other model keeps OpenRouter's.
+/// Only saved Qwen3.8 chats need a gateway-specific ladder. Qwen4
+/// exposes low, high and xhigh on both gateways.
 pub(crate) fn opencode_variant_args_on(
     model_id: &ModelId,
     effort: Option<ReasoningEffort>,
@@ -443,12 +442,12 @@ pub(crate) fn opencode_variant_args_on(
     let Some(model) = catalogue_model(ProviderId::Opencode, model_id) else {
         return Vec::new();
     };
-    let offered = if gateway == OpencodeGateway::Vercel && model_id.starts_with("openrouter/qwen/")
-    {
-        VERCEL_QWEN
-    } else {
-        model.efforts
-    };
+    let offered =
+        if gateway == OpencodeGateway::Vercel && model_id.starts_with("openrouter/qwen/qwen3.8-") {
+            VERCEL_QWEN
+        } else {
+            model.efforts
+        };
     clamp_effort(effort, offered).map_or_else(Vec::new, |level| {
         vec!["--variant".to_string(), level.as_str().to_string()]
     })

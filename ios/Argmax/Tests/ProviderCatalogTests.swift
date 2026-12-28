@@ -26,6 +26,35 @@ final class ProviderCatalogTests: XCTestCase {
         XCTAssertEqual(astra.reasoningEfforts.last?.rawValue, "ultra")
     }
 
+    func testOpenCodePickerShowsOnlyCurrentModels() throws {
+        let entry = try XCTUnwrap(catalog.provider("opencode"))
+        XCTAssertEqual(entry.pickerModels.map(\.modelId), [
+            "openrouter/deepseek/deepseek-v4.1-flash-1214",
+            "openrouter/moonshotai/kimi-k3.1-pro",
+            "openrouter/mistralai/mistral-5-flash",
+            "openrouter/z-ai/glm-5.4",
+            "openrouter/qwen/qwen4-35b-a3b",
+            "openrouter/mistralai/mistral-5-nano",
+        ])
+        XCTAssertEqual(entry.defaultModel.modelId, entry.pickerModels.first?.modelId)
+        XCTAssertNotNil(catalog.model(provider: "opencode", modelId: "openrouter/meta/muse-wonder"))
+    }
+
+    func testPreviousVersionsStayResolvableButLeaveThePicker() throws {
+        for (provider, ids) in [
+            ("claude", ["claude-fable-5-1", "claude-opus-5-5"]),
+            ("codex", ["gpt-6-astra", "gpt-6.2-astra", "gpt-6.1-sol", "gpt-5.6-terra"]),
+            ("cursor", ["claude-opus-5-5-medium", "gpt-5.6-sol-medium", "gpt-5.6-terra-medium", "gpt-5.6-luna-medium"])
+        ] {
+            let entry = try XCTUnwrap(catalog.provider(provider))
+            XCTAssertTrue(entry.pickerModels.contains { $0.modelId == entry.defaultModel.modelId })
+            for id in ids {
+                XCTAssertFalse(entry.pickerModels.contains { $0.modelId == id })
+                XCTAssertEqual(catalog.model(provider: provider, modelId: id)?.modelId, id)
+            }
+        }
+    }
+
     func testRouterTiersKeepSpeedAndAddCostWithItsOwnFallback() {
         XCTAssertEqual(AutoTier.allCases, [.intelligence, .balanced, .cost, .economy])
         XCTAssertEqual(AutoTier.cost.shortLabel, "Speed")

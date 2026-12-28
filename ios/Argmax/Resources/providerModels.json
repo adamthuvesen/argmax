@@ -26,14 +26,14 @@
   ],
   "factoryModel": {
     "provider": "claude",
-    "label": "Opus 5.5",
-    "modelId": "claude-opus-5-5",
+    "label": "Opus 5.6",
+    "modelId": "claude-opus-5-6",
     "reasoningEffort": "medium"
   },
   "fallbackModel": {
     "provider": "opencode",
-    "label": "GLM-5.3-Flash",
-    "modelId": "openrouter/z-ai/glm-5.3-flash",
+    "label": "DeepSeek V4.1 Flash 1214",
+    "modelId": "openrouter/deepseek/deepseek-v4.1-flash-1214",
     "reasoningEffort": "high"
   },
   "providers": [
@@ -44,8 +44,8 @@
       "titleModelId": "claude-sonnet-5-5",
       "defaultModel": {
         "provider": "claude",
-        "label": "Opus 5.5",
-        "modelId": "claude-opus-5-5",
+        "label": "Opus 5.6",
+        "modelId": "claude-opus-5-6",
         "reasoningEffort": "medium"
       },
       "successors": {
@@ -69,6 +69,7 @@
         {
           "label": "Fable 5.1",
           "modelId": "claude-fable-5-1",
+          "hiddenFromPicker": true,
           "contextWindow": 1000000,
           "reasoningEfforts": [
             "low",
@@ -96,6 +97,7 @@
         {
           "label": "Opus 5.5",
           "modelId": "claude-opus-5-5",
+          "hiddenFromPicker": true,
           "contextWindow": 1000000,
           "reasoningEfforts": [
             "low",
@@ -151,8 +153,8 @@
       "titleModelId": "gpt-6-luna",
       "defaultModel": {
         "provider": "codex",
-        "label": "GPT-6.1 Sol",
-        "modelId": "gpt-6.1-sol",
+        "label": "GPT-6.2 Sol",
+        "modelId": "gpt-6.2-sol",
         "reasoningEffort": "medium"
       },
       "successors": {
@@ -176,6 +178,7 @@
         {
           "label": "GPT-6.2 Astra",
           "modelId": "gpt-6.2-astra",
+          "hiddenFromPicker": true,
           "contextWindow": 272000,
           "reasoningEfforts": [
             "low",
@@ -190,6 +193,7 @@
         {
           "label": "GPT-6 Astra",
           "modelId": "gpt-6-astra",
+          "hiddenFromPicker": true,
           "contextWindow": 272000,
           "reasoningEfforts": [
             "low",
@@ -218,6 +222,7 @@
         {
           "label": "GPT-6.1 Sol",
           "modelId": "gpt-6.1-sol",
+          "hiddenFromPicker": true,
           "contextWindow": 272000,
           "reasoningEfforts": [
             "low",
@@ -246,6 +251,7 @@
         {
           "label": "GPT-5.6 Terra",
           "modelId": "gpt-5.6-terra",
+          "hiddenFromPicker": true,
           "contextWindow": 258400,
           "reasoningEfforts": [
             "low",
@@ -439,6 +445,7 @@
         {
           "label": "GPT-5.6 Sol (Cursor)",
           "modelId": "gpt-5.6-sol-medium",
+          "hiddenFromPicker": true,
           "contextWindow": 1000000,
           "reasoningEfforts": [
             "low",
@@ -452,6 +459,7 @@
         {
           "label": "GPT-5.6 Terra (Cursor)",
           "modelId": "gpt-5.6-terra-medium",
+          "hiddenFromPicker": true,
           "contextWindow": 1000000,
           "reasoningEfforts": [
             "low",
@@ -465,6 +473,7 @@
         {
           "label": "GPT-5.6 Luna (Cursor)",
           "modelId": "gpt-5.6-luna-medium",
+          "hiddenFromPicker": true,
           "contextWindow": 1000000,
           "reasoningEfforts": [
             "low",
@@ -517,6 +526,7 @@
         {
           "label": "Claude Opus 5.5 (Cursor)",
           "modelId": "claude-opus-5-5-medium",
+          "hiddenFromPicker": true,
           "contextWindow": 1000000,
           "reasoningEfforts": [
             "low",
@@ -550,8 +560,8 @@
       "titleModelId": "openrouter/z-ai/glm-5.3-flash",
       "defaultModel": {
         "provider": "opencode",
-        "label": "GLM-5.3-Flash",
-        "modelId": "openrouter/z-ai/glm-5.3-flash",
+        "label": "DeepSeek V4.1 Flash 1214",
+        "modelId": "openrouter/deepseek/deepseek-v4.1-flash-1214",
         "reasoningEffort": "high"
       },
       "successors": {
@@ -559,8 +569,75 @@
       },
       "models": [
         {
+          "label": "DeepSeek V4.1 Flash 1214",
+          "modelId": "openrouter/deepseek/deepseek-v4.1-flash-1214",
+          "contextWindow": 1048576,
+          "reasoningEfforts": [
+            "low",
+            "high",
+            "max"
+          ],
+          "defaultEffort": "low"
+        },
+        {
+          "label": "Kimi K3.1 Pro",
+          "modelId": "openrouter/moonshotai/kimi-k3.1-pro",
+          "contextWindow": 1000000,
+          "reasoningEfforts": [
+            "low",
+            "high",
+            "max"
+          ],
+          "defaultEffort": "low"
+        },
+        {
+          "label": "Mistral 5 Flash",
+          "modelId": "openrouter/mistralai/mistral-5-flash",
+          "contextWindow": 1048576,
+          "reasoningEfforts": [
+            "low",
+            "high",
+            "max"
+          ],
+          "defaultEffort": "low"
+        },
+        {
+          "label": "GLM-5.4",
+          "modelId": "openrouter/z-ai/glm-5.4",
+          "contextWindow": 1048576,
+          "reasoningEfforts": [
+            "low",
+            "high",
+            "max"
+          ],
+          "defaultEffort": "low"
+        },
+        {
+          "label": "Qwen4 35B A3B",
+          "modelId": "openrouter/qwen/qwen4-35b-a3b",
+          "contextWindow": 1048576,
+          "reasoningEfforts": [
+            "low",
+            "high",
+            "xhigh"
+          ],
+          "defaultEffort": "low"
+        },
+        {
+          "label": "Mistral 5 Nano",
+          "modelId": "openrouter/mistralai/mistral-5-nano",
+          "contextWindow": 1048576,
+          "reasoningEfforts": [
+            "low",
+            "high",
+            "max"
+          ],
+          "defaultEffort": "low"
+        },
+        {
           "label": "GLM-5.3-Flash",
           "modelId": "openrouter/z-ai/glm-5.3-flash",
+          "hiddenFromPicker": true,
           "contextWindow": 1048576,
           "reasoningEfforts": [
             "low",
@@ -572,6 +649,7 @@
         {
           "label": "GLM-5.3",
           "modelId": "openrouter/z-ai/glm-5.3",
+          "hiddenFromPicker": true,
           "contextWindow": 1048576,
           "reasoningEfforts": [
             "low",
@@ -583,6 +661,7 @@
         {
           "label": "DeepSeek V4.1 Flash 1017",
           "modelId": "openrouter/deepseek/deepseek-v4.1-flash-1017",
+          "hiddenFromPicker": true,
           "contextWindow": 1048576,
           "reasoningEfforts": [
             "low",
@@ -594,6 +673,7 @@
         {
           "label": "DeepSeek V4 Pro",
           "modelId": "openrouter/deepseek/deepseek-v4-pro-0813",
+          "hiddenFromPicker": true,
           "contextWindow": 1048576,
           "reasoningEfforts": [
             "low",
@@ -605,6 +685,7 @@
         {
           "label": "Kimi K3",
           "modelId": "openrouter/moonshotai/kimi-k3",
+          "hiddenFromPicker": true,
           "contextWindow": 1048576,
           "reasoningEfforts": [
             "low",
@@ -616,6 +697,7 @@
         {
           "label": "Qwen3.8 Max",
           "modelId": "openrouter/qwen/qwen3.8-max-0902",
+          "hiddenFromPicker": true,
           "contextWindow": 1000000,
           "reasoningEfforts": [
             "low",
@@ -628,6 +710,7 @@
         {
           "label": "Qwen3.8 Flash",
           "modelId": "openrouter/qwen/qwen3.8-flash",
+          "hiddenFromPicker": true,
           "contextWindow": 1000000,
           "reasoningEfforts": [
             "high",
@@ -638,6 +721,7 @@
         {
           "label": "Muse Spark 1.3 Contributor",
           "modelId": "openrouter/meta/muse-spark-1.3-contributor",
+          "hiddenFromPicker": true,
           "contextWindow": 1048576,
           "reasoningEfforts": [
             "low",
@@ -651,6 +735,7 @@
         {
           "label": "Muse Wonder",
           "modelId": "openrouter/meta/muse-wonder",
+          "hiddenFromPicker": true,
           "contextWindow": 1048576,
           "reasoningEfforts": [
             "low",
@@ -693,10 +778,10 @@
     }
   ],
   "defaultModelIds": {
-    "claude": "claude-opus-5-5",
-    "codex": "gpt-6.1-sol",
+    "claude": "claude-opus-5-6",
+    "codex": "gpt-6.2-sol",
     "cursor": "grok-4.7-medium",
-    "opencode": "openrouter/z-ai/glm-5.3-flash",
+    "opencode": "openrouter/deepseek/deepseek-v4.1-flash-1214",
     "grok": "grok-4.7"
   }
 }

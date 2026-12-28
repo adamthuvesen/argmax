@@ -796,12 +796,13 @@ describe("App settings", () => {
   });
 
   it.each([
-    ["codex", "gpt-6.1-sol", true],
-    ["claude", "claude-opus-5-5", true],
-    ["claude", "claude-sonnet-5-6", false],
+    ["codex", "gpt-6.2-sol", true, "gpt-6.2-sol"],
+    ["claude", "claude-opus-5-6", false, "claude-opus-5-6"],
+    ["claude", "claude-opus-5-5", false, "claude-opus-5-6"],
+    ["claude", "claude-sonnet-5-6", false, "claude-sonnet-5-6"],
   ] as const)(
     "settings Fast mode persists and gates the next %s launch",
-    async (provider, modelId, fastMode) => {
+    async (provider, modelId, fastMode, expectedModelId) => {
       window.localStorage.setItem(LAUNCH_MODEL_KEY, JSON.stringify({ provider, modelId }));
       render(<App />);
       await screen.findByRole("button", { name: "Build dashboard" });
@@ -823,7 +824,7 @@ describe("App settings", () => {
 
       await waitFor(() =>
         expect(launchProvider).toHaveBeenCalledWith(
-          expect.objectContaining({ provider, modelId, fastMode }),
+          expect.objectContaining({ provider, modelId: expectedModelId, fastMode }),
         ),
       );
     },

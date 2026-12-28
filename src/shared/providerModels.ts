@@ -148,6 +148,12 @@ export function reasoningEffortsForModel(
   // Qwen3.8 Max, Muse Spark, and Muse Wonder also offer a `minimal` variant below Low, which
   // has no rung on this ladder and is left out.
   const opencodeVariants: Record<string, readonly ReasoningEffort[]> = {
+    "openrouter/deepseek/deepseek-v4.1-flash-1214": ["low", "high", "max"],
+    "openrouter/moonshotai/kimi-k3.1-pro": ["low", "high", "max"],
+    "openrouter/mistralai/mistral-5-flash": ["low", "high", "max"],
+    "openrouter/z-ai/glm-5.4": ["low", "high", "max"],
+    "openrouter/qwen/qwen4-35b-a3b": ["low", "high", "xhigh"],
+    "openrouter/mistralai/mistral-5-nano": ["low", "high", "max"],
     "openrouter/z-ai/glm-5.3-flash": ["low", "high", "max"],
     "openrouter/z-ai/glm-5.3": ["low", "high", "max"],
     "openrouter/deepseek/deepseek-v4.1-flash-1017": ["low", "high", "max"],
@@ -457,13 +463,51 @@ export const PROVIDER_MODELS: Record<ProviderId, ProviderModelOption[]> = {
   // (OpenRouter or Vercel AI Gateway). Ids keep the
   // `openrouter/<vendor>/<model>` form whatever the gateway; the launch maps
   // them (opencode_gateway.rs) with `vercelSlug` where Vercel's slug differs.
-  // Check a new model's slug against Vercel's catalog (all of these were on
-  // 2026-10-15). Effort variants ride the CLI's `--variant` flag and come from
+  // Use the smaller context and shared efforts across the two gateways.
+  // Effort variants ride the CLI's `--variant` flag and come from
   // the variant map in reasoningEffortsForModel. No fast-mode control.
-  //
-  // Muse Spark 1.3 Contributor is cheap because Meta trains on the prompts and
-  // completions it sees, which is what "contributor" in its id means.
   opencode: [
+    {
+      label: "DeepSeek V4.1 Flash 1214",
+      modelId: "openrouter/deepseek/deepseek-v4.1-flash-1214",
+      supportsReasoningEffort: true,
+      contextWindow: 1_048_576,
+    },
+    {
+      label: "Kimi K3.1 Pro",
+      modelId: "openrouter/moonshotai/kimi-k3.1-pro",
+      supportsReasoningEffort: true,
+      contextWindow: 1_000_000,
+    },
+    {
+      label: "Mistral 5 Flash",
+      modelId: "openrouter/mistralai/mistral-5-flash",
+      supportsReasoningEffort: true,
+      contextWindow: 1_048_576,
+      vercelSlug: "mistral/mistral-5-flash",
+    },
+    {
+      label: "GLM-5.4",
+      modelId: "openrouter/z-ai/glm-5.4",
+      supportsReasoningEffort: true,
+      contextWindow: 1_048_576,
+      vercelSlug: "zai/glm-5.4",
+    },
+    {
+      label: "Qwen4 35B A3B",
+      modelId: "openrouter/qwen/qwen4-35b-a3b",
+      supportsReasoningEffort: true,
+      contextWindow: 1_048_576,
+      vercelSlug: "alibaba/qwen4-35b-a3b",
+    },
+    {
+      label: "Mistral 5 Nano",
+      modelId: "openrouter/mistralai/mistral-5-nano",
+      supportsReasoningEffort: true,
+      contextWindow: 1_048_576,
+      vercelSlug: "mistral/mistral-5-nano",
+    },
+    // Previous choices keep their exact labels, gateway slugs and effort ladders for saved chats.
     {
       label: "GLM-5.3-Flash",
       modelId: "openrouter/z-ai/glm-5.3-flash",
@@ -539,10 +583,40 @@ export const PROVIDER_MODELS: Record<ProviderId, ProviderModelOption[]> = {
   ],
 };
 
-// Keep the full catalogue for saved chats, imported transcripts and routing.
+// Superseded versions still resolve as themselves in saved chats and tasks.
+// Only a new-chat preference follows the newest version of its own family.
+const PICKER_UPGRADES = new Map([
+  ["openrouter/deepseek/deepseek-v4.1-flash-1017", "openrouter/deepseek/deepseek-v4.1-flash-1214"],
+  ["openrouter/moonshotai/kimi-k3", "openrouter/moonshotai/kimi-k3.1-pro"],
+  ["openrouter/z-ai/glm-5.3", "openrouter/z-ai/glm-5.4"],
+  ["openrouter/qwen/qwen3.8-max-0902", "openrouter/qwen/qwen4-35b-a3b"],
+  ["openrouter/qwen/qwen3.8-flash", "openrouter/qwen/qwen4-35b-a3b"],
+  ["claude-fable-5-1", "claude-fable-5-2"],
+  ["claude-opus-5-5", "claude-opus-5-6"],
+  ["gpt-6-astra", "gpt-6.3-astra"],
+  ["gpt-6.2-astra", "gpt-6.3-astra"],
+  ["gpt-5.6-sol", "gpt-6.2-sol"],
+  ["gpt-6.1-sol", "gpt-6.2-sol"],
+  ["gpt-5.6-terra", "gpt-6.1-terra"],
+  ["gpt-5.6-luna", "gpt-6-luna"],
+  ["claude-opus-5-5-medium", "claude-opus-5-6-medium"],
+  ["gpt-5.6-sol-medium", "gpt-6.2-sol-medium"],
+  ["gpt-5.6-terra-medium", "gpt-6.1-terra-medium"],
+  ["gpt-5.6-luna-medium", "gpt-6-luna-medium"],
+]);
+
+export function latestPickerModelId(modelId: string): string {
+  return PICKER_UPGRADES.get(modelId) ?? modelId;
+}
+
 // Picker visibility also drives the iPhone's generated catalogue.
 export function isPickerModel({ modelId }: { modelId: string }): boolean {
   return (
+    !PICKER_UPGRADES.has(modelId) &&
+    modelId !== "openrouter/z-ai/glm-5.3-flash" &&
+    modelId !== "openrouter/deepseek/deepseek-v4-pro-0813" &&
+    modelId !== "openrouter/meta/muse-spark-1.3-contributor" &&
+    modelId !== "openrouter/meta/muse-wonder" &&
     modelId !== "claude-sonnet-5-5" &&
     modelId !== "claude-sonnet-5-5-medium" &&
     modelId !== "grok-4.7"
@@ -623,13 +697,13 @@ export const FORK_CAPABLE_PROVIDERS: ReadonlySet<string> = new Set<ProviderId>([
 
 export const PROVIDER_MODEL_DEFAULTS: Record<ProviderId, ProviderModelDefault> = {
   claude: {
-    label: "Opus 5.5",
-    modelId: "claude-opus-5-5",
+    label: "Opus 5.6",
+    modelId: "claude-opus-5-6",
     supportsReasoningEffort: true,
   },
   codex: {
-    label: "GPT-6.1 Sol",
-    modelId: "gpt-6.1-sol",
+    label: "GPT-6.2 Sol",
+    modelId: "gpt-6.2-sol",
     supportsReasoningEffort: true,
   },
   cursor: {
@@ -637,11 +711,10 @@ export const PROVIDER_MODEL_DEFAULTS: Record<ProviderId, ProviderModelDefault> =
     modelId: "grok-4.7-medium",
     supportsReasoningEffort: true,
   },
-  // GLM-5.3-Flash's variant list is low/high/max (no medium), so seed High
-  // rather than DEFAULT_REASONING_EFFORT.
+  // DeepSeek Flash supports low/high/max. Seed High.
   opencode: {
-    label: "GLM-5.3-Flash",
-    modelId: "openrouter/z-ai/glm-5.3-flash",
+    label: "DeepSeek V4.1 Flash 1214",
+    modelId: "openrouter/deepseek/deepseek-v4.1-flash-1214",
     supportsReasoningEffort: true,
     reasoningEffort: "high",
   },
@@ -728,6 +801,37 @@ export const MODEL_PRICING: Record<string, ModelPricing> = {
   // turn, 2026-10-04). So these are the model maker's own host rates on
   // OpenRouter: an estimate, not the bill.
   // Cache writes bill as plain input. Keep in sync with the Rust pricing mirror.
+  "openrouter/deepseek/deepseek-v4.1-flash-1214": {
+    input: 0.3,
+    output: 1.2,
+    cacheRead: 0.006,
+    cacheWrite: 0.3,
+  },
+  "openrouter/moonshotai/kimi-k3.1-pro": {
+    input: 2.0,
+    output: 10.0,
+    cacheRead: 0.2,
+    cacheWrite: 2.0,
+  },
+  "openrouter/mistralai/mistral-5-flash": {
+    input: 0.105,
+    output: 0.3,
+    cacheRead: 0.0125,
+    cacheWrite: 0.105,
+  },
+  "openrouter/z-ai/glm-5.4": { input: 1.4, output: 4.4, cacheRead: 0.26, cacheWrite: 1.4 },
+  "openrouter/qwen/qwen4-35b-a3b": {
+    input: 0.06,
+    output: 0.36,
+    cacheRead: 0.003,
+    cacheWrite: 0.06,
+  },
+  "openrouter/mistralai/mistral-5-nano": {
+    input: 0.0525,
+    output: 0.15,
+    cacheRead: 0.00625,
+    cacheWrite: 0.0525,
+  },
   "openrouter/z-ai/glm-5.3-flash": { input: 0.15, output: 0.5, cacheRead: 0.03, cacheWrite: 0.15 },
   "openrouter/z-ai/glm-5.3": { input: 1.4, output: 4.4, cacheRead: 0.26, cacheWrite: 1.4 },
   "openrouter/deepseek/deepseek-v4.1-flash-1017": {

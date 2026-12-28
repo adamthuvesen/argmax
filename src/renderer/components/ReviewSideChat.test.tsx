@@ -99,12 +99,12 @@ describe("ReviewSideChat", () => {
     render(<ReviewSideChat context={context} onLaunched={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: "Side chat model" }));
     fireEvent.click(
-      within(screen.getByRole("listbox", { name: "Side chat model" })).getByText("Opus 5.5"),
+      within(screen.getByRole("listbox", { name: "Side chat model" })).getByText("Opus 5.6"),
     );
     const model = {
       provider: "claude",
-      label: "Opus 5.5",
-      modelId: "claude-opus-5-5",
+      label: "Opus 5.6",
+      modelId: "claude-opus-5-6",
       reasoningEffort: "high",
     };
     expect(onModelChange).toHaveBeenCalledWith(model);

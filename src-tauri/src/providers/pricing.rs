@@ -73,6 +73,12 @@ pub static MODEL_PRICING: phf::Map<&'static str, ModelPricing> = phf_map! {
     // OpenCode via OpenRouter: the model maker's own host rate on OpenRouter,
     // an estimate rather than the bill. See `opencode_cost_is_billed` and the
     // TS table for why. Cache writes bill as plain input.
+    "openrouter/deepseek/deepseek-v4.1-flash-1214" => ModelPricing { input: 0.3, output: 1.2, cache_read: 0.006, cache_write: 0.3 },
+    "openrouter/moonshotai/kimi-k3.1-pro" => ModelPricing { input: 2.0, output: 10.0, cache_read: 0.2, cache_write: 2.0 },
+    "openrouter/mistralai/mistral-5-flash" => ModelPricing { input: 0.105, output: 0.3, cache_read: 0.0125, cache_write: 0.105 },
+    "openrouter/z-ai/glm-5.4" => ModelPricing { input: 1.4, output: 4.4, cache_read: 0.26, cache_write: 1.4 },
+    "openrouter/qwen/qwen4-35b-a3b" => ModelPricing { input: 0.06, output: 0.36, cache_read: 0.003, cache_write: 0.06 },
+    "openrouter/mistralai/mistral-5-nano" => ModelPricing { input: 0.0525, output: 0.15, cache_read: 0.00625, cache_write: 0.0525 },
     "openrouter/z-ai/glm-5.3-flash" => ModelPricing { input: 0.15, output: 0.5, cache_read: 0.03, cache_write: 0.15 },
     "openrouter/z-ai/glm-5.3" => ModelPricing { input: 1.4, output: 4.4, cache_read: 0.26, cache_write: 1.4 },
     "openrouter/deepseek/deepseek-v4.1-flash-1017" => ModelPricing { input: 0.15, output: 0.6, cache_read: 0.003, cache_write: 0.15 },

@@ -1960,6 +1960,22 @@ mod tests {
     }
 
     #[test]
+    fn qwen4_keeps_high_on_both_gateways() {
+        let mut qwen = input(PermissionMode::AutoApprove, AgentMode::Auto);
+        qwen.model_id = ModelId::resolve(qwen.provider, "openrouter/qwen/qwen4-35b-a3b");
+        qwen.reasoning_effort = Some(super::super::ReasoningEffort::High);
+        for (gateway, slug) in [
+            (OpencodeGateway::Openrouter, "qwen/qwen4-35b-a3b"),
+            (OpencodeGateway::Vercel, "alibaba/qwen4-35b-a3b"),
+        ] {
+            let body = prompt_body(&qwen, gateway).unwrap();
+            assert_eq!(body["model"]["providerID"], gateway.provider_id());
+            assert_eq!(body["model"]["modelID"], slug);
+            assert_eq!(body["variant"], "high");
+        }
+    }
+
+    #[test]
     fn qwen_variants_follow_vercels_ladder_on_vercel() {
         let mut qwen = input(PermissionMode::AutoApprove, AgentMode::Auto);
         qwen.model_id = ModelId::resolve(qwen.provider, "openrouter/qwen/qwen3.8-flash");

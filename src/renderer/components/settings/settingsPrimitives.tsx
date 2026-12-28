@@ -286,6 +286,7 @@ type SettingsListPickerOption<T extends string> = {
 export function SettingsListPicker<T extends string>({
   ariaLabel,
   disabled = false,
+  fallbackLabel,
   icon,
   inputId,
   onChange,
@@ -298,6 +299,8 @@ export function SettingsListPicker<T extends string>({
 }: {
   ariaLabel: string;
   disabled?: boolean;
+  /** Display a saved value even when it is no longer offered in the list. */
+  fallbackLabel?: string;
   /** Glyph the trigger carries when the chosen option brings none of its own. */
   icon?: ReactNode;
   inputId?: string;
@@ -318,7 +321,9 @@ export function SettingsListPicker<T extends string>({
     onOpenChange?.(nextOpen);
   };
   const anchorRef = useRef<HTMLDivElement | null>(null);
-  const selected = options.find((option) => option.value === value) ?? options[0];
+  const selected =
+    options.find((option) => option.value === value) ??
+    (fallbackLabel == null ? options[0] : undefined);
   const isOpen = open && !disabled;
   const triggerIcon = selected?.icon ?? icon;
   const flyout = useAnchoredPopover({
@@ -404,7 +409,7 @@ export function SettingsListPicker<T extends string>({
       >
         {triggerIcon}
         <span className="settings-picker-trigger-label" style={selected?.labelStyle}>
-          {selected?.label ?? ""}
+          {selected?.label ?? fallbackLabel ?? ""}
         </span>
         <ChevronDown size={14} aria-hidden="true" />
       </button>

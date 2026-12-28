@@ -2,6 +2,7 @@ import {
   DEFAULT_REASONING_EFFORT,
   effortForModel,
   isPickerModel,
+  latestPickerModelId,
   REASONING_EFFORTS,
   resolveModelId,
   type ReasoningEffort,
@@ -9,6 +10,7 @@ import {
 import type { ProviderId } from "../../shared/types.js";
 import {
   allModelOptions,
+  modelDefaultForProvider,
   autoTierKey,
   autoTierSelection,
   isAutoTier,
@@ -68,12 +70,18 @@ export function readStoredLaunchModel(): ModelPickerSelection | null {
   if (isAutoTier(autoTier)) return autoTierSelection(autoTier);
   const resolvedId =
     typeof provider === "string" && typeof modelId === "string"
-      ? resolveModelId(provider as ProviderId, modelId)
+      ? latestPickerModelId(resolveModelId(provider as ProviderId, modelId))
       : modelId;
   const option = allModelOptions.find(
     (candidate) => candidate.provider === provider && candidate.modelId === resolvedId,
   );
-  if (!option || !isPickerModel(option)) return null;
+  if (!option) return null;
+  if (!isPickerModel(option)) {
+    // A discontinued gateway choice must not redirect a prompt to a different CLI.
+    return option.provider === "opencode"
+      ? { provider: "opencode", ...modelDefaultForProvider("opencode", readStoredDefaultEffort()) }
+      : null;
+  }
   const selection: ModelPickerSelection = {
     provider: option.provider,
     label: option.label,
@@ -132,5 +140,8 @@ function persistLaunchModelRecency(
 }
 
 export function readLaunchModelRecency(): string[] {
-  return readIdRecency(LAUNCH_MODEL_RECENCY_KEY);
+  return readIdRecency(LAUNCH_MODEL_RECENCY_KEY).map((key) => {
+    const split = key.indexOf(":");
+    return split === -1 ? key : key.slice(0, split + 1) + latestPickerModelId(key.slice(split + 1));
+  });
 }

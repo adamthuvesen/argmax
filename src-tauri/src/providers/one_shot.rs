@@ -664,7 +664,7 @@ fn opencode_command(model_id: &str, instruction: &str, gateway: OpencodeGateway)
 async fn run_capture(
     timeout: Duration,
     provider: ProviderId,
-    command: OneShotCommand,
+    mut command: OneShotCommand,
 ) -> Option<String> {
     let binary = if argmax_process::environment::verification_requested() {
         super::verification::binary_path(provider)?
@@ -677,6 +677,15 @@ async fn run_capture(
     // a shared store fails both processes with `database is locked`. Skip the
     // title call rather than fall back to the shared file if isolation fails.
     let isolation = if provider == ProviderId::Opencode {
+        if super::opencode_v2::is_v2(&super::discovery::opencode_version(&binary).await?) {
+            if let Some(config) = command.opencode_config.as_mut() {
+                let mut value = serde_json::from_str(config).ok()?;
+                let model = command.args.windows(2).find(|pair| pair[0] == "-m")?;
+                super::opencode_v2::declare_model(&mut value, &model[1]);
+                *config = value.to_string();
+            }
+            super::opencode_v2::helper_args(&mut command.args);
+        }
         Some(IsolatedOpenCodeData::prepare()?)
     } else {
         None

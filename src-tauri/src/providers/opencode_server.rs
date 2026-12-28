@@ -12,6 +12,7 @@ use super::{
     mcp_injection,
     normalizer::ProviderOutputStream,
     opencode_gateway::{self, OpencodeGateway},
+    opencode_v2,
     prompt_gate::PromptGate,
     runtime::{
         BoxFuture, EventCallback, ProviderRuntimeEvent, ProviderRuntimeEventType,
@@ -46,7 +47,11 @@ use tokio::{
     task::{JoinHandle, JoinSet},
 };
 
-const SERVER_USERNAME: &str = "argmax";
+const SERVER_USERNAME: &str = "opencode";
+
+fn is_v2(endpoint: &str) -> bool {
+    endpoint.ends_with("/api")
+}
 const SERVER_START_TIMEOUT: Duration = Duration::from_secs(15);
 const HTTP_TIMEOUT: Duration = Duration::from_secs(10);
 const COMPACT_TIMEOUT: Duration = Duration::from_secs(300);
@@ -75,7 +80,12 @@ pub async fn launch_turn(
 ) -> ArgmaxResult<Arc<dyn ProviderRuntimeHandle>> {
     let port = available_loopback_port()?;
     let password = uuid::Uuid::new_v4().to_string();
-    let endpoint = format!("http://{SERVER_USERNAME}:{password}@127.0.0.1:{port}");
+    let version = super::discovery::opencode_version(binary_path)
+        .await
+        .ok_or_else(|| unavailable("detect the OpenCode version"))?;
+    let v2 = opencode_v2::is_v2(&version);
+    let prefix = if v2 { "/api" } else { "" };
+    let endpoint = format!("http://{SERVER_USERNAME}:{password}@127.0.0.1:{port}{prefix}");
 
     let mut overrides = vec![("NO_COLOR".to_string(), "1".to_string())];
     if let Some(config) = config {
@@ -97,13 +107,19 @@ pub async fn launch_turn(
     let mut environment = build_provider_environment(overrides);
     // One read per turn: the server's config and every prompt it is sent
     // name the same gateway even if Settings changes mid-turn.
-    let (gateway, gateway_config) = match opencode_gateway::launch_config() {
+    let (gateway, mut gateway_config) = match opencode_gateway::launch_config() {
         Ok(launch) => launch,
         Err(error) => {
             launch_scratch.restore();
             return Err(error);
         }
     };
+    if v2 {
+        opencode_v2::declare_model(
+            &mut gateway_config,
+            &gateway.route_model_id(&input.model_id),
+        );
+    }
     if let Err(error) = merge_launch_environment(&mut environment, mcp_environment)
         .and_then(|()| {
             merge_launch_environment(
@@ -114,7 +130,13 @@ pub async fn launch_turn(
                 )],
             )
         })
-        .and_then(|()| apply_permission_override(&mut environment, input))
+        .and_then(|()| {
+            if v2 {
+                apply_v2_permissions(&mut environment, input)
+            } else {
+                apply_permission_override(&mut environment, input)
+            }
+        })
     {
         launch_scratch.restore();
         return Err(error);
@@ -129,7 +151,7 @@ pub async fn launch_turn(
             "--port",
             &port.to_string(),
             "--log-level",
-            "ERROR",
+            if v2 { "error" } else { "ERROR" },
         ])
         .current_dir(&input.workspace_path)
         .env_clear()
@@ -276,7 +298,11 @@ async fn prepare_turn(
 
 async fn wait_until_ready(http: &reqwest::Client, endpoint: &str) -> ArgmaxResult<()> {
     let deadline = tokio::time::Instant::now() + SERVER_START_TIMEOUT;
-    let url = format!("{endpoint}/global/health");
+    let url = if is_v2(endpoint) {
+        format!("{endpoint}/session?limit=1")
+    } else {
+        format!("{endpoint}/global/health")
+    };
     loop {
         let ready = matches!(
             http.get(&url).send().await,
@@ -322,13 +348,23 @@ async fn native_session(
         }
         None => {
             let response = send(
-                post_json(http, &format!("{endpoint}/session"), &directory, "{}"),
+                post_json(
+                    http,
+                    &format!("{endpoint}/session"),
+                    &directory,
+                    if is_v2(endpoint) {
+                        json!({"location":{"directory":directory}}).to_string()
+                    } else {
+                        "{}".to_owned()
+                    },
+                ),
                 "create an OpenCode session",
             )
             .await?;
             response_json(response, "create session").await?
         }
     };
+    let response = response.get("data").unwrap_or(&response);
     let id = response
         .get("id")
         .and_then(Value::as_str)
@@ -344,6 +380,37 @@ async fn prompt(
     native_session_id: &str,
     gateway: OpencodeGateway,
 ) -> ArgmaxResult<()> {
+    if is_v2(endpoint) {
+        let directory = input.workspace_path.to_string_lossy();
+        let session = format!("{endpoint}/session/{native_session_id}");
+        let model = opencode_v2::model(&prompt_body(input, gateway)?);
+        send(
+            post_json(
+                http,
+                &format!("{session}/model"),
+                &directory,
+                model.to_string(),
+            ),
+            "select the OpenCode model",
+        )
+        .await?;
+        let (route, body) = if crate::providers::inputs::is_compact_command(&input.prompt) {
+            ("compact", json!({}))
+        } else {
+            ("prompt", json!({"text":input.prompt}))
+        };
+        send(
+            post_json(
+                http,
+                &format!("{session}/{route}"),
+                &directory,
+                body.to_string(),
+            ),
+            "send the OpenCode prompt",
+        )
+        .await?;
+        return Ok(());
+    }
     if crate::providers::inputs::is_compact_command(&input.prompt) {
         return compact(endpoint, input, native_session_id, gateway).await;
     }
@@ -424,6 +491,7 @@ async fn run_turn(
     let invocation_id = uuid::Uuid::new_v4().to_string();
     let directory = input.workspace_path.to_string_lossy().into_owned();
     let compacting = crate::providers::inputs::is_compact_command(&input.prompt);
+    let mut stream = opencode_v2::Stream::default();
     let mut tracked_sessions = HashSet::from([native_session_id.clone()]);
     let mut seen_requests = HashSet::new();
     let mut active_requests = HashSet::new();
@@ -471,6 +539,10 @@ async fn run_turn(
             message = event_rx.recv() => {
                 match message {
                     Some(SseMessage::Event(event)) => {
+                        let event=if is_v2(endpoint) {
+                            let Some(event)=stream.translate(event,&native_session_id) else {continue;};
+                            event
+                        }else{event};
                         if steering.observe(&event, &native_session_id) {
                             deferred_idle_at = None;
                         }
@@ -563,8 +635,16 @@ async fn run_turn(
                             }
                             emit_runtime(&emit, &input, ProviderRuntimeEventType::Output, ProviderOutputStream::Stdout, format!("{line}\n"), None);
                             exit_code = 1;
+                            if is_v2(endpoint){break;}
                         }
                         EventAction::Complete => {
+                            if is_v2(endpoint) {
+                                // Execution success acknowledges all delivered inbox items.
+                                let mut state=steering.lock();
+                                if let Some(last)=state.user_message_ids.last().cloned(){
+                                    state.answered_user_message_ids.insert(last);
+                                }
+                            }
                             if steering.try_close(false) {
                                 break;
                             }
@@ -666,6 +746,25 @@ async fn answer_permission(
             "opencode",
         )
         .await?;
+    if is_v2(endpoint) {
+        validate_provider_id(&request.session_id, "session")?;
+        validate_provider_id(&request.id, "permission")?;
+        let url = format!(
+            "{endpoint}/session/{}/permission/{}/reply",
+            request.session_id, request.id
+        );
+        send(
+            post_json(
+                http,
+                &url,
+                directory,
+                json!({"decision":if allowed{"once"}else{"reject"}}).to_string(),
+            ),
+            "answer the OpenCode permission",
+        )
+        .await?;
+        return Ok(());
+    }
     reply_permission(
         http,
         endpoint,
@@ -735,11 +834,11 @@ async fn answer_question(
         Err(error) => {
             // The tool is blocked on this request. Rejecting it ends OpenCode's
             // run instead of leaving it waiting on a card that never appeared.
-            let _ = reply_question(http, endpoint, directory, &request.id, None).await;
+            let _ = reply_question(http, endpoint, directory, request, None).await;
             return Err(error);
         }
     };
-    reply_question(http, endpoint, directory, &request.id, answers).await
+    reply_question(http, endpoint, directory, request, answers).await
 }
 
 /// The service answers `{answers: {q1: {answers: [...]}}}` keyed by the ids
@@ -775,9 +874,24 @@ async fn reply_question(
     http: &reqwest::Client,
     endpoint: &str,
     directory: &str,
-    request_id: &str,
+    request: &QuestionRequest,
     answers: Option<Vec<Vec<String>>>,
 ) -> ArgmaxResult<()> {
+    let request_id = &request.id;
+    if is_v2(endpoint) {
+        let sid = request.params["threadId"]
+            .as_str()
+            .ok_or_else(|| invalid_response("identify the form session"))?;
+        validate_provider_id(sid, "session")?;
+        let url = format!("{endpoint}/session/{sid}/form/{request_id}");
+        let reply = answers.and_then(|a| opencode_v2::form_answer(request.fields.as_ref()?, a));
+        let req = match reply {
+            Some(body) => post_json(http, &format!("{url}/reply"), directory, body.to_string()),
+            None => http.delete(url),
+        };
+        send(req, "answer the OpenCode form").await?;
+        return Ok(());
+    }
     let (url, body) = match answers {
         Some(answers) => (
             format!("{endpoint}/question/{request_id}/reply"),
@@ -839,6 +953,7 @@ async fn session_lineage(
         )
         .await?;
         let session = response_json(response, "verify the OpenCode session lineage").await?;
+        let session = session.get("data").unwrap_or(&session);
         let returned_id = session
             .get("id")
             .and_then(Value::as_str)
@@ -870,8 +985,13 @@ async fn session_lineage(
 }
 
 async fn abort_session(http: &reqwest::Client, endpoint: &str, directory: &str, session_id: &str) {
+    let route = if is_v2(endpoint) {
+        "interrupt"
+    } else {
+        "abort"
+    };
     let _ = http
-        .post(format!("{endpoint}/session/{session_id}/abort"))
+        .post(format!("{endpoint}/session/{session_id}/{route}"))
         .query(&[("directory", directory)])
         .send()
         .await;
@@ -1031,6 +1151,7 @@ enum SseMessage {
 
 #[derive(Debug, PartialEq)]
 struct PermissionRequest {
+    session_id: String,
     id: String,
     command: String,
     cwd: String,
@@ -1040,6 +1161,7 @@ struct PermissionRequest {
 /// request shape.
 #[derive(Debug, PartialEq)]
 struct QuestionRequest {
+    fields: Option<Value>,
     id: String,
     params: Value,
 }
@@ -1171,6 +1293,7 @@ fn classify_event(
                 .to_string();
             EventAction::Permission(PermissionRequest {
                 id: id.to_string(),
+                session_id: native_session_id.unwrap_or_default().to_owned(),
                 command: permission_command(properties),
                 cwd,
             })
@@ -1214,6 +1337,7 @@ fn question_request(properties: &Map<String, Value>) -> Option<QuestionRequest> 
         })
         .collect::<Vec<_>>();
     Some(QuestionRequest {
+        fields: properties.get("fields").cloned(),
         id: id.to_string(),
         params: json!({
             "provider": "opencode",
@@ -1267,6 +1391,24 @@ fn permission_command(properties: &Map<String, Value>) -> String {
                 .map(str::to_string)
         })
         .unwrap_or_else(|| "OpenCode permission request".to_string())
+}
+
+// Keep permissions scoped to the server process. Patching the session
+// itself would leave a full-access grant behind after this turn.
+fn apply_v2_permissions(
+    environment: &mut Vec<(String, String)>,
+    input: &ProviderLaunchInput,
+) -> ArgmaxResult<()> {
+    let effect = match input.permission_mode {
+        PermissionMode::ProviderDefaults => return Ok(()),
+        PermissionMode::AutoApprove => "allow",
+        PermissionMode::AskEachTime => "ask",
+    };
+    let config = json!({"permissions":[{"action":"*","resource":"*","effect":effect}]});
+    merge_launch_environment(
+        environment,
+        vec![(OPENCODE_CONFIG_CONTENT.into(), config.to_string())],
+    )
 }
 
 fn apply_permission_override(
@@ -1698,8 +1840,14 @@ impl ProviderRuntimeHandle for OpencodeServerHandle {
             self.steering.begin_steer()?;
             let mut body = self.steer_body.clone();
             body["parts"] = json!([{ "type": "text", "text": prompt }]);
+            let route = if is_v2(&self.endpoint) {
+                body = json!({"delivery":"steer","text":prompt});
+                "prompt"
+            } else {
+                "prompt_async"
+            };
             let url = format!(
-                "{}/session/{}/prompt_async",
+                "{}/session/{}/{route}",
                 self.endpoint, self.native_session_id
             );
             let result = match post_json(&self.http, &url, &self.directory, body.to_string())
@@ -2115,6 +2263,7 @@ mod tests {
         assert_eq!(
             classify_event(&permission, &mut sessions, "ses_root"),
             EventAction::Permission(PermissionRequest {
+                session_id: "ses_child".to_owned(),
                 id: "per_1".to_string(),
                 command: "npm test".to_string(),
                 cwd: "/workspace".to_string(),
@@ -2376,9 +2525,53 @@ mod tests {
         assert_eq!(handle.steering.lock().acknowledged, 1);
     }
 
+    #[tokio::test]
+    async fn v2_selects_the_model_before_prompting_and_keeps_permissions_process_local() {
+        let (endpoint, state) = fake_server().await;
+        let endpoint = format!("{endpoint}/api");
+        let http = opencode_client(HTTP_TIMEOUT).unwrap();
+        let mut input = input(PermissionMode::AskEachTime, AgentMode::Auto);
+        let mut environment = Vec::new();
+        apply_v2_permissions(&mut environment, &input).unwrap();
+        let inline: Value = serde_json::from_str(&environment[0].1).unwrap();
+        assert_eq!(
+            inline["permissions"],
+            json!([{"action":"*","resource":"*","effect":"ask"}])
+        );
+        let id = native_session(&http, &endpoint, &input).await.unwrap();
+        assert_eq!(id, "ses_root");
+        input.resume_conversation_id = Some(id.clone());
+        assert_eq!(native_session(&http, &endpoint, &input).await.unwrap(), id);
+        prompt(&http, &endpoint, &input, &id, OpencodeGateway::Openrouter)
+            .await
+            .unwrap();
+        let requests = state.requests.lock().unwrap();
+        assert_eq!(requests.len(), 3);
+        assert_eq!(
+            requests[0].1,
+            json!({"location":{"directory":"/workspace"}})
+        );
+        assert_eq!(
+            requests[1].1,
+            json!({"model":{"providerID":"openrouter","id":"z-ai/glm-5.3-flash","variant":"high"}})
+        );
+        assert_eq!(requests[2].1, json!({"text":input.prompt}));
+    }
+
     async fn fake_server() -> (String, FakeState) {
         let state = FakeState::default();
         let app = Router::new()
+            .route(
+                "/api/session",
+                post(
+                    |state: State<FakeState>, headers: HeaderMap, body: Json<Value>| async move {
+                        let _ = fake_reply(state, headers, body).await;
+                        Json(json!({"data":{"id":"ses_root"}}))
+                    },
+                ),
+            )
+            .route("/api/session/ses_root/model", post(fake_reply))
+            .route("/api/session/ses_root/prompt", post(fake_reply))
             .route("/event", get(fake_events))
             .route("/session/{session_id}", get(fake_session))
             .route("/permission/per_1/reply", post(fake_reply))

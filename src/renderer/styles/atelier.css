@@ -134,36 +134,15 @@
   }
 }
 
-/* Each pane names the conversation even with the navigation rail tucked
-   away. Yield project and provider space before truncating the chat name. */
-.conversation-path,
-.conversation-project {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2_5);
-  color: var(--label-ink);
-  font-size: var(--text-sm);
-  white-space: nowrap;
-}
-.conversation-project {
+.conversation-surface .section-heading h2.conversation-title {
   min-width: 0;
-  max-width: 32%;
-}
-.conversation-project > span:first-child,
-.conversation-surface .conversation-path h2 {
   overflow: hidden;
   text-overflow: ellipsis;
-}
-.conversation-surface .conversation-path h2 {
+  white-space: nowrap;
   color: var(--text);
-  font-size: var(--text-base);
-  font-weight: var(--weight-heading);
-}
-.conversation-provider {
-  font-size: var(--text-xs);
-  line-height: 1;
-  padding-left: var(--space-2_5);
-  border-left: 1px solid var(--line);
+  font-size: calc(var(--text-base) - 0.5px);
+  font-weight: calc(500 + var(--font-weight-offset));
+  letter-spacing: -0.016em;
 }
 .conversation-surface .conversation-header-actions {
   flex-shrink: 0;
@@ -179,17 +158,6 @@
 .workspace-card .workspace-card-base {
   color: var(--label-ink);
 }
-@container (max-width: 540px) {
-  .conversation-provider {
-    display: none;
-  }
-}
-@container (max-width: 360px) {
-  .conversation-project {
-    display: none;
-  }
-}
-
 .launch-action-label {
   display: none;
 }

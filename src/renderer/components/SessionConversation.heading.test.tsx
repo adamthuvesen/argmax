@@ -1,11 +1,11 @@
-import { cleanup, screen } from "@testing-library/react";
+import { cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { baseSession, renderConversation } from "../../test/sessionConversationTestHarness.js";
 
 describe("SessionConversation — header", () => {
   afterEach(cleanup);
 
-  it("names the chat, keeps the repository secondary and preserves chat actions", () => {
+  it("shows only the chat title and keeps project and provider in Chat actions", () => {
     renderConversation(baseSession());
 
     expect(screen.getByRole("button", { name: "Chat actions" })).toBeTruthy();
@@ -14,6 +14,10 @@ describe("SessionConversation — header", () => {
       "title",
       "Build dashboard",
     );
-    expect(screen.getByTitle("Argmax")).toHaveTextContent("Argmax");
+    const header = screen.getByRole("heading", { name: "Build dashboard" }).parentElement!;
+    expect(header.textContent).toBe("Build dashboard");
+    fireEvent.click(screen.getByRole("button", { name: "Chat actions" }));
+    const menu = screen.getByRole("menu", { name: "Chat actions" });
+    expect(within(menu).getByText("Argmax · Codex")).toBeVisible();
   });
 });

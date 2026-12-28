@@ -479,16 +479,18 @@
 @container (max-width: 600px) {
   .launcher-surface .composer-context {
     display: grid;
-    grid-template-columns: 30px minmax(0, 1fr) auto;
-    grid-template-areas: "attach model model" "details behavior behavior";
+    grid-template-columns: 30px minmax(0, 1fr) auto 30px;
+    grid-template-areas: "attach model model submit" "details behavior behavior behavior";
     grid-template-rows: 34px auto;
     row-gap: var(--space-1_5);
-    padding-right: 0;
+  }
+
+  .launcher-surface .composer-context > .send-button {
+    grid-area: submit;
   }
 
   .launcher-surface .composer-context-group--model {
     grid-area: model;
-    margin-right: 40px;
   }
 
   .launcher-surface .composer-context-group--workspace {
@@ -569,14 +571,9 @@
 /* With no saved task there is room for the compact controls in one row. */
 @container (470px < width <= 600px) {
   .launcher-surface .composer-context:not(:has(.hosted-task-button)) {
-    grid-template-columns: 30px minmax(0, 1fr) 30px auto;
-    grid-template-areas: "attach model details behavior";
+    grid-template-columns: 30px minmax(0, 1fr) 30px auto 30px;
+    grid-template-areas: "attach model details behavior submit";
     grid-template-rows: 34px;
-    padding-right: 42px;
-  }
-
-  .launcher-surface .composer-context:not(:has(.hosted-task-button)) .composer-context-group--model {
-    margin-right: 0;
   }
 
   .composer-context:not(:has(.hosted-task-button))

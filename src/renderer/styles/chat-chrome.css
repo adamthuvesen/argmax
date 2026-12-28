@@ -320,9 +320,6 @@
   align-items: center;
   gap: var(--space-1_5);
   min-height: 34px;
-  /* Right padding clears the absolute-positioned send button; the left no
-     longer reserves space for the attach (+), which now sits inline. */
-  padding: 0 42px 0 0;
   color: var(--muted);
   font-size: var(--text-sm-plus);
   flex-wrap: nowrap;
@@ -333,20 +330,15 @@
   z-index: 2;
 }
 
-/* The launcher input sits above the toolbar so its send button can overlap the
-   toolbar row. Raise the toolbar while one of its pickers is open, otherwise
-   that input stacking context paints over the part of the menu above it. */
+/* Open pickers can extend above the toolbar and over the input. */
 .launcher-surface .composer > .composer-context:has(.composer-context-chip[aria-expanded="true"]) {
   z-index: 3;
 }
 
-/* Send stays anchored to .composer-input's bottom edge but sits on the chip row
-   below it, whose optical center lands at -36px for a 30px control. */
-.launcher-surface .composer > .composer-input > .send-button {
-  position: absolute;
-  right: 0;
-  bottom: -36px;
-  z-index: 1;
+/* Keep the submit action in flow so its actual width sets the space
+   needed for the cloud label at every type scale. */
+.composer-context > .send-button {
+  flex: none;
 }
 
 .composer-context-group {
@@ -372,10 +364,7 @@
   min-width: 0;
 }
 
-/* The behavior toggles (Chat + worktree) cluster at the right edge of
-   the row, mirroring the send control's right-anchored position on the input
-   above. Whitespace alone sets them off from the context pickers — no divider,
-   no borders; they stay quiet until switched on. */
+/* Keep the behavior toggles and submit action together on the right. */
 .composer-context-group--behavior {
   flex: 0 0 auto;
   margin-left: auto;

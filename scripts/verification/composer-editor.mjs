@@ -212,6 +212,7 @@ const shot = async (name) => {
 
 const MODIFIER = { alt: 1, ctrl: 2, meta: 4, shift: 8 };
 const KEYS = {
+  Tab: { code: "Tab", vk: 9 },
   Enter: { code: "Enter", vk: 13, text: "\r" },
   Backspace: { code: "Backspace", vk: 8 },
   z: { code: "KeyZ", vk: 90 },
@@ -306,6 +307,46 @@ await check("the prompt is a CodeMirror textbox", async () => {
   );
   expect(facts.height >= 52, `field is ${facts.height}px, below the 52px floor`);
   return facts;
+});
+
+await check("Tab and Cloud keep the launcher toolbar aligned", async () => {
+  const measure = () =>
+    evaluate(`(() => {
+    const form = document.querySelector("form.composer");
+    const box = selector => form.querySelector(selector).getBoundingClientRect();
+    const bottom = form.getBoundingClientRect().bottom;
+    const inset = rect => bottom - rect.top - rect.height / 2;
+    const action = box(".send-button");
+    return {
+      model: inset(box(".model-picker-cluster, .composer-cloud-provider")),
+      send: inset(action),
+      gap: action.left - box(".composer-context-group--behavior > :last-child").right,
+    };
+  })()`);
+  const local = await measure();
+  await evaluate(`${prompt}.focus()`);
+  await press("Tab");
+  await waitFor(() => evaluate('!!document.querySelector(".chat-mode-toggle")'), 3000, "Chat mode");
+  const chat = await measure();
+  await press("Tab");
+  const toggle = 'document.querySelector(".composer-run-location")';
+  await waitFor(() => evaluate(`!!${toggle}`), 3000, "project mode");
+  await evaluate(`${toggle}.click()`);
+  await waitFor(
+    () => evaluate('!!document.querySelector(".send-button[data-cloud]")'),
+    3000,
+    "cloud review",
+  );
+  const cloud = await measure();
+  await evaluate(`${toggle}.click()`);
+  for (const row of [local, chat, cloud]) {
+    expect(
+      Math.abs(row.model - local.model) < 1 && Math.abs(row.send - local.model) < 1,
+      JSON.stringify(row),
+    );
+    expect(row.gap > 0 && row.gap <= 12, JSON.stringify(row));
+  }
+  return { local, chat, cloud };
 });
 
 await evaluate(`${prompt}.focus()`);

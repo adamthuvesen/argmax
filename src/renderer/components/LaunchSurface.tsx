@@ -1537,7 +1537,6 @@ export function LaunchSurface({
         </header>
         <form
           className="composer"
-          data-checkout={!chatMode && !isReviewOpen ? "true" : undefined}
           data-testid="launch-composer"
           data-drag-active={isDraggingFiles ? "true" : undefined}
           data-font-size={chatFontSize === undefined ? undefined : String(chatFontSize)}
@@ -1633,30 +1632,6 @@ export function LaunchSurface({
             />
             <SlashCommandMenu state={slashAutocomplete} />
             <FilePopover state={fileAutocomplete} inputRef={promptInputRef} />
-            <button
-              className="send-button"
-              data-cloud={cloudMode || undefined}
-              type="submit"
-              disabled={isSubmitting || !hasSendableContent || (!chatMode && !launchFolder.ready)}
-              title={cloudMode ? "Review cloud task" : "Send prompt"}
-              aria-label={cloudMode ? "Review cloud task" : "Send prompt"}
-              aria-description={
-                cloudMode
-                  ? undefined
-                  : `${formatChord(backgroundShortcut)} starts the agent in the background`
-              }
-            >
-              {cloudMode ? (
-                <>
-                  <span className="launch-action-label" aria-hidden="true">
-                    Review cloud task
-                  </span>
-                  <ArrowRight size={15} aria-hidden="true" />
-                </>
-              ) : (
-                <ArrowUp size={18} strokeWidth={2.25} aria-hidden="true" />
-              )}
-            </button>
           </div>
           <div className="composer-context">
             <button
@@ -2038,6 +2013,30 @@ ${launchFolder.folder.rootPath}${showFolderPicker ? "\nRight-click to choose a f
                 </button>
               )}
             </div>
+            <button
+              className="send-button"
+              data-cloud={cloudMode || undefined}
+              type="submit"
+              disabled={isSubmitting || !hasSendableContent || (!chatMode && !launchFolder.ready)}
+              title={cloudMode ? "Review cloud task" : "Send prompt"}
+              aria-label={cloudMode ? "Review cloud task" : "Send prompt"}
+              aria-description={
+                cloudMode
+                  ? undefined
+                  : `${formatChord(backgroundShortcut)} starts the agent in the background`
+              }
+            >
+              {cloudMode ? (
+                <>
+                  <span className="launch-action-label" aria-hidden="true">
+                    Review cloud task
+                  </span>
+                  <ArrowRight size={15} aria-hidden="true" />
+                </>
+              ) : (
+                <ArrowUp size={18} strokeWidth={2.25} aria-hidden="true" />
+              )}
+            </button>
           </div>
           {launchFolder.error && !chatMode ? (
             <div className="launcher-error" role="alert">

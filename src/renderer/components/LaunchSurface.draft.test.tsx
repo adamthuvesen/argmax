@@ -40,6 +40,43 @@ describe("launcher prompt across context changes", () => {
     resetToastForTests();
   });
 
+  it("hides launcher shortcuts without retargeting a draft or removing project history", async () => {
+    const remove = vi.spyOn(window.argmax!.projects, "remove");
+    renderWithTwoProjects();
+    const prompt = await screen.findByLabelText("Task prompt");
+    fireEvent.change(prompt, { target: { value: "Keep this draft" } });
+    const trigger = screen.getByRole("button", { name: "Switch project" });
+    expect(trigger).toHaveTextContent("Argmax");
+    fireEvent.click(trigger);
+    const menu = screen.getByRole("listbox", { name: "Select project" });
+    const hide = within(menu).getByRole("button", { name: "Hide Dotfiles from picker" });
+    hide.focus();
+    expect(fireEvent.keyDown(hide, { key: "Enter" })).toBe(true);
+    fireEvent.click(hide);
+    expect(menu).toHaveFocus();
+    expect(within(menu).queryByRole("button", { name: "Dotfiles" })).toBeNull();
+    expect(trigger).toHaveTextContent("Argmax");
+    fireEvent.click(within(menu).getByRole("button", { name: "Hide Argmax from picker" }));
+    expect(within(menu).queryByRole("button", { name: "Argmax" })).toBeNull();
+    expect(trigger).toHaveTextContent("Argmax");
+    expect(prompt).toHaveValue("Keep this draft");
+    expect(screen.getByRole("button", { name: "Build dashboard" })).toBeInTheDocument();
+    expect(remove).not.toHaveBeenCalled();
+
+    cleanup();
+    renderWithTwoProjects();
+    fireEvent.click(await screen.findByRole("button", { name: "Switch project" }));
+    const reopened = screen.getByRole("listbox", { name: "Select project" });
+    expect(within(reopened).queryByRole("button", { name: "Argmax" })).toBeNull();
+    expect(within(reopened).getByRole("button", { name: "New project" })).toBeEnabled();
+    fireEvent.click(within(reopened).getByRole("button", { name: "Restore hidden projects" }));
+    expect(within(reopened).getByRole("button", { name: "Argmax" })).toBeInTheDocument();
+    fireEvent.click(within(reopened).getByRole("button", { name: "Dotfiles" }));
+    expect(screen.getByRole("button", { name: "Switch project" })).toHaveTextContent("Dotfiles");
+    expect(remove).not.toHaveBeenCalled();
+    await act(async () => {});
+  });
+
   it.each([
     "Your local changes would be overwritten by checkout.",
     { message: "Your local changes would be overwritten by checkout." },

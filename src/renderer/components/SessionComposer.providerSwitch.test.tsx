@@ -152,10 +152,8 @@ describe("SessionComposer provider switch confirmation", () => {
 
     const effortLabelBefore = screen.getByRole("button", { name: "Chat model effort" }).textContent;
     fireEvent.click(screen.getByRole("button", { name: "Chat model effort" }));
-    fireEvent.keyDown(screen.getByRole("slider", { name: "Reasoning effort" }), {
-      key: "ArrowLeft",
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Chat model effort" }));
+    fireEvent.click(screen.getByRole("option", { name: "Low" }));
+    expect(screen.queryByRole("listbox", { name: "Chat model effort" })).toBeNull();
 
     expect(screen.queryByRole("dialog", { name: "Switch this chat to Claude" })).toBeNull();
     expect(screen.getByRole("button", { name: "Chat model effort" }).textContent).not.toBe(
@@ -238,8 +236,8 @@ describe("SessionComposer provider switch confirmation", () => {
 
     const effortChip = screen.getByRole("button", { name: "Chat model effort" });
     fireEvent.click(effortChip);
-    fireEvent.click(screen.getByRole("button", { name: "Set effort to Max" }));
-    fireEvent.click(effortChip);
+    fireEvent.click(screen.getByRole("option", { name: "Max" }));
+    expect(effortChip).toHaveAttribute("aria-expanded", "false");
 
     expect(effortChip).toHaveTextContent("Max");
     expect(onTerminateSession).not.toHaveBeenCalled();

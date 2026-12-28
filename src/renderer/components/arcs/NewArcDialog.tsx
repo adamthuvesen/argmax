@@ -355,7 +355,7 @@ export function NewArcDialog({
                     open={modelPickerOpen}
                     onOpenChange={setModelPickerOpen}
                     portaled
-                    withEffortSlider
+                    withEffortPicker
                     effortOpen={effortPickerOpen}
                     onEffortOpenChange={setEffortPickerOpen}
                     value={model}

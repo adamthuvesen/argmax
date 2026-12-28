@@ -2555,7 +2555,7 @@ describe("Sidebar — Arcs section", () => {
     expect(screen.getByRole("button", { name: "Pricing rollout" })).toBeInTheDocument();
   });
 
-  it("marks the launcher only while selected and opens all search scopes from navigation", () => {
+  it("marks the launcher only while selected and keeps the palette in the identity menu", () => {
     const { rerender } = render(<Sidebar {...baseProps} snapshot={arcSnapshot} launcherSelected />);
     const primary = screen.getByRole("navigation", { name: "Primary" });
     expect(primary).not.toHaveTextContent(/⌘[NK,]/);
@@ -2563,7 +2563,9 @@ describe("Sidebar — Arcs section", () => {
     expect(nav.getByRole("button", { name: "New chat" })).toHaveAttribute("aria-current", "page");
     rerender(<Sidebar {...baseProps} snapshot={arcSnapshot} launcherSelected={false} />);
     expect(nav.getByRole("button", { name: "New chat" })).not.toHaveAttribute("aria-current");
-    fireEvent.click(nav.getByRole("button", { name: "Open command palette" }));
+    expect(nav.queryByRole("button", { name: /command palette/i })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Argmax menu" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: /Command Palette/ }));
     expect(overlaysSnapshot()).toMatchObject({ paletteOpen: true, paletteScope: "all" });
   });
 

@@ -214,7 +214,7 @@ if (arg?.longTitle)
 await scen("palette.open", () =>
   rep(
     N,
-    () => lab("Open command palette").click(),
+    () => P.key("k", { metaKey: true }),
     () => $$("[role=listbox][aria-label='Command results'] [role=option]").length > 0,
     esc,
   ),
@@ -222,7 +222,7 @@ await scen("palette.open", () =>
 await scen("palette.query", async () => {
   const runs = [];
   for (let i = 0; i < N; i++) {
-    lab("Open command palette").click();
+    P.key("k", { metaKey: true });
     await P.sleep(300);
     const input = lab("Command palette query");
     input.focus();
@@ -251,7 +251,7 @@ await scen("palette.query", async () => {
 await scen("palette.tab.Files", async () => {
   const runs = [];
   for (let i = 0; i < N; i++) {
-    lab("Open command palette").click();
+    P.key("k", { metaKey: true });
     await P.sleep(300);
     const tab = $$("[role=tab]").find((t) => t.textContent.trim() === "Files");
     runs.push(

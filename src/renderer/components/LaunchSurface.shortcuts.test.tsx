@@ -43,10 +43,10 @@ describe("LaunchSurface picker shortcuts", () => {
 
     fireEvent.keyDown(prompt, { key: "E", metaKey: true, shiftKey: true });
     expect(screen.queryByRole("listbox", { name: "Switch model" })).toBeNull();
-    expect(screen.getByRole("slider", { name: "Reasoning effort" })).toHaveFocus();
+    expect(screen.getByRole("option", { selected: true })).toHaveFocus();
 
     fireEvent.keyDown(prompt, { key: "R", metaKey: true, shiftKey: true });
-    expect(screen.queryByRole("slider", { name: "Reasoning effort" })).toBeNull();
+    expect(screen.queryByRole("listbox", { name: "Switch model effort" })).toBeNull();
     expect(screen.getByRole("listbox", { name: "Select project" })).toBeInTheDocument();
 
     fireEvent.keyDown(prompt, { key: "R", metaKey: true, shiftKey: true });

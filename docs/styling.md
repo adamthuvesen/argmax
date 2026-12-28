@@ -30,7 +30,7 @@ New installs use System, monochrome activity icons, the Halo activity mark, and 
 
 Surface tokens that invert or surprise:
 
-- **`--composer-surface`** sits above `--panel` in dark, so the field reads as live. On paper `--panel` is already the brightest, so `--composer-edge` draws a hairline instead. It rides in `box-shadow`, so it costs no layout.
+- **`--composer-surface`** sits above `--panel` in dark, so the field reads as live. On paper `--panel` is already the brightest, so `--composer-edge` draws a hairline instead. The composer edge stays neutral on focus and darkens or brightens toward the text color. It rides in `box-shadow`, so it costs no layout.
 - **`--review-sidebar` and `--tool-block-surface`** step down on paper and up in dark. Do not use `--panel-sunken` for them. In dark it is the darkest surface in the app, so a column set from it reads as a hole.
 - **`--popover`** paints every floating surface. A new floating surface uses it, never `--panel`. In dark it follows the lighter of the two intensity dials, so a menu stays above both grounds.
 - **`--question-dock-row`** replaces `--row-selected` in the question dock. The dock sits on the composer surface, where `--row-selected` lands one value away from its ground and the selection disappears.
@@ -110,7 +110,9 @@ On the full launcher, a checkout gets separate model and workspace rows above 72
 
 **Scrollers dissolve, they do not clip.** Use `.scroll-fade` on a wrapper outside the overflow box ([scroll-fade.css](../src/renderer/styles/scroll-fade.css)). Do not mask the scroller itself, because sticky chrome inside it would fade with the rows. `--scroll-edge-fade-color` must match the fill behind it. Do not put `.scroll-fade` on a node that already has a `::before` or `::after`.
 
-**Every dropdown is one picker primitive.** `.project-picker-popover` and `.project-picker-item` in [chat-chrome.css](../src/renderer/styles/chat-chrome.css) back model, project, and branch menus, settings pickers, and action menus. A chosen row is marked by weight and a check ([PickerLead.tsx](../src/renderer/components/PickerLead.tsx)), never a fill, because a fill means hover. The slash and `@file` menus are a sibling family in [chat-composer-chips.css](../src/renderer/styles/chat-composer-chips.css). Decision: `docs/design/pickers`.
+The launcher project menu and its Work in folder menu hide shortcuts locally. The × keeps the current draft target, folders and chat history intact. Restore hidden projects or Restore hidden folders brings the shortcuts back in that menu.
+
+**Every dropdown is one picker primitive.** `.project-picker-popover` and `.project-picker-item` in [chat-chrome.css](../src/renderer/styles/chat-chrome.css) back effort, model, project, and branch menus, settings pickers, and action menus. Effort and launcher shortcuts keep regular weight. A chosen row is marked by a check ([PickerLead.tsx](../src/renderer/components/PickerLead.tsx)), never a fill, because a fill means hover. The slash and `@file` menus are a sibling family in [chat-composer-chips.css](../src/renderer/styles/chat-composer-chips.css). Decision: `docs/design/pickers`.
 
 **The composer bottom row is a chip floor.** `--composer-chip` fills every control, with one height and one gap per row, and no carets. A pressed toggle keeps `--accent-soft`, because on/off is the one state worth shouting. The phone mirrors this in [Controls.swift](../ios/Argmax/Sources/Design/Controls.swift).
 
@@ -148,6 +150,8 @@ New infinite animations must animate `transform` or `opacity` on an HTML element
 **Accent textures** share [pixelField.ts](../src/renderer/lib/pixelField.ts). Do not invent another shader.
 
 ## Command palette
+
+Use ⌘K or the identity menu to open the palette.
 
 `.command-palette-overlay` centers on the window, because search is app-wide. [settingCommands.ts](../src/renderer/lib/settingCommands.ts) lists its direct settings. They apply the same saved preferences as Settings.
 

@@ -11,6 +11,8 @@ import { useTypeToFilter } from "../hooks/useTypeToFilter.js";
 import { repoNameFromPath } from "../lib/projects.js";
 import { collapseHome } from "../lib/pathDisplay.js";
 import { PickerFilterRow } from "./PickerFilterRow.js";
+import { useLauncherShortcuts } from "../hooks/useLauncherShortcuts.js";
+import { LauncherShortcutRow, RestoreShortcuts } from "./LauncherShortcuts.js";
 import { PickerLead } from "./PickerLead.js";
 
 export function LaunchFolderPicker({
@@ -52,12 +54,13 @@ export function LaunchFolderPicker({
   };
   const folderLabel = (folder: ProjectFolder): string =>
     repoNameFromPath(folder.rootPath) ?? folder.name;
+  const shortcuts = useLauncherShortcuts(folders, listRef, folders[0]?.projectId);
   const filter = useTypeToFilter({
     open,
-    items: folders,
+    items: shortcuts.visible,
     toLabel: folderLabel,
     listRef,
-    initialIndex: folders.findIndex((folder) => folder.id === selected?.id),
+    initialIndex: shortcuts.visible.findIndex((folder) => folder.id === selected?.id),
     onPick: pick,
   });
   return (
@@ -80,37 +83,34 @@ export function LaunchFolderPicker({
           <PickerFilterRow
             query={filter.query}
             matchCount={filter.matches.length}
-            totalCount={folders.length}
+            totalCount={shortcuts.visible.length}
           />
           {filter.matches.map((folder, index) => (
-            <li
+            <LauncherShortcutRow
               key={folder.id}
-              role="option"
-              aria-selected={folder.id === selected?.id}
-              data-active={index === filter.activeIndex ? "true" : undefined}
+              label={folderLabel(folder)}
+              path={folder.rootPath}
+              selected={folder.id === selected?.id}
+              active={index === filter.activeIndex}
+              onPick={() => pick(folder)}
+              onHide={() => shortcuts.hide(folder.id)}
             >
-              <button
-                type="button"
-                className="project-picker-item"
-                onClick={() => pick(folder)}
-                title={folder.rootPath}
-              >
-                <PickerLead selected={folder.id === selected?.id}>
-                  <Folder size={13} />
-                </PickerLead>
-                <span className="launch-folder-menu-label">
-                  <span className="picker-label">{folderLabel(folder)}</span>
-                  {folders.some(
-                    (other) => other.id !== folder.id && folderLabel(other) === folderLabel(folder),
-                  ) ? (
-                    <span className="picker-meta">{collapseHome(folder.rootPath)}</span>
-                  ) : null}
-                </span>
-                {folder.isPrimary ? <span className="picker-meta">Primary</span> : null}
-              </button>
-            </li>
+              <PickerLead selected={folder.id === selected?.id}>
+                <Folder size={13} />
+              </PickerLead>
+              <span className="launch-folder-menu-label">
+                <span className="picker-label">{folderLabel(folder)}</span>
+                {folders.some(
+                  (other) => other.id !== folder.id && folderLabel(other) === folderLabel(folder),
+                ) ? (
+                  <span className="picker-meta">{collapseHome(folder.rootPath)}</span>
+                ) : null}
+              </span>
+              {folder.isPrimary ? <span className="picker-meta">Primary</span> : null}
+            </LauncherShortcutRow>
           ))}
-          {filter.matches.length === 0 ? (
+          <RestoreShortcuts restore={shortcuts.restore}>Restore hidden folders</RestoreShortcuts>
+          {filter.matches.length === 0 && shortcuts.visible.length > 0 ? (
             <li role="presentation" className="project-picker-empty">
               No folders match
             </li>

@@ -162,16 +162,16 @@
    the pair read as one setting. Do not reach for a shared background here: the
    group is a grid item in a minmax(0, 1fr) track below the compact breakpoint,
    so any fill on it stretches the width of the toolbar. */
-.composer-chips-model .effort-slider-chip,
-.composer-context-group--model .effort-slider-chip {
+.composer-chips-model .effort-picker-chip,
+.composer-context-group--model .effort-picker-chip {
   /* --chip-ink against the model's --muted-strong: one step down the ladder,
      and the same ink the rest of the chip row carries. An alpha wash instead of
      a token read fine on charcoal and dropped to ~2.4:1 on paper. */
   color: var(--chip-ink);
 }
 
-.composer-chips-model .effort-slider-chip:hover,
-.composer-context-group--model .effort-slider-chip:hover {
+.composer-chips-model .effort-picker-chip:hover,
+.composer-context-group--model .effort-picker-chip:hover {
   color: var(--muted-strong);
 }
 
@@ -181,13 +181,13 @@
    actually being there: models that carry no effort (and the settings picker)
    keep symmetric padding, or the lone chip ends up with 8px on the left and 2
    on the right, pulling its caret tight against whatever follows. */
-.composer-chips-model:has(.effort-slider-chip) .model-picker-anchor > .composer-context-chip,
-.composer-context-group--model:has(.effort-slider-chip) .model-picker-anchor > .composer-context-chip {
+.composer-chips-model:has(.effort-picker-chip) .model-picker-anchor > .composer-context-chip,
+.composer-context-group--model:has(.effort-picker-chip) .model-picker-anchor > .composer-context-chip {
   padding-right: 2px;
 }
 
-.composer-chips-model .effort-slider-chip,
-.composer-context-group--model .effort-slider-chip {
+.composer-chips-model .effort-picker-chip,
+.composer-context-group--model .effort-picker-chip {
   padding-left: 2px;
 }
 
@@ -463,7 +463,7 @@
   }
 
   .launcher-surface .composer-context-group--workspace,
-  .launcher-surface .model-picker-cluster--chip:has(.effort-slider-chip) {
+  .launcher-surface .model-picker-cluster--chip:has(.effort-picker-chip) {
     min-width: 120px;
   }
 

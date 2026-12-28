@@ -310,7 +310,7 @@ export function ReviewSideChat({
                 autoRouting={context.autoRouting}
                 fastModeEnabled={context.fastModeEnabled}
                 onFastModeEnabledChange={context.onFastModeEnabledChange}
-                withEffortSlider
+                withEffortPicker
                 portaled
                 onChange={(model) => {
                   setLocalModel(model);

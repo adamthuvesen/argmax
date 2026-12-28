@@ -97,7 +97,7 @@
 }
 .launcher-surface .composer:focus-within,
 .conversation-surface .session-input:focus-within {
-  --composer-edge: color-mix(in oklab, var(--accent) 60%, var(--line));
+  --composer-edge: color-mix(in oklab, var(--text) 46%, var(--line));
 }
 @container (max-width: 700px) {
   .launcher-landscape {

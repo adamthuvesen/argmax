@@ -88,7 +88,6 @@ html[data-document-hidden="true"] {
 .slash-menu,
 .file-popover,
 .context-ring-popover,
-.effort-slider-popover,
 .file-preview-popover {
   transform-origin: var(--popover-transform-origin, bottom left);
   animation: popover-in var(--motion-base) var(--ease-out);

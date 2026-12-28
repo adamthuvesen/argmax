@@ -1,9 +1,8 @@
-import { act, render, screen, within } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { startedAgentName, toggleAgentDetailsName } from "../../test/agentRowName.js";
 import type { ToolCall } from "../lib/toolCalls.js";
 import { AgentLaunchList } from "./AgentLaunchList.js";
-import { WORKING_NEST_SETTLE_MS } from "./WorkingNest.js";
 
 function tool(overrides: Partial<ToolCall> = {}): ToolCall {
   return {
@@ -23,9 +22,6 @@ function tool(overrides: Partial<ToolCall> = {}): ToolCall {
 
 describe("AgentLaunchList", () => {
   it("marks a running launch on its own words, and names the state in words too", () => {
-    // The turn is blocked on this agent, so the row is the live line the reader
-    // is watching — marked the way a running tool row is marked, with the
-    // reading wave through its words rather than with a dot beside them.
     render(
       <AgentLaunchList
         tools={[tool({ status: "running", completedAt: null })]}
@@ -36,12 +32,7 @@ describe("AgentLaunchList", () => {
       screen.getByRole("button", { name: startedAgentName("Map the renderer") }),
     ).toBeInTheDocument();
     expect(screen.getByText("Running")).toBeInTheDocument();
-    expect(screen.getByTestId("agent-launch-headline")).toHaveAttribute(
-      "data-reading-wave",
-      "true",
-    );
-    expect(screen.getByTestId("agent-launch-title")).toHaveClass("reading-wave-text");
-    expect(screen.getByTestId("agent-launch-identity")).toHaveClass("reading-wave-text");
+    expect(screen.getByTestId("agent-launch-status")).toHaveAttribute("data-pulse", "true");
     expect(screen.queryByTestId("working-nest")).toBeNull();
     // The emblem is this agent's identity, not a prize for finishing, so it is
     // in the slot from the launch.
@@ -50,49 +41,18 @@ describe("AgentLaunchList", () => {
     expect(within(emblemSlot).getByTestId("agent-emblem")).toHaveAttribute("data-shape");
   });
 
-  it("keeps the nest for a backgrounded launch, whose progress nobody can watch", () => {
-    // No completion ever arrives for one of these, so the row is running by
-    // inference. A band reading its words for the rest of the session would
-    // claim progress the app cannot see; a status mark says only that it is
-    // alive somewhere else.
+  it("keeps background launches static without claiming observable progress", () => {
     render(
       <AgentLaunchList
         tools={[tool({ status: "running", completedAt: null, backgroundLaunch: true })]}
       />,
     );
-    expect(screen.getByTestId("working-nest")).toHaveAttribute("data-active", "true");
-    expect(screen.getByTestId("agent-launch-headline")).not.toHaveAttribute(
-      "data-reading-wave",
-      "true",
+    expect(screen.queryByTestId("working-nest")).toBeNull();
+    expect(screen.getByTestId("agent-launch-emblem")).toHaveAttribute(
+      "data-launch-mark",
+      "running",
     );
-    // The row carries the agent's hue while it runs, so the nest lands in the
-    // colour its emblem is about to take.
-    const row = screen.getByTestId("agent-launch-row");
-    expect(row).toHaveClass("agent-emblem-tint");
-    expect(row).toHaveAttribute("data-hue");
-    expect(screen.queryByTestId("agent-launch-emblem")).toBeNull();
-  });
-
-  it("holds a backgrounded launch's nest through its landing before the emblem takes over", () => {
-    // The nest's landing is the only thing that marks one of these arriving, and
-    // it lives on the nest — so swapping straight to the emblem the frame work
-    // stops means it never plays at all. That is how it was unreachable in the
-    // shipped app: every caller unmounted the mark instead of settling it.
-    vi.useFakeTimers();
-    try {
-      const running = tool({ status: "running", completedAt: null, backgroundLaunch: true });
-      const { rerender } = render(<AgentLaunchList tools={[running]} />);
-      rerender(<AgentLaunchList tools={[tool({ status: "done", backgroundLaunch: true })]} />);
-      expect(screen.getByTestId("working-nest")).toHaveAttribute("data-settling", "true");
-      expect(screen.queryByTestId("agent-launch-emblem")).toBeNull();
-      act(() => void vi.advanceTimersByTime(WORKING_NEST_SETTLE_MS));
-      expect(screen.queryByTestId("working-nest")).toBeNull();
-      expect(
-        within(screen.getByTestId("agent-launch-emblem")).getByTestId("agent-emblem"),
-      ).toHaveAttribute("data-shape");
-    } finally {
-      vi.useRealTimers();
-    }
+    expect(screen.getByTestId("agent-launch-status")).not.toHaveAttribute("data-pulse");
   });
 
   it("sends a backgrounded agent that errored straight to its emblem, with no landing", () => {
@@ -119,10 +79,7 @@ describe("AgentLaunchList", () => {
     expect(status.textContent).toBe("Completed");
     expect(screen.getByTestId("agent-launch-title")).not.toHaveAttribute("data-arriving", "true");
     // And the band is gone with the work it was marking.
-    expect(screen.getByTestId("agent-launch-headline")).not.toHaveAttribute(
-      "data-reading-wave",
-      "true",
-    );
+    expect(screen.getByTestId("agent-launch-status")).not.toHaveAttribute("data-pulse", "true");
   });
 
   it("shows the codename instead of the launch prompt", () => {

@@ -25,6 +25,8 @@ export type TurnBodyChild = {
   /** Plans and reasoning share the activity column without becoming tools
    *  for Minimal's visibility rules. */
   activity?: boolean;
+  /** A launch opens another pane and must stay reachable in Compact. */
+  keepVisible?: boolean;
   /** Present only when Compact folds this child into an ordered activity run. */
   activityMember?: ActivityThought;
 };

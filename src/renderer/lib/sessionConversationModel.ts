@@ -20,6 +20,12 @@ function isPayloadTruncationMarker(event: TimelineEvent): boolean {
   return canonical.kind === "error" && canonical.isPayloadTruncation;
 }
 
+function isChildPlan(event: TimelineEvent): boolean {
+  if (event.type !== "todo.updated") return false;
+  const decoded = decodeTimelineEvent(event);
+  return decoded.parentToolUseId !== null || decoded.agentRootToolUseId !== null;
+}
+
 function isConversationVisible(event: TimelineEvent): boolean {
   const canonical = decodeTimelineEvent(event);
   const isVisibleKind =
@@ -40,6 +46,7 @@ function isConversationVisible(event: TimelineEvent): boolean {
   return (
     !canonical.isRaw &&
     !isPayloadTruncationMarker(event) &&
+    !isChildPlan(event) &&
     !(canonical.kind === "message" && canonical.childProse) &&
     isVisibleKind &&
     event.message !== "turn.completed"
@@ -104,7 +111,7 @@ export function outputsAfterClear<T extends { createdAt: string }>(
 
 /** Snapshot events arrive newest-first; reverse before the stable sort so rows
  *  sharing a timestamp keep their persisted order. */
-function oldestFirst(events: readonly TimelineEvent[]): TimelineEvent[] {
+export function oldestFirst(events: readonly TimelineEvent[]): TimelineEvent[] {
   return [...events].reverse().sort(compareEventOrder);
 }
 
@@ -778,6 +785,7 @@ function isParentVisibleEvent(event: TimelineEvent, childToolUseIds: ReadonlySet
   return (
     !canonical.isRaw &&
     !isPayloadTruncationMarker(event) &&
+    !isChildPlan(event) &&
     !(canonical.kind === "message" && canonical.childProse) &&
     !isSubAgentToolEvent(event, childToolUseIds) &&
     event.message !== "turn.completed"

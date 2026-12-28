@@ -2,7 +2,6 @@ import { useLayoutEffect, useRef, useState, type JSX } from "react";
 import { formatElapsedSeconds } from "../formatElapsed.js";
 import { registerLiveTimer } from "../lib/liveTimer.js";
 import { THINKING_WORDS } from "../lib/thinkingWords.js";
-import { WorkingNest } from "./WorkingNest.js";
 
 /** Below this the count is noise: a normal beat between two tool calls is over
  *  before it would read, and a number that flickers in and out on every short
@@ -63,9 +62,11 @@ function chooseThinkingWord(seed: string | undefined): (typeof THINKING_WORDS)[n
 
 export function ThinkingLabel({
   phaseKey,
+  quiet = false,
   startedAtMs,
   leaving = false,
 }: {
+  quiet?: boolean;
   phaseKey?: string | undefined;
   /** When this silent stretch began (epoch ms), so a remount mid-gap keeps
    *  counting the real wait instead of restarting it. Falls back to mount
@@ -102,7 +103,7 @@ export function ThinkingLabel({
     return registerLiveTimer(node, getMs, (ms) =>
       ms < ELAPSED_VISIBLE_AFTER_MS ? "" : formatElapsedSeconds(ms),
     );
-  }, [startedAtMs, mountAnchor]);
+  }, [startedAtMs, mountAnchor, quiet]);
 
   return (
     <article
@@ -113,13 +114,12 @@ export function ThinkingLabel({
         : { "aria-live": "polite" as const, "aria-label": "Thinking" })}
     >
       <div className="thinking-label-stream" data-testid="thinking-label" aria-hidden="true">
-        <span className="thinking-mark-slot">
-          <WorkingNest active size={16} phaseKey={phaseKey} />
-        </span>
         <span className="thinking-label" data-testid="thinking-word">
-          {word}
+          {quiet ? "Thinking" : word}
         </span>
-        <span className="thinking-elapsed" data-testid="thinking-elapsed" ref={elapsedRef} />
+        {!quiet ? (
+          <span className="thinking-elapsed" data-testid="thinking-elapsed" ref={elapsedRef} />
+        ) : null}
       </div>
     </article>
   );

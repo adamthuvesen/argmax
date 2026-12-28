@@ -20,7 +20,7 @@ afterEach(() => {
 
 describe("<ThinkingLabel />", () => {
   it.each(["squares", "bars"] as const)(
-    "uses the selected %s mark for thinking and loading without restarting the wait",
+    "keeps chat text-only while loading uses the selected %s mark",
     (markId) => {
       vi.spyOn(performance, "now").mockReturnValue(0);
       render(
@@ -39,7 +39,7 @@ describe("<ThinkingLabel />", () => {
       );
 
       expect(window.localStorage.getItem(ACTIVITY_MARK_STORAGE_KEY)).toBe(markId);
-      expect(within(thinking).getByTestId("working-nest")).toHaveAttribute("data-mark", markId);
+      expect(within(thinking).queryByTestId("working-nest")).toBeNull();
       expect(
         within(screen.getByRole("status", { name: "Loading projects" })).getByTestId(
           "working-nest",

@@ -1135,6 +1135,16 @@ body > .picker-popover-portaled.settings-picker-popover {
   padding: var(--space-1_5);
 }
 
+.session-actions-context {
+  padding: var(--space-1_5) var(--space-2_5);
+  color: var(--label-ink);
+  font-size: var(--text-xs);
+  max-width: 28ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .session-actions-list {
   margin: 0;
   padding: 0;

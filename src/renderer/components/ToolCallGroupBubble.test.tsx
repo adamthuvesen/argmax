@@ -189,10 +189,11 @@ describe("ToolCallGroupBubble", () => {
     const running = tool("second", { status: "running", completedAt: null });
     render(<ToolCallGroupBubble compact group={buildToolCallGroup([tool("first"), running])} />);
 
-    expect(screen.getByRole("button", { name: "Read files: Read second.ts" })).toHaveAttribute(
+    expect(screen.getByRole("button", { name: "Read files: Reading second.ts" })).toHaveAttribute(
       "aria-expanded",
       "false",
     );
+    expect(screen.getByTestId("tool-call-group-header")).toHaveTextContent(/^Reading second.ts$/);
     expect(screen.queryByRole("button", { name: "Read second.ts" })).toBeNull();
   });
 
@@ -210,7 +211,7 @@ describe("ToolCallGroupBubble", () => {
     expect(screen.getByRole("button", { name: "Read files: Read second.ts" })).toBeInTheDocument();
   });
 
-  it("keeps a compact singleton failure quiet while collapsed", () => {
+  it("names a compact failure without exposing its arguments or output", () => {
     const failed = tool("failed", {
       name: "Bash",
       inputPreview: "npm test",
@@ -220,7 +221,7 @@ describe("ToolCallGroupBubble", () => {
     });
     render(<ToolCallGroupBubble compact group={buildToolCallGroup([failed])} />);
 
-    const header = screen.getByRole("button", { name: "Ran a command" });
+    const header = screen.getByRole("button", { name: "Ran a command · Tool failed" });
     expect(header).toHaveAttribute("aria-expanded", "false");
     expect(screen.queryByText("Tests failed")).not.toBeInTheDocument();
     expect(screen.queryByText("npm test")).toBeNull();
@@ -560,23 +561,17 @@ describe("the beat between calls", () => {
         <ToolCallGroupBubble group={buildToolCallGroup([landed, tool("other")])} />
       </ActivityBeatContext.Provider>,
     );
-    expect(screen.getByTestId("tool-call-group-header")).toHaveAttribute(
-      "data-reading-wave",
-      "true",
-    );
+    expect(screen.getByTestId("tool-call-group-header")).toHaveAttribute("data-pulse", "true");
   });
 
-  // One head, whatever the line does. A span without its own offset paints the
-  // band from its own left edge, so an unmeasured line shows a lighter spot per
-  // span: the headline appears only once a group has a second call, and a new
-  // clause lands a beat after the summary changed (lib/pacedHeadline.ts).
-  it("gives every word of the headline its place in the one pass", () => {
+  it("keeps the same pulse when a new clause arrives", () => {
     vi.useFakeTimers();
     const read = tool("read", { status: "running", completedAt: null });
     const second = tool("second", { status: "running", completedAt: null });
     const { rerender } = render(<ToolCallGroupBubble group={buildToolCallGroup([read])} />);
     rerender(<ToolCallGroupBubble group={buildToolCallGroup([read, second])} />);
-    expectMeasuredWave();
+    const header = screen.getByTestId("tool-call-group-header");
+    expect(header).toHaveAttribute("data-pulse", "true");
     const ran = tool("ran", {
       name: "Bash",
       status: "running",
@@ -591,7 +586,10 @@ describe("the beat between calls", () => {
       vi.advanceTimersByTime(CLAUSE_DWELL_MS);
     });
     expect(screen.getByTestId("tool-call-group-eyebrow")).toHaveTextContent("command");
-    expectMeasuredWave();
+    expect(screen.getByTestId("tool-call-group-header")).toBe(header);
+    expect(header).toHaveAttribute("data-pulse", "true");
+    fireEvent.click(header);
+    expect(header).not.toHaveAttribute("data-pulse");
   });
 
   it("leaves a group alone once the beat has moved on", () => {
@@ -600,15 +598,6 @@ describe("the beat between calls", () => {
         <ToolCallGroupBubble group={buildToolCallGroup([tool("landed"), tool("other")])} />
       </ActivityBeatContext.Provider>,
     );
-    expect(screen.getByTestId("tool-call-group-header")).not.toHaveAttribute("data-reading-wave");
+    expect(screen.getByTestId("tool-call-group-header")).not.toHaveAttribute("data-pulse");
   });
 });
-
-/** Every word of a waving line has to know where it starts in the pass. */
-function expectMeasuredWave(): void {
-  const spans = screen.getAllByTestId("reading-wave-text");
-  expect(spans.length).toBeGreaterThan(1);
-  for (const span of spans) {
-    expect(span.style.getPropertyValue("--reading-wave-offset")).not.toBe("");
-  }
-}

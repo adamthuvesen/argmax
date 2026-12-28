@@ -17,7 +17,6 @@ import type { AgentRosterEntry, AgentRosterStatus } from "../lib/agentRoster.js"
 import { newestAgentFirst } from "../lib/agentRoster.js";
 import { AgentEmblem } from "./AgentEmblem.js";
 import { PickerFilterRow } from "./PickerFilterRow.js";
-import { WorkingNest } from "./WorkingNest.js";
 
 const GROUPS: ReadonlyArray<{ status: AgentRosterStatus; label: string }> = [
   { status: "running", label: "Running" },
@@ -149,16 +148,12 @@ export function AgentRosterPopover({
                             data-hue={entry.emblem.hue}
                             aria-hidden="true"
                           >
-                            {entry.status === "running" ? (
-                              <WorkingNest active size={12} phaseKey={entry.id} />
-                            ) : (
-                              <AgentEmblem
-                                shape={entry.emblem.shape}
-                                hue={entry.emblem.hue}
-                                size={14}
-                                status={entry.status === "error" ? "error" : "done"}
-                              />
-                            )}
+                            <AgentEmblem
+                              shape={entry.emblem.shape}
+                              hue={entry.emblem.hue}
+                              size={14}
+                              status={entry.status === "error" ? "error" : "done"}
+                            />
                           </span>
                           <span className="agent-roster-copy">
                             <span className="agent-roster-title">{entry.title}</span>

@@ -1,6 +1,5 @@
-import { ChevronRight, ListTodo } from "lucide-react";
-import { useRef, useState, type JSX } from "react";
-import { useReadingWave } from "../lib/readingWave.js";
+import { ChevronRight } from "lucide-react";
+import { useState, type JSX } from "react";
 import type { TodoItem, TodoList, TodoStatus } from "../lib/todoList.js";
 
 type TodoCardProps = {
@@ -25,8 +24,9 @@ const STATUS_LABEL: Record<ShownStatus, string> = {
 /// What the headline says once the list is folded away. Collapsed, it has to
 /// carry the one thing you would have expanded for.
 function collapsedTail(list: TodoList): string | null {
-  const activeText = list.active?.text;
-  if (activeText != null) return `· ${activeText}`;
+  if (list.active) return `· ${itemLabel(list.active)}`;
+  if (list.items.every((item) => item.status === "cancelled" || item.status === "done"))
+    return "· Cancelled";
   if (list.doneCount === 0) return "· not started";
   return null;
 }
@@ -62,10 +62,13 @@ function markGlyph(status: ShownStatus): JSX.Element {
       </svg>
     );
   }
-  // A filled version of the same checkbox, not a spinner: the item's own
-  // label carries the motion now (the reading wave), so the mark only has to
-  // say "this is the one open right now".
-  if (status === "active") return <i className="todo-card-dot" />;
+  if (status === "active") {
+    return (
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.6}>
+        <path d="M3 8h10M9 4l4 4-4 4" />
+      </svg>
+    );
+  }
   if (status === "cancelled") {
     return (
       <svg
@@ -89,8 +92,6 @@ function markGlyph(status: ShownStatus): JSX.Element {
  *
  * No fill, no border, no radius: a plan in progress is a beat in the
  * conversation rather than a document.
- * The list glyph sits on the activity connector. Checklist marks are inset
- * beneath the heading so the plan reads as one beat in the connected thread.
  * Mockups: `docs/design/chat-timeline-concepts`.
  */
 export function TodoCard({ list, running }: TodoCardProps): JSX.Element {
@@ -99,19 +100,11 @@ export function TodoCard({ list, running }: TodoCardProps): JSX.Element {
   // closed, and must still collapse one they never touched.
   const [userExpanded, setUserExpanded] = useState<boolean | null>(null);
   const expanded = userExpanded ?? running;
-  const complete = list.items.length > 0 && list.doneCount === list.items.length;
-  const tail = expanded || complete ? null : collapsedTail(list);
   const shown = list.items.filter(
     (item): item is TodoItem & { status: ShownStatus } => item.status !== "removed",
   );
-  // At most one item is ever active, so one ref and one hook call carries the
-  // wave for whichever row currently holds it.
-  const activeLabelRef = useRef<HTMLSpanElement | null>(null);
-  const activeItem = shown.find((item) => item.status === "active") ?? null;
-  const activeLabel = activeItem ? itemLabel(activeItem) : "";
-  const pulsing = running && activeItem !== null;
-  useReadingWave(activeLabelRef, pulsing, activeLabel);
-
+  const complete = shown.length > 0 && list.doneCount === shown.length;
+  const tail = expanded || complete ? null : collapsedTail(list);
   return (
     <div
       className="todo-card"
@@ -125,12 +118,10 @@ export function TodoCard({ list, running }: TodoCardProps): JSX.Element {
         aria-expanded={expanded}
         onClick={() => setUserExpanded(!expanded)}
       >
-        <span className="activity-icon-slot">
-          <ListTodo size={16} aria-hidden="true" />
-        </span>
         <span className="todo-card-head-verb">Plan</span>
         <span className="todo-card-head-count">
-          {list.doneCount} of {list.items.length}
+          {list.doneCount} of {shown.length}
+          {complete ? "" : " done"}
         </span>
         <ChevronRight size={12} className="todo-card-head-chevron" aria-hidden="true" />
         {complete ? (
@@ -142,22 +133,19 @@ export function TodoCard({ list, running }: TodoCardProps): JSX.Element {
       </button>
       <ul className="todo-card-list">
         {shown.map((item, index) => {
-          const isActive = item === activeItem;
-          const wave = isActive && pulsing;
           return (
-            <li className="todo-card-item" data-state={item.status} key={item.id ?? `row-${index}`}>
+            <li
+              aria-current={item.status === "active" ? "step" : undefined}
+              className="todo-card-item"
+              data-state={item.status}
+              key={item.id ?? `row-${index}`}
+            >
               <TodoMark status={item.status} />
               <span
                 className="todo-card-label"
                 data-unnamed={item.text === null ? "true" : undefined}
-                ref={isActive ? activeLabelRef : undefined}
-                data-reading-wave={wave ? "true" : undefined}
               >
-                {wave ? (
-                  <span className="reading-wave-text">{itemLabel(item)}</span>
-                ) : (
-                  itemLabel(item)
-                )}
+                {itemLabel(item)}
               </span>
             </li>
           );

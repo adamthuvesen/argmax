@@ -68,10 +68,14 @@ export function TurnBlock({
   turnStartedAtMs,
   isTurnActive,
   isTurnPaused = false,
+  pendingChild = false,
   toolsExpanded,
   onToggleTools,
   hasCollapsibleActivity = false,
   hasHiddenWork = false,
+  compact = false,
+  onInspect,
+  plan,
   hideWorkingWhenCollapsed,
   follow,
   headerTimestampIso,
@@ -96,6 +100,7 @@ export function TurnBlock({
   isTurnActive?: boolean;
   /** Waiting for approval or input is unfinished, but has no working ticker. */
   isTurnPaused?: boolean;
+  pendingChild?: boolean;
   // Whether this turn's tool groups are expanded. Owned by the parent (which
   // builds the tool nodes) so the chip and the per-group toggles share one
   // source of truth; the chip reflects it and flips it via `onToggleTools`.
@@ -112,6 +117,9 @@ export function TurnBlock({
    *  render as a bare `turn-block` with no chip and no way back to what it
    *  hid. The parent knows what it dropped; `body` no longer does. */
   hasHiddenWork?: boolean;
+  compact?: boolean;
+  onInspect?: (() => void) | undefined;
+  plan?: JSX.Element | null;
   hideWorkingWhenCollapsed?: boolean;
   /** Bound the conversation turn's body while preserving detached rows. */
   follow?: TranscriptFollow;
@@ -155,7 +163,7 @@ export function TurnBlock({
   useLayoutEffect(() => {
     const justFinished = wasRunning.current && !running;
     wasRunning.current = running;
-    if (!hideWorkingWhenCollapsed || running) {
+    if (compact || !hideWorkingWhenCollapsed || running) {
       setSettling(false);
       return;
     }
@@ -163,7 +171,7 @@ export function TurnBlock({
     setSettling(true);
     const timeout = setTimeout(() => setSettling(false), 600);
     return () => clearTimeout(timeout);
-  }, [hideWorkingWhenCollapsed, running]);
+  }, [compact, hideWorkingWhenCollapsed, running]);
   const bounds = useMemo(
     () => turnBounds(toolItems, assistantTimestamps),
     [toolItems, assistantTimestamps],
@@ -187,7 +195,7 @@ export function TurnBlock({
   const toolsAreExpanded = toolsExpanded ?? true;
   const visibleBody = (
     hideWorkingWhenCollapsed && !running && !toolsAreExpanded && !settling
-      ? body.filter((child) => child.kind !== "tool")
+      ? body.filter((child) => child.kind !== "tool" || (compact && child.keepVisible))
       : body
   ).filter((child) => child.node !== null);
   // Window only rows that can render. Retaining tool ids before Minimal's
@@ -210,7 +218,7 @@ export function TurnBlock({
   // Minimal hides a finished turn's work behind this chip, so the chip says how
   // much is there to open.
   const stepCount =
-    hideWorkingWhenCollapsed && !running && hasTools
+    !compact && hideWorkingWhenCollapsed && !running && hasTools
       ? ` · ${toolItems.length} ${toolItems.length === 1 ? "step" : "steps"}`
       : "";
   const staticChipLabel = running
@@ -238,14 +246,25 @@ export function TurnBlock({
       minute: "2-digit",
     });
   }, [headerTimestampIso]);
-  // Show a quiet turn marker for every assistant turn so long chats get the
-  // same visual reset as Codex. Tool turns remain clickable/collapsible; pure
-  // text turns render static metadata.
+  // Compact only needs a header when work can be revealed or the turn
+  // is waiting. Other verbosity levels retain their per-turn metadata.
   const showChip = running || hasTools || hasHiddenWork || body.length > 0;
-  const hasDisclosure = hasTools || hasCollapsibleActivity || hasHiddenWork;
-  const interactiveChip = running || hasDisclosure;
+  const hasDisclosure = compact
+    ? body.some((child) => child.kind === "tool" && !child.keepVisible) || hasHiddenWork
+    : hasTools || hasCollapsibleActivity || hasHiddenWork;
+  const showHeader = !compact || paused || (!running && !pendingChild && hasDisclosure);
+  const failed =
+    compact &&
+    !running &&
+    !toolsAreExpanded &&
+    toolItems.some(
+      ({ tool, children }) =>
+        (tool.status === "error" && !tool.cancelled) ||
+        children?.some((child) => child.status === "error" && !child.cancelled),
+    );
+  const interactiveChip = !compact ? running || hasDisclosure : !paused && hasDisclosure;
 
-  const liveStartMs = running && !paused && startedAtMs > 0 ? startedAtMs : null;
+  const liveStartMs = !compact && running && !paused && startedAtMs > 0 ? startedAtMs : null;
   const liveRef = useRef<HTMLSpanElement | null>(null);
   // Layout effect, not a passive one: the ticker's span renders empty and the
   // timer fills it. After a passive effect the browser has already painted the
@@ -287,61 +306,72 @@ export function TurnBlock({
     <div
       className="turn-block"
       data-testid="turn-block"
+      data-compact={compact || undefined}
+      data-paused={paused || undefined}
       data-running={running ? "true" : undefined}
     >
-      <div
-        className="turn-block-header"
-        data-testid="turn-block-header"
-        data-brief={brief ? "true" : undefined}
-      >
-        {brief?.control ?? null}
-        {headerTimestampLabel ? (
-          <span
-            className="turn-block-timestamp"
-            title={headerTimestampIso ? new Date(headerTimestampIso).toISOString() : undefined}
-          >
-            {headerTimestampLabel}
-          </span>
-        ) : null}
-        {showChip && interactiveChip ? (
-          <button
-            type="button"
-            className="turn-block-chip"
-            aria-label={staticChipLabel}
-            title={staticChipLabel}
-            {...(hasDisclosure ? { "aria-expanded": toolsAreExpanded } : {})}
-            {...(hasDisclosure && onToggleTools
-              ? {
-                  onClick: () => {
-                    onToggleTools();
-                  },
-                }
-              : {})}
-          >
-            {liveStartMs !== null ? (
-              <span>
-                Working for{" "}
-                <span
-                  className="turn-block-elapsed"
-                  data-testid="turn-block-elapsed"
-                  ref={liveRef}
+      {plan}
+      {showHeader || brief ? (
+        <div
+          className="turn-block-header"
+          data-testid="turn-block-header"
+          data-brief={brief ? "true" : undefined}
+        >
+          {brief?.control ?? null}
+          {!compact && headerTimestampLabel ? (
+            <span
+              className="turn-block-timestamp"
+              title={headerTimestampIso ? new Date(headerTimestampIso).toISOString() : undefined}
+            >
+              {headerTimestampLabel}
+            </span>
+          ) : null}
+          {showHeader && showChip && interactiveChip ? (
+            <button
+              type="button"
+              className="turn-block-chip"
+              aria-label={failed ? staticChipLabel + " · Tool failed" : staticChipLabel}
+              title={staticChipLabel}
+              {...(hasDisclosure ? { "aria-expanded": toolsAreExpanded } : {})}
+              {...(hasDisclosure && onToggleTools
+                ? {
+                    onClick: () => {
+                      onToggleTools();
+                    },
+                  }
+                : {})}
+            >
+              {liveStartMs !== null ? (
+                <span>
+                  Working for{" "}
+                  <span
+                    className="turn-block-elapsed"
+                    data-testid="turn-block-elapsed"
+                    ref={liveRef}
+                  />
+                </span>
+              ) : (
+                <span>{staticChipLabel}</span>
+              )}
+              {failed ? <span className="turn-tool-error">Tool failed</span> : null}
+              {hasDisclosure ? (
+                <ChevronRight
+                  size={11}
+                  className={`turn-block-chevron${toolsAreExpanded ? " expanded" : ""}`}
+                  aria-hidden="true"
                 />
-              </span>
-            ) : (
-              <span>{staticChipLabel}</span>
-            )}
-            {hasDisclosure ? (
-              <ChevronRight
-                size={11}
-                className={`turn-block-chevron${toolsAreExpanded ? " expanded" : ""}`}
-                aria-hidden="true"
-              />
-            ) : null}
-          </button>
-        ) : showChip ? (
-          <span className="turn-block-chip turn-block-chip-static">{staticChipLabel}</span>
-        ) : null}
-      </div>
+              ) : null}
+            </button>
+          ) : showHeader && showChip ? (
+            <span
+              role={paused ? "status" : undefined}
+              className="turn-block-chip turn-block-chip-static"
+            >
+              {staticChipLabel}
+            </span>
+          ) : null}
+        </div>
+      ) : null}
       {brief?.quote ?? null}
       {renderedBody.length > 0 ? (
         <div
@@ -357,6 +387,16 @@ export function TurnBlock({
           {renderedBody.map((child) => (
             <div
               key={child.id}
+              onFocusCapture={
+                compact && (running || pendingChild) && child.kind === "tool" && !child.keepVisible
+                  ? onInspect
+                  : undefined
+              }
+              onClickCapture={
+                compact && (running || pendingChild) && child.kind === "tool" && !child.keepVisible
+                  ? onInspect
+                  : undefined
+              }
               className="turn-body-item"
               data-activity={child.kind === "tool" || child.activity ? "true" : undefined}
             >

@@ -27,6 +27,7 @@ import { MenuSections } from "./MenuSections.js";
 import { showErrorToast } from "../state/toast.js";
 
 export function SessionActionsMenu({
+  contextLabel,
   defaultIde = null,
   detectedIdes = [],
   isLogOpen,
@@ -41,6 +42,7 @@ export function SessionActionsMenu({
   session,
   workspace,
 }: {
+  contextLabel?: string;
   defaultIde?: IdeId | null;
   detectedIdes?: DetectedIde[];
   /** Opens the workspace in the given IDE. Absent where the host surface has
@@ -123,6 +125,11 @@ export function SessionActionsMenu({
               aria-label="Chat actions"
               style={menu.floatingStyles}
             >
+              {contextLabel ? (
+                <div className="session-actions-context" title={contextLabel}>
+                  {contextLabel}
+                </div>
+              ) : null}
               <ul className="session-actions-list">
                 <MenuSections
                   sections={[

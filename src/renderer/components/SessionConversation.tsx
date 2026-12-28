@@ -1617,22 +1617,9 @@ export function SessionConversation({
                 <h2>{floatingHeading}</h2>
               </div>
             ) : workspace ? (
-              <div className="conversation-path">
-                {project && workspace.kind === "git" ? (
-                  <span className="conversation-project" title={project.name}>
-                    <span>{project.name}</span>
-                    <span aria-hidden="true">/</span>
-                  </span>
-                ) : null}
-                <h2 title={workspace.taskLabel || workspace.branch}>
-                  {workspace.taskLabel || workspace.branch}
-                </h2>
-                {session ? (
-                  <span className="conversation-provider">
-                    {PROVIDER_DISPLAY_NAMES[session.provider]}
-                  </span>
-                ) : null}
-              </div>
+              <h2 className="conversation-title" title={workspace.taskLabel || workspace.branch}>
+                {workspace.taskLabel || workspace.branch}
+              </h2>
             ) : null}
             <div className="conversation-header-actions">
               {floating && onAttachToChat ? (
@@ -1648,6 +1635,12 @@ export function SessionConversation({
               ) : null}
               {floating ? null : (
                 <SessionActionsMenu
+                  contextLabel={[
+                    workspace?.kind === "git" && project?.name,
+                    session && PROVIDER_DISPLAY_NAMES[session.provider],
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
                   defaultIde={defaultIde}
                   detectedIdes={detectedIdes}
                   onOpenInIde={onOpenInIde}
@@ -1852,6 +1845,9 @@ export function SessionConversation({
                 <div className="conversation-tail" data-testid="conversation-tail">
                   {isThinkingVisible || leavingThinking !== null ? (
                     <ThinkingLabel
+                      quiet={
+                        defaultToolCallsDisplay === "collapsed" && !defaultToolCallGroupsExpanded
+                      }
                       phaseKey={workspace?.id ?? session?.id}
                       startedAtMs={isThinkingVisible ? thinkingAnchorMs : leavingThinking?.anchorMs}
                       leaving={!isThinkingVisible}

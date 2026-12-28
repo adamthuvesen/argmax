@@ -949,6 +949,7 @@ describe("AgentActivity", () => {
     );
 
     const pane = screen.getByRole("region", { name: "Agent activity: Explore repo" });
+    fireEvent.click(within(pane).getByRole("button", { name: /^Worked/ }));
     const readGroup = within(pane).getByRole("button", { name: "Read a file" });
     const agent = within(pane).getByRole("button", { name: "Started agent Nested audit" });
     const commandGroup = within(pane).getByRole("button", { name: "Ran a command" });
@@ -1104,7 +1105,50 @@ describe("AgentActivity", () => {
     ).toBeInTheDocument();
   });
 
-  it("keeps the agent role on the instructions line", () => {
+  it("keeps child plans separate and preserves the current step through approval", () => {
+    const events = [
+      event("task-start", "command.started", "2026-05-12T15:00:01.000Z", "Task", {
+        id: "task-1",
+        name: "Task",
+        input: { description: "Check filters" },
+      }),
+      event("parent", "todo.updated", "2026-05-12T15:00:02.000Z", "", {
+        mode: "snapshot",
+        items: [{ text: "Parent work", status: "active" }],
+      }),
+      event("child", "todo.updated", "2026-05-12T15:00:03.000Z", "", {
+        parent_tool_use_id: "task-1",
+        mode: "snapshot",
+        items: [{ text: "Child work", status: "active" }],
+      }),
+      event("other", "todo.updated", "2026-05-12T15:00:04.000Z", "", {
+        parent_tool_use_id: "task-2",
+        mode: "snapshot",
+        items: [{ text: "Other work", status: "active" }],
+      }),
+    ];
+    const view = (parentSession: SessionSummary) => (
+      <AgentActivity
+        events={events}
+        parentSession={parentSession}
+        parentToolUseId="task-1"
+        workspace={workspace}
+        defaultToolCallsDisplay="collapsed"
+      />
+    );
+    const { rerender } = render(view(session));
+    const step = screen.getByText("Child work");
+    expect(screen.queryByText(/Parent work|Other work/)).toBeNull();
+    rerender(view({ ...session, state: "waiting", attention: "approval-needed" }));
+    expect(step).toBeVisible();
+    expect(screen.getByTestId("turn-block")).toHaveAttribute("data-paused", "true");
+    expect(screen.queryByTestId("thinking-indicator")).toBeNull();
+    rerender(view(session));
+    expect(step).toBeVisible();
+    expect(screen.getByTestId("turn-block")).not.toHaveAttribute("data-paused");
+  });
+
+  it("keeps the agent role behind the task title", () => {
     render(
       <AgentActivity
         events={[
@@ -1126,6 +1170,8 @@ describe("AgentActivity", () => {
       />,
     );
 
+    expect(screen.queryByLabelText("Agent details")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Explore repo" }));
     const details = screen.getByLabelText("Agent details");
     expect(details).toHaveTextContent(/Implementer\s*·\s*Opus 5\.5\s*·\s*Extra High/);
     const instructions = screen.getByRole("region", { name: "Agent instructions" });

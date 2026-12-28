@@ -16,6 +16,7 @@ import type {
   TimelineEvent,
   WorkspaceSummary,
 } from "../../shared/types.js";
+import { useWorkInspection } from "../hooks/useWorkInspection.js";
 import { useRestoreWithoutMotion } from "../hooks/useRestoreWithoutMotion.js";
 import { useConversationScroll } from "../hooks/useConversationScroll.js";
 import { ScrollToLatestButton } from "./ScrollToLatestButton.js";
@@ -28,13 +29,12 @@ import {
 import { decodeTimelineEvent } from "../lib/canonicalTimeline.js";
 import { importChunk } from "../lib/importChunk.js";
 import { VisualizationSessionContext } from "../lib/visualizationSession.js";
-import { emblemForCodename } from "../lib/agentEmblems.js";
-import { fallbackCodename } from "../lib/agentNames.js";
 import { foldConversationItems } from "../lib/foldConversation.js";
 import {
   assistantGroupHasVisibleChat,
   coalesceAssistantGroups,
   lastThinkingGroupId,
+  isProgressNarration,
   preToolNarrationGroupIds,
   type AssistantGroup,
 } from "../lib/sessionTurnView.js";
@@ -54,7 +54,6 @@ import {
 import { foldTurnToolItems, latestToolCreatedAt } from "../lib/turnToolItems.js";
 import type { ThinkingDisplay, ToolCallsDisplay } from "../lib/uiPreferences.js";
 import { thoughtDurationMs } from "../formatElapsed.js";
-import { AgentEmblem } from "./AgentEmblem.js";
 import { ChatBubble } from "./ChatBubble.js";
 import type { FileChipOpenOptions } from "./FileChip.js";
 import { LogBlock } from "./LogBlock.js";
@@ -64,6 +63,7 @@ import { ThoughtBlock } from "./ThoughtBlock.js";
 import { ToolCallGroupBubble } from "./ToolCallGroupBubble.js";
 import { ToolCallRow } from "./ToolCallRow.js";
 import { TurnChangesCard } from "./TurnChangesCard.js";
+import { TodoCard } from "./TodoCard.js";
 import { TurnBlock } from "./TurnBlock.js";
 
 const HtmlVisualization = lazy(() =>
@@ -73,27 +73,22 @@ const HtmlVisualization = lazy(() =>
   ),
 );
 
-/**
- * The run's masthead: what the agent was asked to do as the title, and one
- * muted line under it with everything that says which agent this is — its
- * codename, its role, and the model it ran on. The tab strip above carries
- * the codename too, but the strip is a list of every open run while this
- * names the one in view, the way an editor's breadcrumb restates the tab.
- */
 function AgentHeader({
   title,
   status,
   codename,
   subagentType,
   model,
-  phaseKey,
+  paused,
+  hasRun,
 }: {
   title: string;
   status: AgentActivityModel["status"];
   codename: string | undefined;
   subagentType: string | null;
   model: AgentModel | null;
-  phaseKey: string;
+  paused: boolean;
+  hasRun: boolean;
 }): JSX.Element {
   // Roles arrive as the identifiers agents are launched with (`implementer`,
   // `general-purpose`); the line reads as prose, so they get a capital.
@@ -101,52 +96,34 @@ function AgentHeader({
   const facts = [codename, role, model?.label, model?.effort].filter(
     (fact): fact is string => typeof fact === "string" && fact.length > 0,
   );
-  const emblem = emblemForCodename(codename ?? fallbackCodename(phaseKey));
-  const statusLabel = AGENT_STATUS_LABEL[status];
+  const statusLabel = paused ? "Waiting" : AGENT_STATUS_LABEL[status];
+  const [expanded, setExpanded] = useState(false);
   return (
-    <header className="agent-activity-header agent-emblem-tint" data-hue={emblem.hue}>
-      <span
-        className="agent-activity-mark agent-emblem-tint"
-        data-status={status}
-        data-hue={emblem.hue}
-        aria-hidden="true"
-      >
-        {/* The emblem whatever the run is doing: this mark is the agent's
-            identity, sitting above a transcript that already streams and beside
-            a tab strip that already carries the status. Even a still nest here
-            reads as a second status ticker. */}
-        <AgentEmblem
-          shape={emblem.shape}
-          hue={emblem.hue}
-          size={18}
-          status={status === "error" ? "error" : "done"}
-        />
-      </span>
+    <header className="agent-activity-header">
       <div className="agent-activity-heading">
         <h2 className="agent-activity-title" title={title}>
-          {title}
+          {facts.length ? (
+            <button type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+              <span>{title}</span>
+              <ChevronRight size={12} aria-hidden="true" />
+            </button>
+          ) : (
+            title
+          )}
         </h2>
-        {facts.length > 0 ? (
+        {expanded && (
           <p className="agent-activity-facts" aria-label="Agent details">
-            {facts.map((fact, index) => (
-              <span key={`${index}-${fact}`} className="agent-activity-fact">
-                {index > 0 ? (
-                  <span className="agent-activity-fact-separator" aria-hidden="true">
-                    ·
-                  </span>
-                ) : null}
-                {fact}
-              </span>
-            ))}
+            {facts.join(" · ")}
           </p>
-        ) : null}
+        )}
       </div>
-      {statusLabel ? (
-        <span className="agent-activity-status" data-status={status}>
-          <span className="agent-activity-status-dot" aria-hidden="true" />
-          {statusLabel}
-        </span>
-      ) : null}
+      <span
+        className={status === "error" || (paused && !hasRun) ? "agent-activity-status" : "sr-only"}
+        data-status={status}
+        role="status"
+      >
+        {statusLabel}
+      </span>
     </header>
   );
 }
@@ -431,7 +408,7 @@ function AgentActivityRun({
         providerInvocationId,
         nativeIdentity,
         events: visibleEvents,
-        sessionRunning: parentSession?.state === "running",
+        sessionRunning: parentSession?.state === "running" || parentSession?.state === "waiting",
         sessionInterrupted:
           parentSession?.state === "failed" || parentSession?.state === "cancelled",
         provider: parentSession?.provider,
@@ -452,10 +429,7 @@ function AgentActivityRun({
   // Resetting it in an effect instead cost the first click after the pane
   // opened — the mount's passive effects can still be queued when it lands, and
   // they then flush over the click's update.
-  // The brief shows on open. It is what the reader needs to judge everything
-  // under it, and the height cap keeps it from costing more than a few lines;
-  // the chip folds it away for a run whose brief is already known.
-  const [briefShown, setBriefShown] = useState(true);
+  const [briefShown, setBriefShown] = useState(false);
   const [briefExpanded, setBriefExpanded] = useState(false);
   const agentKey = parentSessionId
     ? `${parentSessionId}:${parentToolUseId}:${agentRunId ?? "legacy"}`
@@ -469,7 +443,12 @@ function AgentActivityRun({
     () => [...activity.items, finalOutput, activity.status],
     [activity.items, finalOutput, activity.status],
   );
-  const streaming = parentSession?.state === "running" && activity.status === "running";
+  const paused = parentSession?.state === "waiting" && activity.status === "running";
+  const active =
+    activity.status === "running" &&
+    parentSession?.state !== "cancelled" &&
+    parentSession?.state !== "failed";
+  const streaming = active && !paused && parentSession?.state === "running";
   // A subagent run is one turn, so it plays the part the chat's *latest* turn
   // plays: the pane chip governs the whole run's tools and reasoning at once,
   // and the saved verbosity decides where it starts. Minimal never expands —
@@ -480,15 +459,36 @@ function AgentActivityRun({
   const compactToolSummaries =
     defaultToolCallsDisplay === "collapsed" && defaultToolCallGroupsExpanded !== true;
   const compactActivity = compactToolSummaries && compactThinkingDisplay === "collapsed";
+  const summarizeWork =
+    compactActivity &&
+    (finalOutput !== null ||
+      activity.items.some((item) => {
+        if (item.kind !== "message") return false;
+        const decoded = decodeTimelineEvent(item.event);
+        return (
+          decoded.kind === "message" &&
+          decoded.content === "answer" &&
+          item.event.message.trim().length > 0
+        );
+      }));
   const activityExpandedDefault =
     !minimalActivity && (defaultToolCallGroupsExpanded ?? defaultToolCallsDisplay === "expanded");
   const [activityExpandOverride, setActivityExpandOverride] = useState<boolean | null>(null);
-  const activityExpanded = activityExpandOverride ?? activityExpandedDefault;
+  const { scrollRef, contentRef, follow, scrollToBottom } = useConversationScroll({
+    sessionId: agentKey,
+    items: followItems,
+    enabled: ownsScroll,
+  });
+  const [inspected, inspect] = useWorkInspection(compactActivity && active, follow);
+  const activityExpanded =
+    activityExpandOverride ?? ((summarizeWork && inspected) || activityExpandedDefault);
   // Detailed opens individual rows as well as groups. A nested
   // launch row follows that rather than the group level, because what its
   // chevron reveals is the raw launch receipt, not the grandchild's work.
   const toolRowsExpanded =
-    !minimalActivity && (activityExpandOverride ?? defaultToolCallsDisplay === "expanded");
+    !minimalActivity &&
+    !summarizeWork &&
+    (activityExpandOverride ?? defaultToolCallsDisplay === "expanded");
   // `loadedAgentKey` is set in the load's `finally`, so this clears whether the
   // read succeeded or failed — a pane that never settled would keep motion
   // suppressed for good.
@@ -503,7 +503,8 @@ function AgentActivityRun({
   const restoringTranscript = useRestoreWithoutMotion(
     historyHydrated ?? !initialAgentEventsLoadPending,
   );
-  const { activityChildren, toolItems, assistantTimestamps, silentSinceMs } = useMemo((): {
+  const runBody = useMemo((): {
+    hasNarration: boolean;
     activityChildren: TurnBodyChild[];
     toolItems: TurnToolItem[];
     assistantTimestamps: number[];
@@ -567,11 +568,13 @@ function AgentActivityRun({
     // a turn-wide flag opened every one of them at once. See
     // `lastThinkingGroupId`.
     const liveThoughtGroupId = lastThinkingGroupId(assistantGroups);
+    // When the final result has its own panel, only short progress remarks
+    // can fold in Compact. Keep longer writing in its original order.
     const hiddenNarrationIds = preToolNarrationGroupIds(
-      assistantGroups,
-      minimalActivity && !streaming && !activityExpanded ? latestToolCreatedAt(folded) : null,
-      // The pane renders the run's answer as its own result panel, so there is
-      // no last prose group worth keeping to stand in for one.
+      summarizeWork && !active && finalOutput !== null
+        ? assistantGroups.filter((group) => isProgressNarration(group.text))
+        : assistantGroups,
+      (minimalActivity || summarizeWork) && !active ? latestToolCreatedAt(folded) : null,
       { separateAnswer: finalOutput !== null },
     );
     const assistantChildren = assistantGroups.flatMap<
@@ -581,7 +584,7 @@ function AgentActivityRun({
       // Minimal folds settled Thought blocks away entirely — only the live
       // "Thinking" indicator survives.
       if (minimalActivity && group.thinking && !groupLive) return [];
-      if (hiddenNarrationIds.has(group.id)) {
+      if (!activityExpanded && hiddenNarrationIds.has(group.id)) {
         return [
           {
             kind: "assistant" as const,
@@ -595,7 +598,7 @@ function AgentActivityRun({
       const node = renderAssistantGroup({
         group,
         thinkingLive: groupLive,
-        thoughtExpanded: activityExpandOverride ?? false,
+        thoughtExpanded: !summarizeWork && (activityExpandOverride ?? false),
         autoExpandWhileLive: !compactActivity,
         thinkingDisplay,
         // Keyed on the group, not on `groupLive`: the hold has to outlast live
@@ -638,6 +641,7 @@ function AgentActivityRun({
         id: `tool-${item.tool.id}`,
         createdAt: item.tool.createdAt,
         sortAt: item.tool.createdAt,
+        keepVisible: isAgentToolName(item.tool.name),
         // A nested launch stays its own row at every verbosity, Compact
         // included: it is the pane's only handle on the grandchild's work.
         runTools: isAgentToolName(item.tool.name)
@@ -668,7 +672,7 @@ function AgentActivityRun({
         disclosureId={`agent-${agentKey ?? parentToolUseId}`}
         compact={compactToolSummaries}
         minimal={minimalActivity}
-        defaultExpanded={!minimalActivity && activityExpanded}
+        defaultExpanded={!minimalActivity && !summarizeWork && activityExpanded}
         defaultToolsExpanded={toolRowsExpanded}
         workspaceCwd={workspace?.path ?? null}
         onOpenFile={onOpenFile}
@@ -683,7 +687,13 @@ function AgentActivityRun({
           )
     ).filter((child) => child.node !== null);
     return {
-      activityChildren: bodySource.map(({ kind, id, node }) => ({ kind, id, node })),
+      hasNarration: hiddenNarrationIds.size > 0,
+      activityChildren: bodySource.map(({ kind, id, node, keepVisible }) => ({
+        kind,
+        id,
+        node,
+        keepVisible,
+      })),
       toolItems: folded,
       silentSinceMs,
       assistantTimestamps: assistantEvents
@@ -692,9 +702,11 @@ function AgentActivityRun({
     };
   }, [
     activity.items,
+    active,
     activityExpandOverride,
     activityExpanded,
     compactActivity,
+    summarizeWork,
     compactToolSummaries,
     agentKey,
     thinkingDisplay,
@@ -708,11 +720,7 @@ function AgentActivityRun({
     toolRowsExpanded,
     workspace,
   ]);
-  const { scrollRef, contentRef, follow, scrollToBottom } = useConversationScroll({
-    sessionId: agentKey,
-    items: followItems,
-    enabled: ownsScroll,
-  });
+  const { activityChildren, toolItems, assistantTimestamps, silentSinceMs, hasNarration } = runBody;
   const loadAgentEventsGuarded = useCallback(async (): Promise<void> => {
     const loadKey = agentKey;
     if (
@@ -823,11 +831,15 @@ function AgentActivityRun({
     (loadingAgentKey === agentKey ||
       initialAgentEventsLoadPending ||
       waitingForRunningAgentActivity) &&
+    !paused &&
+    streaming &&
+    !activity.plan &&
     !hasRenderedActivity &&
     !showLoadFailureNotice;
   const showLimitedNotice =
     activity.limited && !showAgentActivityThinking && !showLoadFailureNotice;
-  const hasRun = activityChildren.length > 0 || toolItems.length > 0;
+  const hasRun =
+    activityChildren.length > 0 || toolItems.length > 0 || activity.plan !== null || hasNarration;
   // The brief's toggle joins the run's header row rather than drawing a
   // second hairline above it: one band, the control on the left and the
   // elapsed on the right. See `TurnBlock`'s `brief` prop.
@@ -880,7 +892,8 @@ function AgentActivityRun({
           codename={codename}
           subagentType={activity.subagentType}
           model={activity.model}
-          phaseKey={parentToolUseId}
+          paused={paused}
+          hasRun={hasRun}
         />
         <div className="agent-activity-viewport">
           <div
@@ -903,6 +916,7 @@ function AgentActivityRun({
               {showAgentActivityThinking ? (
                 <div className="agent-activity-empty" role="status">
                   <ThinkingLabel
+                    quiet={compactActivity}
                     phaseKey={agentKey ?? parentToolUseId}
                     startedAtMs={launchedAtMs ?? undefined}
                   />
@@ -933,13 +947,18 @@ function AgentActivityRun({
                   toolItems={toolItems}
                   assistantTimestamps={assistantTimestamps}
                   {...(launchedAtMs !== null ? { turnStartedAtMs: launchedAtMs } : {})}
-                  isTurnActive={streaming}
+                  isTurnActive={active}
+                  isTurnPaused={paused}
+                  plan={activity.plan ? <TodoCard list={activity.plan} running={active} /> : null}
                   toolsExpanded={activityExpanded}
                   onToggleTools={() => setActivityExpandOverride(!activityExpanded)}
                   hasCollapsibleActivity={
                     compactActivity && activityChildren.some((child) => child.kind === "tool")
                   }
-                  hideWorkingWhenCollapsed={minimalActivity}
+                  hasHiddenWork={hasNarration}
+                  compact={compactActivity}
+                  onInspect={inspect}
+                  hideWorkingWhenCollapsed={minimalActivity || summarizeWork}
                   body={activityChildren}
                   {...(brief ? { brief } : {})}
                 />
@@ -951,6 +970,7 @@ function AgentActivityRun({
 
               {hasRenderedActivity && silentSinceMs !== null ? (
                 <ThinkingLabel
+                  quiet={compactActivity}
                   key={`${agentKey}:${silentSinceMs}`}
                   phaseKey={agentKey ?? parentToolUseId}
                   startedAtMs={Math.max(silentSinceMs, launchedAtMs ?? 0) || undefined}
@@ -964,7 +984,7 @@ function AgentActivityRun({
                   onOpenFile={onOpenFile}
                 />
               ) : null}
-              {!streaming && runChanges.length > 0 ? (
+              {!active && runChanges.length > 0 ? (
                 <TurnChangesCard
                   changes={runChanges}
                   workspaceCwd={workspace?.path ?? null}

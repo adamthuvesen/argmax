@@ -7,8 +7,10 @@ import { effortLabel } from "./models.js";
 import {
   buildSessionToolCalls,
   latestSessionEndAt,
+  oldestFirst,
   receiverThreadIds as toolReceiverThreadIds,
 } from "./sessionConversationModel.js";
+import { foldTodoEvents, type TodoList } from "./todoList.js";
 import { getToolTypeBucket, type ToolCall } from "./toolCalls.js";
 
 type AgentActivityItem =
@@ -31,6 +33,7 @@ export type AgentActivity = {
   model: AgentModel | null;
   status: "running" | "done" | "error" | "missing";
   items: AgentActivityItem[];
+  plan: TodoList | null;
   finalOutput: string | null;
   limited: boolean;
   receiverThreadIds: string[];
@@ -240,6 +243,28 @@ export function buildAgentActivity(params: {
           tool.providerChildSessionId === nativeIdentity.providerChildSessionId)) &&
       matchesRun(tool),
   );
+  // Only explicit child ownership can put a plan in this pane. Parent
+  // checklists and a previous run of this agent belong to other transcripts.
+  const plan = foldTodoEvents(
+    oldestFirst(
+      events.filter((event) => {
+        if (event.type !== "todo.updated") return false;
+        const decoded = decodeTimelineEvent(event);
+        return (
+          !decoded.isRaw &&
+          !decoded.traceSuperseded &&
+          (decoded.parentToolUseId === parentToolUseId ||
+            decoded.agentRootToolUseId === parentToolUseId ||
+            (decoded.providerThreadId !== null &&
+              receiverThreadIds.includes(decoded.providerThreadId))) &&
+          (!nativeIdentity ||
+            (decoded.providerParentConversationId === nativeIdentity.providerParentConversationId &&
+              decoded.providerChildSessionId === nativeIdentity.providerChildSessionId)) &&
+          matchesRun(decoded)
+        );
+      }),
+    ),
+  );
   const childMessages = events
     .filter((event) => {
       if (!isChildMessage(event, parentToolUseId, receiverThreadIds)) return false;
@@ -345,9 +370,11 @@ export function buildAgentActivity(params: {
       provider,
     ),
     status,
+    plan,
     items,
     finalOutput,
-    limited: parentTool !== null && visibleChildMessages.length === 0 && childToolIds.size === 0,
+    limited:
+      !plan && parentTool !== null && visibleChildMessages.length === 0 && childToolIds.size === 0,
     receiverThreadIds,
   };
 }

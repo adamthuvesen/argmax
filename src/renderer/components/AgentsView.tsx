@@ -41,7 +41,6 @@ import { AgentEmblem } from "./AgentEmblem.js";
 import type { FileChipOpenOptions } from "./FileChip.js";
 import { MultitaskPanel } from "./MultitaskPanel.js";
 import type { TerminateSessionOptions } from "../hooks/useSessionCommands.js";
-import { WorkingNest } from "./WorkingNest.js";
 import { AgentRosterPopover } from "./AgentRosterPopover.js";
 
 type AgentStatus = "running" | "done" | "error" | "missing";
@@ -477,16 +476,12 @@ export function AgentsView({
                     data-hue={entry.emblem.hue}
                     aria-hidden="true"
                   >
-                    {entry.status === "running" ? (
-                      <WorkingNest active size={11} phaseKey={entry.id} />
-                    ) : (
-                      <AgentEmblem
-                        shape={entry.emblem.shape}
-                        hue={entry.emblem.hue}
-                        size={13}
-                        status={entry.status === "error" ? "error" : "done"}
-                      />
-                    )}
+                    <AgentEmblem
+                      shape={entry.emblem.shape}
+                      hue={entry.emblem.hue}
+                      size={13}
+                      status={entry.status === "error" ? "error" : "done"}
+                    />
                   </span>
                   <span className="file-tab-name">{entry.codename}</span>
                 </button>

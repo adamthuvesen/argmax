@@ -1,6 +1,6 @@
-//! Throwaway OpenCode data dirs for one-shot helper CLIs.
+//! Throwaway data dirs for OpenCode version checks and v1 helper CLIs.
 //!
-//! OpenCode keeps every session in one SQLite file
+//! OpenCode 1 keeps every session in one SQLite file
 //! (`$XDG_DATA_HOME/opencode/opencode.db`, defaulting to
 //! `~/.local/share/opencode/opencode.db`). Two CLI processes that share that
 //! file fail immediately with `database is locked`. Session launches must use

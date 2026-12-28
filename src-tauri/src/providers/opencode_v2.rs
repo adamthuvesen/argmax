@@ -77,7 +77,7 @@ pub(super) fn helper_args(args: &mut Vec<String>) {
         args.remove(index);
         args[index - 1].push_str(&format!("#{variant}"));
     }
-    args.insert(1, "--standalone".into());
+    args.splice(1..1, ["--standalone".into(), "--archived".into()]);
 }
 
 pub(super) fn model(body: &Value) -> Value {
@@ -354,6 +354,7 @@ mod tests {
             [
                 "run",
                 "--standalone",
+                "--archived",
                 "-m",
                 "vercel/vendor/model#low",
                 "--",

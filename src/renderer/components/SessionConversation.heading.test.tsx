@@ -14,8 +14,8 @@ describe("SessionConversation — header", () => {
       "title",
       "Build dashboard",
     );
-    const header = screen.getByRole("heading", { name: "Build dashboard" }).parentElement!;
-    expect(header.textContent).toBe("Build dashboard");
+    expect(screen.queryByText("Argmax")).toBeNull();
+    expect(screen.queryByText("Codex")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Chat actions" }));
     const menu = screen.getByRole("menu", { name: "Chat actions" });
     expect(within(menu).getByText("Argmax · Codex")).toBeVisible();

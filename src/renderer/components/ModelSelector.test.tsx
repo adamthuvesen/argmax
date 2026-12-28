@@ -1,10 +1,15 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { optionName } from "../../test/optionName.js";
-import { PROVIDER_MODELS, type ProviderModelSelection } from "../../shared/providerModels.js";
+import {
+  PROVIDER_MODELS,
+  reasoningEffortsForModel,
+  isPickerModel,
+  type ProviderModelSelection,
+} from "../../shared/providerModels.js";
 import { LAUNCH_MODEL_RECENCY_KEY } from "../lib/launchModelPreference.js";
 import { LaunchModelSelector, ModelSelector, type ProviderAvailability } from "./ModelSelector.js";
-import { autoTierSelection, type ModelPickerSelection } from "../lib/models.js";
+import { effortLabel, autoTierSelection, type ModelPickerSelection } from "../lib/models.js";
 
 afterEach(() => {
   cleanup();
@@ -197,7 +202,7 @@ describe("Cursor Auto models", () => {
         provider="cursor"
         value={model}
         onChange={onChange}
-        withEffortSlider
+        withEffortPicker
         fastModeEnabled
         onFastModeEnabledChange={vi.fn()}
       />,
@@ -583,15 +588,15 @@ describe("LaunchModelSelector — provider availability gating", () => {
   });
 });
 
-describe("ModelSelector — standalone effort slider", () => {
-  it("with withEffortSlider the model chip stays effort-free and a separate chip shows it", () => {
+describe("ModelSelector — standalone effort menu", () => {
+  it("with withEffortPicker the model chip stays effort-free and a separate chip shows it", () => {
     render(
       <ModelSelector
         ariaLabel="Chat model"
         provider="claude"
         value={OPUS_MEDIUM}
         onChange={vi.fn()}
-        withEffortSlider
+        withEffortPicker
       />,
     );
     const modelButton = screen.getByRole("button", { name: "Chat model" });
@@ -607,13 +612,13 @@ describe("ModelSelector — standalone effort slider", () => {
         provider="claude"
         value={HAIKU}
         onChange={vi.fn()}
-        withEffortSlider
+        withEffortPicker
       />,
     );
     expect(screen.queryByRole("button", { name: "Chat model effort" })).toBeNull();
   });
 
-  it("steps the slider live but commits the draft only on dismiss", () => {
+  it("navigates supported choices, cancels with Escape and closes on selection", () => {
     const onChange = vi.fn();
     render(
       <ModelSelector
@@ -621,40 +626,73 @@ describe("ModelSelector — standalone effort slider", () => {
         provider="claude"
         value={OPUS_MEDIUM}
         onChange={onChange}
-        withEffortSlider
+        withEffortPicker
       />,
     );
     const chip = screen.getByRole("button", { name: "Chat model effort" });
+    chip.focus();
     fireEvent.click(chip);
-    const dialog = screen.getByRole("dialog", { name: "Chat model effort" });
-
-    // Claude spans low..ultra as indices 0..5; medium is 1.
-    const slider = within(dialog).getByRole("slider", { name: "Reasoning effort" });
-    expect(slider).toHaveAttribute("aria-valuenow", "1");
-    expect(slider).toHaveAttribute("aria-valuemax", "5");
-
-    // End jumps the slider to the far right → the draft reads Ultra live...
-    fireEvent.keyDown(slider, { key: "End" });
-    expect(slider).toHaveAttribute("aria-valuetext", "Ultra");
-    // ...but the parent isn't touched and the chip in the toolbar stays put.
+    const list = screen.getByRole("listbox", { name: "Chat model effort" });
+    const option = (name: string) => within(list).getByRole("option", { name });
+    expect(option("Medium")).toHaveFocus();
+    expect(option("Medium")).toHaveAttribute("aria-selected", "true");
+    expect(within(option("Medium")).getByTestId("picker-lead-check")).toBeInTheDocument();
+    fireEvent.keyDown(option("Medium"), { key: "End" });
+    expect(option("Ultra")).toHaveFocus();
+    fireEvent.keyDown(option("Ultra"), { key: "ArrowUp" });
+    expect(option("Max")).toHaveFocus();
+    fireEvent.keyDown(option("Max"), { key: "Home" });
+    expect(option("Low")).toHaveFocus();
+    fireEvent.keyDown(option("Low"), { key: "Escape" });
+    expect(chip).toHaveFocus();
+    expect(list).not.toBeInTheDocument();
     expect(onChange).not.toHaveBeenCalled();
-    expect(chip).toHaveTextContent("Medium");
-
-    // A stop label under the rail jumps the draft straight to that level.
-    fireEvent.click(within(dialog).getByRole("button", { name: "Set effort to Max" }));
-    expect(slider).toHaveAttribute("aria-valuenow", "4");
-    expect(slider).toHaveAttribute("aria-valuetext", "Max");
-    fireEvent.keyDown(slider, { key: "End" });
-
-    // Re-clicking the chip dismisses the picker and commits the final draft.
     fireEvent.click(chip);
+    fireEvent.click(screen.getByRole("option", { name: "Ultra" }));
     expect(onChange).toHaveBeenCalledTimes(1);
-    expect(onChange).toHaveBeenCalledWith({
-      label: "Opus 5.5",
-      modelId: "claude-opus-5-5",
-      reasoningEffort: "ultra",
-    });
+    expect(onChange).toHaveBeenCalledWith({ ...OPUS_MEDIUM, reasoningEffort: "ultra" });
+    expect(screen.queryByRole("listbox")).toBeNull();
+    expect(chip).toHaveFocus();
   });
+
+  const models = (["claude", "codex", "cursor", "opencode", "grok"] as const).flatMap((provider) =>
+    PROVIDER_MODELS[provider].filter(isPickerModel).map((model) => ({ provider, ...model })),
+  );
+
+  it.each(models)(
+    "offers exactly the supported choices for $provider $modelId",
+    ({ provider, modelId, label, supportsReasoningEffort }) => {
+      const efforts = supportsReasoningEffort ? reasoningEffortsForModel(provider, modelId) : [];
+      const onChange = vi.fn();
+      const value = { provider, modelId, label, reasoningEffort: efforts[0] };
+      render(
+        <LaunchModelSelector
+          ariaLabel="Launch model"
+          value={value}
+          onChange={onChange}
+          withEffortPicker
+          portaled
+        />,
+      );
+      const trigger = { name: "Launch model effort" };
+      if (efforts.length === 0) {
+        expect(screen.queryByRole("button", trigger)).toBeNull();
+        return;
+      }
+      const chip = screen.getByRole("button", trigger);
+      fireEvent.click(chip);
+      const list = screen.getByRole("listbox", trigger);
+      expect(within(list).getAllByRole("option").map(optionName)).toEqual(efforts.map(effortLabel));
+      const last = efforts[efforts.length - 1];
+      fireEvent.click(within(list).getByRole("option", { name: effortLabel(last) }));
+      expect(list).not.toBeInTheDocument();
+      if (last === efforts[0]) expect(onChange).not.toHaveBeenCalled();
+      else
+        expect(onChange).toHaveBeenCalledWith(
+          expect.objectContaining({ modelId, reasoningEffort: last }),
+        );
+    },
+  );
 });
 
 describe("LaunchModelSelector — effort carries across model switches", () => {
@@ -757,7 +795,7 @@ describe("LaunchModelSelector — Auto rows", () => {
       <LaunchModelSelector
         ariaLabel="Launch model"
         autoRouting={props.autoRouting}
-        withEffortSlider
+        withEffortPicker
         value={props.value ?? OPUS}
         onChange={onChange}
       />,
@@ -809,7 +847,7 @@ describe("LaunchModelSelector — Auto rows", () => {
       <LaunchModelSelector
         ariaLabel="Launch model"
         autoRouting
-        withEffortSlider
+        withEffortPicker
         value={autoTierSelection("balanced")}
         onChange={vi.fn()}
       />,

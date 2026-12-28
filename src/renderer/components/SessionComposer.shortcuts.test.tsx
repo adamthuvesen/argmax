@@ -21,7 +21,7 @@ describe("SessionComposer picker shortcuts", () => {
     expect(screen.queryByRole("listbox", { name: "Chat model" })).toBeNull();
 
     fireEvent.keyDown(prompt, { key: "E", metaKey: true, shiftKey: true });
-    expect(screen.getByRole("slider", { name: "Reasoning effort" })).toHaveFocus();
+    expect(screen.getByRole("option", { selected: true })).toHaveFocus();
   });
 
   it("stays quiet in a pane that is not focused", () => {

@@ -231,6 +231,30 @@ describe("launcher working folder", () => {
     await waitFor(() => expect(launch).toHaveBeenCalledOnce());
   });
 
+  it("hides and restores a Work in shortcut without switching or changing project folders", async () => {
+    const remove = vi.spyOn(window.argmax!.projects, "remove");
+    launcher();
+    const trigger = screen.getByRole("button", { name: "Switch project" });
+    await waitFor(() =>
+      expect(trigger).toHaveAttribute("title", expect.stringContaining("Right-click")),
+    );
+    const previous = trigger.title;
+    fireEvent.contextMenu(trigger);
+    const list = screen.getByRole("listbox", { name: "Work in" });
+    fireEvent.click(within(list).getByRole("button", { name: "Hide library from picker" }));
+    expect(within(list).queryByRole("button", { name: "library" })).toBeNull();
+    expect(trigger.title).toBe(previous);
+    expect(remove).not.toHaveBeenCalled();
+    expect(window.argmax!.projects.getFolderContext).not.toHaveBeenCalledWith({
+      projectId: project.id,
+      projectFolderId: "secondary",
+    });
+    fireEvent.click(within(list).getByRole("button", { name: "Restore hidden folders" }));
+    fireEvent.click(within(list).getByRole("button", { name: "library" }));
+    await waitFor(() => expect(trigger.title).toContain("Work in library"));
+    expect(remove).not.toHaveBeenCalled();
+  });
+
   it("filters folders from the keyboard and shows paths only for duplicate names", async () => {
     getProjectFolders.mockResolvedValue([
       folders[0],

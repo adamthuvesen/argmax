@@ -1,12 +1,11 @@
 import { ChevronDown, ChevronRight, Zap } from "lucide-react";
-import { Fragment, useEffect, useRef, useState, type CSSProperties, type JSX } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState, type JSX } from "react";
 import { createPortal } from "react-dom";
 import {
   clampEffort,
   DEFAULT_REASONING_EFFORT,
   PROVIDER_MODELS,
   isPickerModel,
-  REASONING_EFFORTS,
   reasoningEffortsForModel,
   type ProviderModelSelection,
   type ReasoningEffort,
@@ -20,7 +19,8 @@ import {
 import { useDismissOnOutsideOrEscape } from "../hooks/useDismissOnOutsideOrEscape.js";
 import { useRouteSwitchElapsed } from "../hooks/useRouteSwitch.js";
 import { useTypeToFilter } from "../hooks/useTypeToFilter.js";
-import { EffortPixelField } from "./EffortPixelField.js";
+import { useRestoreFocus } from "../hooks/useRestoreFocus.js";
+import { scrollChildIntoNearest } from "../lib/scrollChildIntoNearest.js";
 import { PickerFilterRow } from "./PickerFilterRow.js";
 import { PickerLead } from "./PickerLead.js";
 import { RollingText } from "./RollingText.js";
@@ -180,7 +180,7 @@ export function ModelSelector({
   open,
   provider,
   routeSwitch,
-  withEffortSlider = false,
+  withEffortPicker = false,
   effortOpen,
   onEffortOpenChange,
   value,
@@ -195,7 +195,7 @@ export function ModelSelector({
   open?: boolean;
   provider: ProviderId;
   routeSwitch?: ChipRouteSwitch | null;
-  withEffortSlider?: boolean;
+  withEffortPicker?: boolean;
   effortOpen?: boolean;
   onEffortOpenChange?: (open: boolean) => void;
   value: ProviderModelSelection;
@@ -234,7 +234,7 @@ export function ModelSelector({
       // Only the mid-turn chip uses this picker, where the provider is locked:
       // a Recent block would just repeat rows from the one catalog below it.
       showRecent={false}
-      withEffortSlider={withEffortSlider}
+      withEffortPicker={withEffortPicker}
       effortOpen={effortOpen}
       onEffortOpenChange={onEffortOpenChange}
       supportsFastModeForValue={(model) =>
@@ -263,7 +263,7 @@ export function LaunchModelSelector({
   openBelow = false,
   portaled = false,
   routeSwitch,
-  withEffortSlider = false,
+  withEffortPicker = false,
   effortOpen,
   onEffortOpenChange,
   value,
@@ -293,7 +293,7 @@ export function LaunchModelSelector({
   /** Portal the menu to `<body>` with fixed positioning — for scroll-trapping modals. */
   portaled?: boolean;
   routeSwitch?: ChipRouteSwitch | null;
-  withEffortSlider?: boolean;
+  withEffortPicker?: boolean;
   effortOpen?: boolean;
   onEffortOpenChange?: (open: boolean) => void;
   value: ModelPickerSelection;
@@ -360,7 +360,7 @@ export function LaunchModelSelector({
       portaled={portaled}
       options={options}
       reasoningEffortsForValue={(model) => reasoningEffortsForModel(model.provider, model.modelId)}
-      withEffortSlider={withEffortSlider && !value.autoTier}
+      withEffortPicker={withEffortPicker && !value.autoTier}
       effortOpen={effortOpen}
       onEffortOpenChange={onEffortOpenChange}
       supportsFastModeForValue={(model) => !model.autoTier && modelSupportsFastMode(model)}
@@ -370,13 +370,7 @@ export function LaunchModelSelector({
   );
 }
 
-type EffortPosStyle = CSSProperties & { "--effort-pos"?: string };
-
-// Stop labels under the rail. Short so six of them fit the popover width;
-// the head above carries the full name of the live draft.
-// Heat tiers the popover exposes to CSS (cursor glow, surge pulse, the ultra
-// shake and label glitch). The canvas ramps continuously; these are the
-// discrete cues around it.
+// Only automatic router switches use the chip animation.
 const EFFORT_HEAT_TIER: Partial<Record<ReasoningEffort, "high" | "xhigh" | "max" | "ultra">> = {
   high: "high",
   xhigh: "xhigh",
@@ -384,39 +378,7 @@ const EFFORT_HEAT_TIER: Partial<Record<ReasoningEffort, "high" | "xhigh" | "max"
   ultra: "ultra",
 };
 
-// Heat of a continuous thumb position over a provider's `efforts`, on the
-// canonical low→ultra scale (0..1). A provider that stops at Max puts Max at
-// the right end of its rail, but the field burns like Max, not like Ultra —
-// the same effort looks the same on every provider.
-function canonicalHeat(pos: number, efforts: readonly ReasoningEffort[]): number {
-  const top = REASONING_EFFORTS.length - 1;
-  const lower = efforts[Math.floor(pos)];
-  const upper = efforts[Math.ceil(pos)];
-  if (!lower || !upper) return 0;
-  const from = REASONING_EFFORTS.indexOf(lower) / top;
-  const to = REASONING_EFFORTS.indexOf(upper) / top;
-  return from + (to - from) * (pos - Math.floor(pos));
-}
-
-const SHORT_EFFORT_LABELS: Record<ReasoningEffort, string> = {
-  low: "Low",
-  medium: "Med",
-  high: "High",
-  xhigh: "XHigh",
-  max: "Max",
-  ultra: "Ultra",
-};
-
-/**
- * Standalone effort control shown beside the model chip: a chip that reads the
- * current effort and opens a slider spanning `efforts`. The list is
- * provider-specific (Claude and Codex Astra/Sol/Terra run low→ultra, others stop
- * earlier). The fill's leading edge is the cursor: it tracks the pointer 1:1
- * while dragging, then glides to the nearest stop; arrow/Home/End keys step
- * it, and the stop labels under the rail jump straight to a level.
- * role="slider" carries the a11y semantics.
- */
-function EffortSlider({
+function EffortPicker({
   value,
   efforts,
   onChange,
@@ -467,204 +429,104 @@ function EffortSlider({
           durationMs: pace.rollMs,
         }
       : null;
-  // A stronger pick lands in the accent and cools back to chip ink, the way
-  // the slider's own heat does. Keyed on the switch so each one replays.
   const heatKey =
     routeSwitch && switchElapsed !== null && routeSwitch.direction === "up" && fromEffort !== value
       ? routeSwitch.id
       : null;
-  // Draft effort while the picker is open. It's committed to the parent only on
-  // dismiss, so dragging back and forth doesn't reflow the composer toolbar (the
-  // chip that anchors this popover) underneath the cursor.
-  const [draft, setDraft] = useState(value);
-  const [dragging, setDragging] = useState(false);
-  // Anchored like the model flyout beside it, so the two halves of one control
-  // open the same way instead of one being hand-positioned in CSS.
   const flyout = useAnchoredPopover({
     open,
     placement: "bottom-start",
     strategy: portaled ? "fixed" : "absolute",
-    capHeight: portaled,
+    capHeight: true,
+    edgePadding: PICKER_MENU_EDGE_PADDING_PX,
+    maxHeight: PICKER_MENU_MAX_HEIGHT_PX,
   });
-  const trackRef = useRef<HTMLDivElement | null>(null);
-
-  const maxIndex = efforts.length - 1;
-  const index = Math.max(0, efforts.indexOf(draft));
-
-  // Continuous thumb position (0..maxIndex). Follows the pointer while dragging;
-  // otherwise it snaps to the draft effort and the CSS transition glides it.
-  const [pos, setPos] = useState(index);
-
-  const commitAndClose = (): void => {
-    setOpen(false);
-    setDragging(false);
-    if (draft !== value) onChange(draft);
-  };
   useDismissOnOutsideOrEscape(
     flyout.anchorRef,
     open,
-    commitAndClose,
+    () => setOpen(false),
     portaled ? flyout.popoverRef : undefined,
   );
-
+  useRestoreFocus(open);
+  const options = useRef<Array<HTMLButtonElement | null>>([]);
+  const selectedIndex = Math.max(0, efforts.indexOf(value));
+  const { popoverRef } = flyout;
+  const focusOption = useCallback(
+    (index: number): void => {
+      const option = options.current[index];
+      if (!option) return;
+      option.focus({ preventScroll: true });
+      if (popoverRef.current) scrollChildIntoNearest(popoverRef.current, option);
+    },
+    [popoverRef],
+  );
   useEffect(() => {
-    if (!dragging) setPos(index);
-  }, [index, dragging]);
+    if (open) focusOption(selectedIndex);
+  }, [open, selectedIndex, focusOption]);
 
-  // The track takes focus on open so the arrow keys move the effort at once,
-  // whether the slider was opened by a click or by ⌘⇧E from the composer.
-  useEffect(() => {
-    if (open) trackRef.current?.focus({ preventScroll: true });
-  }, [open]);
-
-  // A host can open the picker without the chip's click, which is where the
-  // draft is reset — a shortcut that reopens it would otherwise show, and a
-  // later dismiss commit, a value the user had already discarded. Reopening
-  // mid-drag also never runs the drag cleanup, so clear that here too.
-  useEffect(() => {
-    if (open) {
-      setDraft(value);
-      setDragging(false);
-    }
-  }, [open, value]);
-
-  // Suppress page-wide text selection for the duration of a drag — otherwise a
-  // drag past the track edge selects the composer text behind the popover.
-  useEffect(() => {
-    if (!dragging) return undefined;
-    document.body.style.setProperty("user-select", "none");
-    document.body.style.setProperty("-webkit-user-select", "none");
-    return () => {
-      document.body.style.removeProperty("user-select");
-      document.body.style.removeProperty("-webkit-user-select");
-    };
-  }, [dragging]);
-
-  const fraction = maxIndex === 0 ? 0 : pos / maxIndex;
-  const heat = canonicalHeat(pos, efforts);
-
-  const selectIndex = (next: number): void => {
-    const clamped = Math.min(maxIndex, Math.max(0, next));
-    const effort = efforts[clamped];
-    if (!effort || effort === draft) return;
-    setDraft(effort);
+  const pick = (effort: ReasoningEffort): void => {
+    setOpen(false);
+    if (effort !== value) onChange(effort);
   };
-
-  const posFromClientX = (clientX: number): number => {
-    const el = trackRef.current;
-    if (!el) return pos;
-    const rect = el.getBoundingClientRect();
-    if (rect.width <= 0) return pos;
-    return Math.min(maxIndex, Math.max(0, ((clientX - rect.left) / rect.width) * maxIndex));
-  };
-
   const effortPopover = open ? (
-    <div
-      className={`effort-slider-popover${portaled ? " picker-popover-portaled" : ""}`}
+    <ul
+      className={`project-picker-popover effort-picker-menu${portaled ? " picker-popover-portaled" : ""}`}
       data-type-scale="chrome"
-      role="dialog"
+      role="listbox"
       aria-label={ariaLabel}
-      data-heat={EFFORT_HEAT_TIER[draft]}
       ref={flyout.setPopover}
       style={flyout.floatingStyles}
     >
-      <div className="effort-slider-head">
-        <span className="effort-slider-caption">Effort</span>
-        <span className="effort-slider-current">{effortLabel(draft)}</span>
-      </div>
-      <div
-        className="effort-slider-track"
-        ref={trackRef}
-        role="slider"
-        tabIndex={0}
-        aria-label="Reasoning effort"
-        aria-valuemin={0}
-        aria-valuemax={maxIndex}
-        aria-valuenow={index}
-        aria-valuetext={effortLabel(draft)}
-        onKeyDown={(event) => {
-          let next: number;
-          if (event.key === "ArrowRight" || event.key === "ArrowUp") next = index + 1;
-          else if (event.key === "ArrowLeft" || event.key === "ArrowDown") next = index - 1;
-          else if (event.key === "Home") next = 0;
-          else if (event.key === "End") next = maxIndex;
-          else return;
-          event.preventDefault();
-          selectIndex(next);
-        }}
-        onPointerDown={(event) => {
-          event.preventDefault(); // don't anchor a text selection on the press
-          event.currentTarget.focus();
-          event.currentTarget.setPointerCapture(event.pointerId);
-          setDragging(true);
-          const next = posFromClientX(event.clientX);
-          setPos(next);
-          selectIndex(Math.round(next)); // keep the label/aria in step with the thumb
-        }}
-        onPointerMove={(event) => {
-          if (!dragging) return;
-          const next = posFromClientX(event.clientX);
-          setPos(next);
-          selectIndex(Math.round(next));
-        }}
-        onPointerUp={(event) => {
-          if (!dragging) return;
-          const next = Math.round(posFromClientX(event.clientX));
-          setDragging(false);
-          selectIndex(next);
-        }}
-        onPointerCancel={() => setDragging(false)}
-      >
-        <div className="effort-slider-fieldclip">
-          <EffortPixelField level={fraction} heat={heat} />
-        </div>
-        <div
-          className="effort-slider-cursor"
-          data-dragging={dragging || undefined}
-          aria-hidden="true"
-          style={{ "--effort-pos": String(fraction) } as EffortPosStyle}
-        />
-      </div>
-      <div className="effort-slider-stops">
-        {efforts.map((effort, stop) => (
+      {efforts.map((effort, index) => (
+        <li key={effort} role="presentation">
           <button
-            key={effort}
             type="button"
-            className="effort-slider-stop"
+            role="option"
             tabIndex={-1}
-            data-active={stop === index || undefined}
-            data-lit={stop <= index || undefined}
-            aria-label={`Set effort to ${effortLabel(effort)}`}
-            style={
-              { "--effort-pos": String(maxIndex === 0 ? 0 : stop / maxIndex) } as EffortPosStyle
-            }
-            onClick={() => selectIndex(stop)}
+            ref={(node) => {
+              options.current[index] = node;
+            }}
+            className="project-picker-item"
+            aria-selected={effort === value}
+            onClick={() => pick(effort)}
+            onKeyDown={(event) => {
+              if (event.nativeEvent.isComposing || event.metaKey || event.ctrlKey || event.altKey)
+                return;
+              if (event.key === "Tab") {
+                setOpen(false);
+                return;
+              }
+              let next: number;
+              if (event.key === "ArrowDown" || event.key === "ArrowRight")
+                next = (index + 1) % efforts.length;
+              else if (event.key === "ArrowUp" || event.key === "ArrowLeft")
+                next = (index + efforts.length - 1) % efforts.length;
+              else if (event.key === "Home") next = 0;
+              else if (event.key === "End") next = efforts.length - 1;
+              else return;
+              event.preventDefault();
+              event.stopPropagation();
+              focusOption(next);
+            }}
           >
-            <span className="effort-slider-stop-tick" aria-hidden="true" />
-            <span className="effort-slider-stop-label">{SHORT_EFFORT_LABELS[effort]}</span>
+            <PickerLead selected={effort === value} />
+            {effortLabel(effort)}
           </button>
-        ))}
-      </div>
-    </div>
+        </li>
+      ))}
+    </ul>
   ) : null;
 
   return (
-    <div className="project-picker-anchor effort-slider-anchor" ref={flyout.setAnchor}>
+    <div className="project-picker-anchor effort-picker-anchor" ref={flyout.setAnchor}>
       <button
         type="button"
-        className="composer-context-chip effort-slider-chip"
+        className="composer-context-chip effort-picker-chip"
         aria-label={ariaLabel}
-        aria-haspopup="dialog"
+        aria-haspopup="listbox"
         aria-expanded={open}
         title={`Reasoning effort · ${effortLabel(value)}`}
-        onClick={() => {
-          if (open) {
-            commitAndClose();
-          } else {
-            setDraft(value);
-            setOpen(true);
-          }
-        }}
+        onClick={() => setOpen(!open)}
       >
         {/* No caret: the effort label sits inside the shared model pill, and two
             carets in one pill only ask which half is the control. */}
@@ -711,7 +573,7 @@ function ChipModelPicker<T extends ProviderModelSelection>({
   options,
   reasoningEffortsForValue,
   showRecent = true,
-  withEffortSlider = false,
+  withEffortPicker = false,
   effortOpen,
   onEffortOpenChange,
   supportsFastModeForValue,
@@ -741,9 +603,9 @@ function ChipModelPicker<T extends ProviderModelSelection>({
   reasoningEffortsForValue: (value: T) => readonly ReasoningEffort[];
   /** Lead with the recently picked models under a "Recent" header. */
   showRecent?: boolean;
-  /** Show a standalone effort slider beside the chip. Off in settings, which
+  /** Show a standalone effort picker beside the chip. Off in settings, which
    *  has no per-session effort control — the model's default effort applies. */
-  withEffortSlider?: boolean;
+  withEffortPicker?: boolean;
   effortOpen?: boolean;
   onEffortOpenChange?: (open: boolean) => void;
   supportsFastModeForValue: (value: T) => boolean;
@@ -823,7 +685,7 @@ function ChipModelPicker<T extends ProviderModelSelection>({
   const selectedShowsEffort =
     value.reasoningEffort != null &&
     (selectedOption ? selectedOption.supportsReasoningEffort : true);
-  const showEffortSlider = withEffortSlider && selectedShowsEffort;
+  const showEffortPicker = withEffortPicker && selectedShowsEffort;
   const orderedOptions = showRecent ? orderOptionsByRecency(options) : options;
 
   const selectionForOption = (option: ChipModelOption<T>): T => {
@@ -1020,10 +882,10 @@ function ChipModelPicker<T extends ProviderModelSelection>({
   );
 
   return (
-    <div className={`model-picker-cluster${withEffortSlider ? " model-picker-cluster--chip" : ""}`}>
+    <div className={`model-picker-cluster${withEffortPicker ? " model-picker-cluster--chip" : ""}`}>
       {/* A stronger pick flushes the pill and blooms one halo out of it; a
           launch only flushes. Keyed on the switch so each one replays. */}
-      {playing?.direction === "up" && withEffortSlider ? (
+      {playing?.direction === "up" && withEffortPicker ? (
         <Fragment key={playing.id}>
           <span
             className="route-switch-flush"
@@ -1079,7 +941,7 @@ function ChipModelPicker<T extends ProviderModelSelection>({
           {/* In a composer the pill around model + effort is the affordance, the
             way the phone draws it — no caret on either half. Settings has no
             pill and no effort chip, so the model chip carries the caret. */}
-          {withEffortSlider ? null : (
+          {withEffortPicker ? null : (
             <ChevronDown size={11} className="composer-context-caret" aria-hidden="true" />
           )}
         </button>
@@ -1089,8 +951,8 @@ function ChipModelPicker<T extends ProviderModelSelection>({
             : modelPickerFlyout
           : null}
       </div>
-      {showEffortSlider && value.reasoningEffort ? (
-        <EffortSlider
+      {showEffortPicker && value.reasoningEffort ? (
+        <EffortPicker
           value={value.reasoningEffort}
           efforts={reasoningEffortsForValue(value)}
           ariaLabel={`${ariaLabel} effort`}

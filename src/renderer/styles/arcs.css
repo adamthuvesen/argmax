@@ -144,25 +144,25 @@
   color: var(--text);
 }
 
-:is(.new-arc-dialog-chips, .arc-chips) .effort-slider-chip {
+:is(.new-arc-dialog-chips, .arc-chips) .effort-picker-chip {
   color: var(--chip-ink);
 }
 
-:is(.new-arc-dialog-chips, .arc-chips) .effort-slider-chip:hover,
-:is(.new-arc-dialog-chips, .arc-chips) .effort-slider-chip[aria-expanded="true"] {
+:is(.new-arc-dialog-chips, .arc-chips) .effort-picker-chip:hover,
+:is(.new-arc-dialog-chips, .arc-chips) .effort-picker-chip[aria-expanded="true"] {
   color: var(--muted-strong);
 }
 
 /* "Opus 5 Medium" reads as one phrase: a single word space at the seam, not
    two chip paddings back to back. */
 :is(.new-arc-dialog-chips, .arc-chips)
-  .model-picker-cluster--chip:has(.effort-slider-chip)
+  .model-picker-cluster--chip:has(.effort-picker-chip)
   .model-picker-anchor
   > .composer-context-chip {
   padding-right: 2px;
 }
 
-:is(.new-arc-dialog-chips, .arc-chips) .effort-slider-chip {
+:is(.new-arc-dialog-chips, .arc-chips) .effort-picker-chip {
   padding-left: 2px;
 }
 

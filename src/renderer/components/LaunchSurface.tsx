@@ -116,6 +116,8 @@ import { CloudTaskDialog } from "./CloudTaskDialog.js";
 import { ProjectCheckDialog } from "./ProjectCheckDialog.js";
 import { ConnectionDialog } from "./ConnectionDialog.js";
 import { PickerFilterRow } from "./PickerFilterRow.js";
+import { useLauncherShortcuts } from "../hooks/useLauncherShortcuts.js";
+import { LauncherShortcutRow, RestoreShortcuts } from "./LauncherShortcuts.js";
 import { PickerLead } from "./PickerLead.js";
 import { collapseHome } from "../lib/pathDisplay.js";
 import { importChunk } from "../lib/importChunk.js";
@@ -905,7 +907,8 @@ export function LaunchSurface({
     },
     [onSelectProject, onSideChatModeChange],
   );
-  const orderedProjects = sortProjectsByLaunchRecency(projects);
+  const shortcuts = useLauncherShortcuts(projects, projectListRef);
+  const orderedProjects = sortProjectsByLaunchRecency(shortcuts.visible);
   const selectedProjectIndex = orderedProjects.findIndex(
     (candidate) => candidate.id === project?.id,
   );
@@ -1688,7 +1691,7 @@ export function LaunchSurface({
                   open={modelPickerOpen}
                   onOpenChange={setModelPickerOpen}
                   openBelow
-                  withEffortSlider
+                  withEffortPicker
                   effortOpen={effortPickerOpen}
                   onEffortOpenChange={setEffortPickerOpen}
                   value={model}
@@ -1808,33 +1811,32 @@ ${launchFolder.folder.rootPath}${showFolderPicker ? "\nRight-click to choose a f
                             totalCount={orderedProjects.length}
                           />
                           {projectFilter.matches.map((p, index) => (
-                            <li
+                            <LauncherShortcutRow
                               key={p.id}
-                              role="option"
-                              aria-selected={p.id === project?.id}
-                              data-active={index === projectFilter.activeIndex ? "true" : undefined}
+                              label={p.name}
+                              path={p.repoPath}
+                              selected={p.id === project?.id}
+                              active={index === projectFilter.activeIndex}
+                              onPick={() => pickProject(p)}
+                              onHide={() => shortcuts.hide(p.id)}
                             >
-                              <button
-                                type="button"
-                                className="project-picker-item"
-                                aria-pressed={p.id === project?.id}
-                                onClick={() => pickProject(p)}
-                              >
-                                <PickerLead selected={p.id === project?.id}>
-                                  <Folder size={13} />
-                                </PickerLead>
-                                <span className="picker-label">{p.name}</span>
-                                <span className="picker-meta" aria-hidden="true">
-                                  {collapseHome(p.repoPath)}
-                                </span>
-                              </button>
-                            </li>
+                              <PickerLead selected={p.id === project?.id}>
+                                <Folder size={13} />
+                              </PickerLead>
+                              <span className="picker-label">{p.name}</span>
+                              <span className="picker-meta" aria-hidden="true">
+                                {collapseHome(p.repoPath)}
+                              </span>
+                            </LauncherShortcutRow>
                           ))}
-                          {projectFilter.matches.length === 0 ? (
+                          {projectFilter.matches.length === 0 && orderedProjects.length > 0 ? (
                             <li className="project-picker-empty" role="presentation">
                               No projects match
                             </li>
                           ) : null}
+                          <RestoreShortcuts restore={shortcuts.restore}>
+                            Restore hidden projects
+                          </RestoreShortcuts>
                           <li className="project-picker-divider" role="separator" />
                           <li role="option" aria-selected={false}>
                             <button

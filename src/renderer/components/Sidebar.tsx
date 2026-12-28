@@ -15,7 +15,6 @@ import {
   Pin,
   PinOff,
   Plus,
-  Search,
   Settings,
   Settings2,
   Shapes,
@@ -1737,18 +1736,6 @@ export function Sidebar({
               <span className="rail-nav-label">New arc</span>
             </button>
           ) : null}
-          <button
-            className="rail-nav-item"
-            type="button"
-            title="Search chats and commands (⌘K)"
-            aria-label="Open command palette"
-            onClick={openCommandPalette}
-          >
-            <span className="rail-nav-glyph" aria-hidden="true">
-              <Search size={14} />
-            </span>
-            <span className="rail-nav-label">Command palette</span>
-          </button>
           <button
             className="rail-nav-item"
             type="button"

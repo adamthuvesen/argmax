@@ -18,8 +18,8 @@ interface ProviderModelOption {
    * offered are model-specific (see reasoningEffortsForModel). Omit for
    * fast / non-reasoning models (Haiku, Cursor Composer 2.5) which render
    * without an effort control. This is the model's capability. Whether a
-   * given picker surface renders the standalone slider is the separate
-   * `withEffortSlider` prop on the ModelSelector.
+   * given picker surface renders the standalone picker is the separate
+   * `withEffortPicker` prop on the ModelSelector.
    */
   supportsReasoningEffort?: boolean;
   /** Fast mode verified for this model through Argmax's active chat transport. */

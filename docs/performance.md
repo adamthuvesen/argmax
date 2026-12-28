@@ -138,7 +138,6 @@ Motion stops while the document is hidden: `windowChrome` mirrors visibility ont
 
 JS loops that CSS pausing cannot reach check `document.hidden` themselves.
 
-- [EffortPixelField](../src/renderer/components/EffortPixelField.tsx) parks its rAF loop while hidden.
 - [TurnExhale](../src/renderer/components/TurnExhale.tsx) is mounted only during its sweep, and a hidden document skips the sweep.
 - The chat typewriter runs on the animation frame and catches up silently on return. Pausing made every finished bubble type out together. All revealing blocks share one frame loop, so React batches them into one render per frame.
 - The open-agent poll in [AgentActivity](../src/renderer/components/AgentActivity.tsx) runs only for the shown tab. A tab shown again reloads, because Codex and Cursor child traces are imported by that read.

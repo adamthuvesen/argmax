@@ -1349,7 +1349,7 @@ export function SessionComposer({
                 onFastModeEnabledChange={onFastModeEnabledChange}
                 open={modelPickerOpen}
                 onOpenChange={setModelPickerOpen}
-                withEffortSlider
+                withEffortPicker
                 effortOpen={effortPickerOpen}
                 onEffortOpenChange={setEffortPickerOpen}
                 ariaLabel="Chat model"

@@ -13,7 +13,7 @@ A local desktop app for running Claude Code, Codex, Cursor Agent, OpenCode, and 
 
 Argmax stores chats and app state locally and uses your installed provider CLIs and their authentication.
 
-![Argmax running agent sessions across parallel git worktrees](assets/screenshots/hero.png)
+![Argmax New chat screen with the project sidebar, model picker, and worktree option](assets/screenshots/hero.png)
 
 ## Features
 

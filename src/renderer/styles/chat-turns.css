@@ -333,20 +333,10 @@
 .thought-block-eyebrow {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-1_5);
   /* The label never shrinks: it is two words, and sharing the squeeze with the
      excerpt beside it clipped "Thought" to 23px of spilled text. */
   flex: 0 0 auto;
   min-width: 0;
-}
-
-/* A colour step, not an opacity fade — the same choice the row's verb/target
-   pair makes. A fractional opacity puts the mark in a transparency layer of
-   its own, so it blends on a different pass from the glyph beside it; the
-   colour carries the same recession with one flat paint. */
-.thought-block-icon {
-  flex: 0 0 auto;
-  color: color-mix(in oklab, var(--activity-purple) 78%, transparent);
 }
 
 .thought-block-eyebrow-label {
@@ -388,14 +378,6 @@
 
 .thought-block-chevron.expanded {
   transform: rotate(90deg);
-}
-
-.thought-block[data-live="true"] .thought-block-eyebrow-label {
-  color: var(--muted-strong);
-}
-
-.thought-block[data-live="true"] .thought-block-icon {
-  color: var(--activity-purple);
 }
 
 /* Expanded reasoning — muted text reads as a quieter, secondary stream. */
@@ -504,7 +486,8 @@
    fraction of a pixel taller than the label it holds — enough to outgrow the
    reserved slot in `.conversation-tail` and nudge the transcript every time the
    line arrives or leaves. The article is already full width, so nothing moves. */
-.thinking-label-stream {
+.thinking-label-stream,
+.thought-block[data-live] > :is(.thought-block-header, .thought-block-eyebrow) {
   display: flex;
   align-items: center;
   gap: var(--space-1_5);
@@ -538,9 +521,7 @@
    arriving a couple of pixels smaller than the box. The marks are also held
    still here rather than one rule per glyph: a transition or a transform on a
    mark promotes it to a layer of its own, which on a resampled panel puts it
-   on a different pixel phase from the row it sits in. `.tool-activity-icon`
-   carried these three on its own and the Thought brain did not, which is
-   exactly why one of them settled and the other did not. The working nest is a
+   on a different pixel phase from the row it sits in. The working nest is a
    `<span>`, so its dots keep animating. */
 .activity-icon-slot > svg {
   width: var(--activity-mark-size);

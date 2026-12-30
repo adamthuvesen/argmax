@@ -22,7 +22,7 @@ export type TurnBodyChild = {
   kind: "assistant" | "tool";
   id: string;
   node: ReactNode;
-  /** Plans and reasoning share the activity column without becoming tools
+  /** Plans share the activity column without becoming tools
    *  for Minimal's visibility rules. */
   activity?: boolean;
   /** A launch opens another pane and must stay reachable in Compact. */

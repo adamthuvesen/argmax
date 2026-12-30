@@ -68,6 +68,7 @@ export function TurnBlock({
   turnStartedAtMs,
   isTurnActive,
   isTurnPaused = false,
+  thinkingLive = false,
   pendingChild = false,
   toolsExpanded,
   onToggleTools,
@@ -100,6 +101,7 @@ export function TurnBlock({
   isTurnActive?: boolean;
   /** Waiting for approval or input is unfinished, but has no working ticker. */
   isTurnPaused?: boolean;
+  thinkingLive?: boolean;
   pendingChild?: boolean;
   // Whether this turn's tool groups are expanded. Owned by the parent (which
   // builds the tool nodes) so the chip and the per-group toggles share one
@@ -252,7 +254,11 @@ export function TurnBlock({
   const hasDisclosure = compact
     ? body.some((child) => child.kind === "tool" && !child.keepVisible) || hasHiddenWork
     : hasTools || hasCollapsibleActivity || hasHiddenWork;
-  const showHeader = !compact || paused || (!running && !pendingChild && hasDisclosure);
+  // The first provider summary takes over the waiting line in place. Adding a
+  // Working header above it would push the same word down a second time.
+  const thoughtOnly = running && !paused && thinkingLive && !hasTools && !plan && body.length === 1;
+  const showHeader =
+    !thoughtOnly && (!compact || paused || (!running && !pendingChild && hasDisclosure));
   const failed =
     compact &&
     !running &&
@@ -264,7 +270,8 @@ export function TurnBlock({
     );
   const interactiveChip = !compact ? running || hasDisclosure : !paused && hasDisclosure;
 
-  const liveStartMs = !compact && running && !paused && startedAtMs > 0 ? startedAtMs : null;
+  const liveStartMs =
+    showHeader && !compact && running && !paused && startedAtMs > 0 ? startedAtMs : null;
   const liveRef = useRef<HTMLSpanElement | null>(null);
   // Layout effect, not a passive one: the ticker's span renders empty and the
   // timer fills it. After a passive effect the browser has already painted the
@@ -307,6 +314,7 @@ export function TurnBlock({
       className="turn-block"
       data-testid="turn-block"
       data-compact={compact || undefined}
+      data-thinking-only={thoughtOnly || undefined}
       data-paused={paused || undefined}
       data-running={running ? "true" : undefined}
     >
@@ -377,7 +385,7 @@ export function TurnBlock({
         <div
           className="turn-block-body"
           data-testid="turn-block-body"
-          data-just-revealed={justRevealed ? "true" : undefined}
+          data-just-revealed={justRevealed && !thoughtOnly ? "true" : undefined}
         >
           {hiddenEarlierBodyCount > 0 ? (
             <ShowEarlier noun="activity" count={hiddenEarlierBodyCount} onClick={showEarlierBody} />

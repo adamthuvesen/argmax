@@ -1,4 +1,4 @@
-import { Brain, ChevronRight } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import { useEffect, useState, type JSX, type ReactNode } from "react";
 import { formatThoughtLabel } from "../formatElapsed.js";
 import type { ThinkingDisplay } from "../lib/uiPreferences.js";
@@ -9,11 +9,8 @@ import type { ThinkingDisplay } from "../lib/uiPreferences.js";
  * payload.thinking === true; the turn folder routes those groups here instead
  * of rendering them as inline answer text.
  *
- * Speaks the same disclosure vocabulary as the turn/tool rows — a quiet label
- * and chevron — so reasoning and tool work read as one consistent set of
- * foldable sections within a turn. The violet brain identifies reasoning while
- * the label stays neutral-muted, so it remains subordinate to the actual work
- * and the answer.
+ * The live label shares its text style and baseline with the silent cue.
+ * Only the trailing disclosure signals that more detail is available.
  *
  * Preview mode bounds the latest live reasoning and only opens the full body
  * on request. Inline mode keeps the full body and its label visible.
@@ -85,6 +82,11 @@ export function ThoughtBlock({
       : live || (holdOpen && openedLive) || defaultExpanded;
   const expanded = userToggle?.autoExpanded === autoExpanded ? userToggle.value : autoExpanded;
   const label = formatThoughtLabel(live, durationMs);
+  const heading = (
+    <span className="thought-block-eyebrow">
+      <span className={live ? "thinking-label" : "thought-block-eyebrow-label"}>{label}</span>
+    </span>
+  );
   const excerpt = !live && !expanded ? thoughtExcerpt(previewText) : "";
   const titleVerb = live ? "thinking" : "thought";
   // The tail cut is in UTF-16 units and can split a surrogate pair; a tail
@@ -100,12 +102,7 @@ export function ThoughtBlock({
   if (display === "inline") {
     return (
       <div className="thought-block" data-live={live ? "true" : undefined} data-display="inline">
-        <span className="thought-block-eyebrow">
-          <span className="activity-icon-slot">
-            <Brain size={14} className="thought-block-icon" aria-hidden="true" />
-          </span>
-          <span className="thought-block-eyebrow-label">{label}</span>
-        </span>
+        {heading}
         <div className="thought-block-body">{children}</div>
       </div>
     );
@@ -125,12 +122,7 @@ export function ThoughtBlock({
         title={expanded ? `Hide ${titleVerb}` : `Show full ${titleVerb}`}
         onClick={() => setUserToggle({ value: !expanded, autoExpanded })}
       >
-        <span className="thought-block-eyebrow">
-          <span className="activity-icon-slot">
-            <Brain size={14} className="thought-block-icon" aria-hidden="true" />
-          </span>
-          <span className="thought-block-eyebrow-label">{label}</span>
-        </span>
+        {heading}
         {excerpt ? (
           <span className="thought-block-excerpt" aria-hidden="true">
             {excerpt}

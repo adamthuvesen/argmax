@@ -61,55 +61,6 @@
   cursor: default;
 }
 
-.session-input-toolbar .composer-footer-chip--changes {
-  flex: 0 0 auto;
-  max-width: none;
-  overflow: visible;
-  font-family: var(--font-mono);
-  /* A step under the model label beside it, which reads as the same size: the
-     mono face is wider with a taller x-height than the prose one, and the diff
-     green/red carry far more contrast than the model's --muted. At matched
-     pixels the counts dominate a row where they are the secondary fact. */
-  font-size: var(--text-2xs);
-  font-variant-numeric: tabular-nums;
-  font-weight: var(--weight-medium);
-}
-
-/* Composer-only tint. Everything else in this row is grey, so at full
-   saturation the counts were the first thing the eye landed on — the loudest
-   ink doing the least important job. Mixing toward --muted keeps the hue,
-   which is real information (green added, red removed), at the row's own
-   volume. The review panel keeps them saturated: there they are the subject,
-   not ambient status. Full strength returns on hover and while the Changes
-   panel is open, when the counts are what you are acting on. */
-.session-input-toolbar .composer-footer-chip--changes .additions {
-  color: color-mix(in oklab, var(--diff-add-gutter-fg) 55%, var(--muted));
-}
-
-.session-input-toolbar .composer-footer-chip--changes .deletions {
-  color: color-mix(in oklab, var(--diff-del-gutter-fg) 55%, var(--muted));
-}
-
-.session-input-toolbar .composer-footer-chip--changes:hover .additions,
-.session-input-toolbar .composer-footer-chip--changes[aria-pressed="true"] .additions {
-  color: var(--diff-add-gutter-fg);
-}
-
-.session-input-toolbar .composer-footer-chip--changes:hover .deletions,
-.session-input-toolbar .composer-footer-chip--changes[aria-pressed="true"] .deletions {
-  color: var(--diff-del-gutter-fg);
-}
-
-.session-input-toolbar .composer-footer-chip--changes[aria-pressed="true"] {
-  background: var(--composer-chip);
-  color: var(--text);
-}
-
-.session-input-toolbar .composer-footer-chip--changes .change-count {
-  gap: 5px;
-  font-weight: calc(400 + var(--font-weight-offset));
-}
-
 /* Approvals banner — soft amber row above the composer that surfaces pending
    approvals when the user is scrolled away from the approval surface below. */
 /* Inline file chip — replaces a plain `<code>` pill when the text matches a

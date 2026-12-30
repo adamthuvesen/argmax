@@ -495,6 +495,7 @@ function SessionConversationTurnInner({
       activityMembers={members}
       disclosureId={`session-${session?.id ?? "unknown"}-${item.id}`}
       compact={compactToolSummaries}
+      turnActive={isStreamingTurn && !isTurnPaused}
       // Minimal's resting state, not the level: once the chip is open the
       // reader asked to inspect the work, so the group reads like Compact's —
       // captions, standing chevrons, and a lone call as its own named row.

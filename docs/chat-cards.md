@@ -211,7 +211,7 @@ The optional sweep (Appearance, off by default) plays only for a confirmed creat
 
 ## Thinking and liveness
 
-Exactly one line is live at a time. The rules, timings, and their measurements are in [docs/design/live-activity-timing](design/live-activity-timing/README.md).
+Desktop chat and the agent pane reserve a line for Thinking. It appears after 650 ms of silence and fades for 220 ms when a tool starts. Replies, pauses, failures and completion clear the cue immediately. Reduce Motion skips the fades. The [timing study](design/live-activity-timing/README.md) records earlier experiments.
 
 - **Providers disagree on how long a call takes.** Three of the five report a call atomically, so a "running" call does not exist for them. The line that just did the work keeps the beat ([activityBeat.ts](../src/renderer/lib/activityBeat.ts)). The iPhone decides it in [TranscriptThinkingLabel.swift](../ios/Argmax/Sources/Transcript/TranscriptThinkingLabel.swift).
 - **Thinking yields to content.** The pre-answer indicator hides as soon as any visible assistant event arrives.
@@ -224,7 +224,7 @@ Exactly one line is live at a time. The rules, timings, and their measurements a
 
 `recordChatCue` writes a breadcrumb for each transition under scope `renderer::chat` ([debugging.md](debugging.md)).
 
-In desktop Compact mode, the current action replaces its batch label until the call settles. Only live status text pulses. Waiting, terminal states, plan items and reduced motion stay still. The checklist sits outside the transcript window so it remains available when earlier work folds away.
+Compact and Minimal keep the tool receipt in place and coalesce wording changes over 450 ms. Opening the receipt shows current calls and results immediately. Activity labels and counts use the configured prose face, while output and diffs keep their code font. The checklist sits outside the transcript window so it remains available when earlier work folds away.
 
 ## Seams
 

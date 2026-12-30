@@ -58,6 +58,7 @@ import { ChatBubble } from "./ChatBubble.js";
 import type { FileChipOpenOptions } from "./FileChip.js";
 import { LogBlock } from "./LogBlock.js";
 import { StreamingMarkdown } from "./StreamingMarkdown.js";
+import { useThinkingCue } from "../hooks/useThinkingCue.js";
 import { ThinkingLabel } from "./ThinkingLabel.js";
 import { ThoughtBlock } from "./ThoughtBlock.js";
 import { ToolCallGroupBubble } from "./ToolCallGroupBubble.js";
@@ -527,12 +528,17 @@ function AgentActivityRun({
     const hasAnswerText = assistantGroups.some(
       (group) => !group.thinking && assistantGroupHasVisibleChat(group),
     );
-    const thinkingLive = streaming && !hasAnswerText;
+
     const latestGroup = assistantGroups.at(-1);
     const latestToolAt = tools.reduce(
       (latest, tool) => Math.max(latest, Date.parse(tool.completedAt ?? tool.createdAt)),
       0,
     );
+    const thinkingLive =
+      streaming &&
+      !hasAnswerText &&
+      latestGroup?.thinking === true &&
+      Date.parse(latestGroup.lastActivityAt) > latestToolAt;
     const latestAssistantEvent = assistantEvents.reduce<TimelineEvent | undefined>(
       (latest, event) => (!latest || event.createdAt >= latest.createdAt ? event : latest),
       undefined,
@@ -545,10 +551,7 @@ function AgentActivityRun({
       latestMessage.content === "answer" &&
       latestMessage.phase === "delta" &&
       Date.parse(latestMessage.raw.createdAt) >= latestToolAt;
-    // A settled Thought is transcript history, not a live progress cue. Once
-    // narration has handed progress back, keep the same ticking label as chat
-    // through later reasoning bursts. Anchor at the burst's start so incoming
-    // reasoning deltas cannot reset its counter.
+    // Reasoning deltas after narration belong to one continuous gap.
     const silentSinceMs =
       streaming &&
       !answerStreaming &&
@@ -671,6 +674,7 @@ function AgentActivityRun({
         activityMembers={members}
         disclosureId={`agent-${agentKey ?? parentToolUseId}`}
         compact={compactToolSummaries}
+        turnActive={streaming}
         minimal={minimalActivity}
         defaultExpanded={!minimalActivity && !summarizeWork && activityExpanded}
         defaultToolsExpanded={toolRowsExpanded}
@@ -836,6 +840,20 @@ function AgentActivityRun({
     !activity.plan &&
     !hasRenderedActivity &&
     !showLoadFailureNotice;
+  const cue = useThinkingCue(
+    agentKey ?? parentToolUseId,
+    !showLoadFailureNotice &&
+      finalOutput === null &&
+      (showAgentActivityThinking || (hasRenderedActivity && silentSinceMs !== null)),
+    Math.max(silentSinceMs ?? 0, launchedAtMs ?? 0) || undefined,
+    streaming &&
+      !showLoadFailureNotice &&
+      finalOutput === null &&
+      activity.items.some(
+        (item) =>
+          item.kind === "tool" && item.tool.status === "running" && !item.tool.backgroundLaunch,
+      ),
+  );
   const showLimitedNotice =
     activity.limited && !showAgentActivityThinking && !showLoadFailureNotice;
   const hasRun =
@@ -913,16 +931,6 @@ function AgentActivityRun({
                 </section>
               ) : null}
 
-              {showAgentActivityThinking ? (
-                <div className="agent-activity-empty" role="status">
-                  <ThinkingLabel
-                    quiet={compactActivity}
-                    phaseKey={agentKey ?? parentToolUseId}
-                    startedAtMs={launchedAtMs ?? undefined}
-                  />
-                </div>
-              ) : null}
-
               {showLoadFailureNotice ? (
                 <div className="agent-activity-empty" role="alert">
                   Agent activity could not be loaded. Showing launch/result metadata.
@@ -968,13 +976,10 @@ function AgentActivityRun({
                 </div>
               ) : null}
 
-              {hasRenderedActivity && silentSinceMs !== null ? (
-                <ThinkingLabel
-                  quiet={compactActivity}
-                  key={`${agentKey}:${silentSinceMs}`}
-                  phaseKey={agentKey ?? parentToolUseId}
-                  startedAtMs={Math.max(silentSinceMs, launchedAtMs ?? 0) || undefined}
-                />
+              {streaming && finalOutput === null && !showLoadFailureNotice ? (
+                <div className="conversation-tail">
+                  {cue !== "hidden" ? <ThinkingLabel leaving={cue === "leaving"} /> : null}
+                </div>
               ) : null}
 
               {finalOutput !== null ? (

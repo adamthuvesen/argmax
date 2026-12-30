@@ -1,84 +1,39 @@
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useState } from "react";
 
 /** A wording holds this long before the next one may take its place. */
 export const CLAUSE_DWELL_MS = 800;
 
-/**
- * Paces a running group's headline. Two rules, both about what the reader can
- * follow rather than what the provider did:
- *
- * - **Wording changes on the kind of work, not on the count.** A turn reading
- *   six files re-words `summarizeToolGroup`'s headline six times ("read 2
- *   files", "read 3 files", …) and real turns land four of those calls in the
- *   same millisecond. The count is not news while the work is still going, so
- *   the line holds until the *kinds* present change — read → edit → command —
- *   and the final counts land when the group settles.
- * - **One wording per beat.** A change that arrives inside the dwell is queued,
- *   and only the newest wording is ever shown: a burst collapses to one change
- *   rather than one per member.
- *
- * Returns the wording to show and the one it replaced, so the view can fade in
- * the clause that actually changed instead of flashing the whole line.
- */
+/** Keep one deadline per visible wording. Compact paces the receipt,
+ * while the more detailed views can hold a whole kind of work. An empty
+ * key means there is no receipt yet, so the first one never waits. */
 export function usePacedHeadline(
   headline: string,
   kindKey: string,
   running: boolean,
+  dwellMs = CLAUSE_DWELL_MS,
 ): { shown: string; previous: string } {
-  const [shown, setShown] = useState(headline);
-  const shownRef = useRef(headline);
-  const previousRef = useRef(headline);
-  const shownAtRef = useRef(0);
-  const shownKindRef = useRef(kindKey);
-  const timerRef = useRef<number | null>(null);
-  // The effect reads the newest wording at fire time rather than the one that
-  // scheduled the timer, which is what drops the intermediates in a burst.
-  const latestRef = useRef({ headline, kindKey });
-  latestRef.current = { headline, kindKey };
-
-  useEffect(() => {
+  const [frame, setFrame] = useState(() => ({
+    shown: headline,
+    previous: headline,
+    kindKey,
+    shownAt: performance.now(),
+  }));
+  useLayoutEffect(() => {
+    if (kindKey === frame.kindKey && (running || headline === frame.shown)) return;
     const commit = (): void => {
-      const next = latestRef.current;
-      previousRef.current = shownRef.current;
-      shownRef.current = next.headline;
-      shownKindRef.current = next.kindKey;
-      shownAtRef.current = performance.now();
-      setShown(next.headline);
+      setFrame({ shown: headline, previous: frame.shown, kindKey, shownAt: performance.now() });
     };
-
-    // A settled group is the moment the counts are worth reading, so it commits
-    // whatever the dwell would otherwise have held back.
-    if (!running) {
-      if (timerRef.current !== null) {
-        window.clearTimeout(timerRef.current);
-        timerRef.current = null;
-      }
-      if (headline !== shownRef.current) commit();
-      return;
-    }
-
-    if (kindKey === shownKindRef.current) return; // same work, new count: hold
-
-    const remaining = Math.max(0, CLAUSE_DWELL_MS - (performance.now() - shownAtRef.current));
-    if (remaining === 0) {
+    // Reschedule against the original deadline. A continuous stream can't
+    // starve the receipt, and reverting to the visible text cancels the queue.
+    const remaining = dwellMs - (performance.now() - frame.shownAt);
+    if (!running || !frame.kindKey || remaining <= 0) {
       commit();
       return;
     }
-    if (timerRef.current !== null) return;
-    timerRef.current = window.setTimeout(() => {
-      timerRef.current = null;
-      commit();
-    }, remaining);
-  }, [headline, kindKey, running]);
-
-  useEffect(
-    () => () => {
-      if (timerRef.current !== null) window.clearTimeout(timerRef.current);
-    },
-    [],
-  );
-
-  return { shown, previous: previousRef.current };
+    const timer = window.setTimeout(commit, remaining);
+    return () => window.clearTimeout(timer);
+  }, [frame, headline, kindKey, running, dwellMs]);
+  return frame;
 }
 
 /** The clauses of a headline, as `summarizeToolGroup` joins them. */

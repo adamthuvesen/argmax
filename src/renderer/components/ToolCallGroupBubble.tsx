@@ -24,7 +24,7 @@ import type { ActivityMember } from "../lib/turnChildren.js";
 import type { TranscriptFollow } from "../hooks/useConversationScroll.js";
 import { useStableTailWindow } from "../hooks/useStableTailWindow.js";
 import { headlineClauses, usePacedHeadline } from "../lib/pacedHeadline.js";
-import { ActivityBeatContext, useOwnsActivityBeat } from "../lib/activityBeat.js";
+import { ActivityBeatContext } from "../lib/activityBeat.js";
 import { ActivityStat } from "./ActivityStat.js";
 import type { FileChipOpenOptions } from "./FileChip.js";
 import { ToolCallRow } from "./ToolCallRow.js";
@@ -39,6 +39,7 @@ type ToolCallGroupBubbleProps = {
   /** Optional namespace so simultaneously mounted surfaces get unique ids. */
   disclosureId?: string;
   compact?: boolean;
+  turnActive?: boolean;
   /** Minimal: the headline stands alone — no live caption, and the chevron
       waits for a hover. The level exists to not read the work, and naming the
       command running right now is reading it. */
@@ -168,6 +169,7 @@ function ToolCallGroupBubbleInner({
   activityMembers,
   disclosureId,
   compact = false,
+  turnActive,
   minimal = false,
   defaultExpanded,
   defaultToolsExpanded,
@@ -206,13 +208,20 @@ function ToolCallGroupBubbleInner({
     activityMembers?.some((member) => member.kind === "thought" && member.live) ?? false;
   const activityHeadline =
     group.tools.length > 0 ? summary.headline : activityIsLive ? "Thinking" : "Thought";
-  const toolIds = useMemo(() => group.tools.map((tool) => tool.id), [group.tools]);
-  // A group whose calls all landed in the same instant — every OpenCode and
-  // Grok call, most Codex ones — still owns the beat until the cue takes over.
-  const ownsBeat = useOwnsActivityBeat(toolIds);
   const activityStatusIsRunning = activityIsLive || summary.status === "running";
   const kindKey = useMemo(() => toolGroupKindKey(group.tools), [group.tools]);
-  const paced = usePacedHeadline(activityHeadline, kindKey, activityStatusIsRunning);
+  // Quick providers can report an entire call in one frame. Pace the
+  // receipt across those boundaries, never the underlying rows or failures.
+  const receipt = compact || minimal;
+  const canPace =
+    (turnActive ?? activityStatusIsRunning) &&
+    !group.tools.some((tool) => tool.status === "error" || tool.cancelled);
+  const paced = usePacedHeadline(
+    activityHeadline,
+    firstTool && receipt ? activityHeadline : kindKey,
+    canPace && (receipt || activityStatusIsRunning),
+    receipt ? 450 : undefined,
+  );
   // The verb leads and holds; everything after it is one clause per kind of
   // work, so only the clause that changed has to move.
   const clauses = useMemo(() => headlineClauses(paced.shown), [paced.shown]);
@@ -270,7 +279,7 @@ function ToolCallGroupBubbleInner({
       : null);
 
   useLayoutEffect(() => {
-    if (minimal || directTool || expanded) {
+    if (compact || minimal || directTool || expanded || turnActive === false) {
       lastPreviewRef.current = null;
       return;
     }
@@ -301,7 +310,7 @@ function ToolCallGroupBubbleInner({
       }
     }, remaining);
     return () => window.clearTimeout(timer);
-  }, [minimal, directTool, expanded, livePreviewText, livePreviewToolId]);
+  }, [compact, minimal, directTool, expanded, livePreviewText, livePreviewToolId, turnActive]);
 
   const handleSingletonExpanded = (value: boolean): void => {
     if (!directTool) return;
@@ -356,8 +365,7 @@ function ToolCallGroupBubbleInner({
     />
   );
   const activityStatus = activityStatusIsRunning ? "running" : summary.status;
-  // In Compact the live action replaces its batch label. Keep the batch
-  // available to assistive tech, and restore it as soon as the call settles.
+  // The accessible name can describe the exact action without replacing the receipt.
   const liveAction =
     compact && runningTool && !expanded && !minimal && summary.currentAction
       ? summary.currentAction.replace(
@@ -410,9 +418,6 @@ function ToolCallGroupBubbleInner({
           <button
             className="tool-call-group-header"
             data-testid="tool-call-group-header"
-            data-pulse={
-              !expanded && (activityStatus === "running" || ownsBeat) ? "true" : undefined
-            }
             type="button"
             aria-expanded={expanded}
             aria-controls={detailsId}
@@ -434,40 +439,42 @@ function ToolCallGroupBubbleInner({
               data-testid="tool-call-group-eyebrow"
               aria-hidden="true"
             >
-              {liveAction ??
-                clauses.map((clause, index) => {
-                  const [verb, ...tail] = index === 0 ? clause.split(" ") : [];
-                  const isNew = !previousClauses.includes(clause);
-                  const detail = index === 0 ? tail.join(" ") : clause;
-                  return (
-                    <Fragment key={clause}>
-                      {index === 0 ? (
-                        <span className="tool-call-group-eyebrow-label">{verb}</span>
-                      ) : (
-                        <span className="tool-call-group-eyebrow-detail">, </span>
-                      )}
-                      {detail ? (
-                        <span
-                          className="tool-call-group-eyebrow-detail"
-                          data-arriving={isNew ? "true" : undefined}
-                        >
-                          {index === 0 ? " " : ""}
-                          {detail}
-                        </span>
-                      ) : null}
-                    </Fragment>
-                  );
-                })}
+              {clauses.map((clause, index) => {
+                const [verb, ...tail] = index === 0 ? clause.split(" ") : [];
+                const isNew =
+                  canPace &&
+                  previousClauses.length < clauses.length &&
+                  !previousClauses.includes(clause);
+                const detail = index === 0 ? tail.join(" ") : clause;
+                return (
+                  <Fragment key={clause}>
+                    {index === 0 ? (
+                      <span className="tool-call-group-eyebrow-label">{verb}</span>
+                    ) : (
+                      <span className="tool-call-group-eyebrow-detail">, </span>
+                    )}
+                    {detail ? (
+                      <span
+                        className="tool-call-group-eyebrow-detail"
+                        data-arriving={isNew ? "true" : undefined}
+                      >
+                        {index === 0 ? " " : ""}
+                        {detail}
+                      </span>
+                    ) : null}
+                  </Fragment>
+                );
+              })}
             </span>
             {failed ? <span className="turn-tool-error">Tool failed</span> : null}
             <ChevronRight size={11} className="tool-call-row-chevron" aria-hidden="true" />
-            {previewText && !liveAction ? (
+            {previewText && !compact ? (
               <span className="tool-call-group-preview" aria-hidden="true">
                 {previewText}
               </span>
             ) : null}
-            {/* Show totals only after the group settles. */}
-            {activityStatus !== "running" && changeCounts ? (
+            {/* Compact keeps confirmed edits visible through the next call. */}
+            {(compact || activityStatus !== "running") && changeCounts ? (
               <span
                 className="tool-call-group-stat"
                 role="img"
@@ -491,6 +498,7 @@ function ToolCallGroupBubbleInner({
 export const ToolCallGroupBubble = memo(ToolCallGroupBubbleInner, (prev, next) => {
   if (prev.activityMembers !== next.activityMembers) return false;
   if (prev.disclosureId !== next.disclosureId) return false;
+  if (prev.turnActive !== next.turnActive) return false;
   if (prev.compact !== next.compact) return false;
   if (prev.minimal !== next.minimal) return false;
   if (prev.defaultExpanded !== next.defaultExpanded) return false;

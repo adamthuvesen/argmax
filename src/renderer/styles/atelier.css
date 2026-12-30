@@ -5,9 +5,11 @@
   color: var(--text);
 }
 .sidebar .rail-nav-item .rail-nav-glyph,
-.sidebar .session-link-age,
-.sidebar .session-link-subtitle {
+.sidebar .session-link-age {
   color: var(--label-ink);
+}
+.sidebar .session-link-subtitle {
+  color: color-mix(in oklab, var(--muted) 43%, var(--label-ink));
 }
 
 .sidebar .rail-nav-item,
@@ -105,7 +107,7 @@
 }
 .launcher-surface .composer:focus-within,
 .conversation-surface .session-input:focus-within {
-  --composer-edge: color-mix(in oklab, var(--text) 46%, var(--line));
+  --composer-edge: color-mix(in oklab, var(--text) 10%, var(--surface-keyline));
 }
 @container (max-width: 700px) {
   .launcher-landscape {

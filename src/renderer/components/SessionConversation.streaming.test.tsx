@@ -267,11 +267,7 @@ describe("SessionConversation — streaming & composer", () => {
     expect(pickerAfter.textContent).toContain("Haiku 5.5");
   });
 
-  it('keeps the branch and changed files reachable behind the compact "…" trigger', () => {
-    // Below the toolbar's 720px breakpoint the CSS hides the two chips, so the
-    // trigger is the only way back to the Changes panel. jsdom applies no
-    // container query, so this pins the markup the query depends on: a trigger
-    // that names what it holds and toggles the group's open state.
+  it("keeps the branch accessible without diff counts in the compact composer", () => {
     renderConversation(baseSession(), [], {
       review: reviewStub({
         files: [
@@ -282,9 +278,8 @@ describe("SessionConversation — streaming & composer", () => {
 
     const trigger = screen.getByRole("button", { name: /^Workspace context:/ });
     expect(trigger).toHaveAccessibleName(/argmax\/dashboard/);
-    expect(trigger).toHaveAccessibleName(/1 file changed/);
-    // A dirty tree leaves no other trace on the row once the chips fold away.
-    expect(trigger).toHaveAttribute("data-dirty", "true");
+    expect(trigger).not.toHaveAccessibleName(/file changed/);
+    expect(trigger).not.toHaveAttribute("data-dirty");
 
     const group = screen.getByTestId("composer-chips-context-group");
     expect(group).toContainElement(trigger);
@@ -306,46 +301,20 @@ describe("SessionConversation — streaming & composer", () => {
     ).toBeInTheDocument();
   });
 
-  it("shows changed-file totals as a compact composer action and opens the review panel", () => {
-    const toggleChangesPanel = vi.fn();
+  it.each([false, true])("omits the composer diff when review is open=%s", (isPanelOpen) => {
     renderConversation(baseSession(), [], {
       review: reviewStub({
         files: [
-          { path: "src/a.ts", status: "modified", additions: 3, deletions: 1, staged: false },
-          { path: "src/b.ts", status: "added", additions: 7, deletions: 0, staged: false },
+          { path: "src/a.ts", status: "modified", additions: 800, deletions: 64, staged: false },
         ],
-        toggleChangesPanel,
-      }),
-    });
-
-    expect(screen.queryByText("2 files changed")).not.toBeInTheDocument();
-    const changesButton = screen.getByRole("button", {
-      name: "Open changed files in review panel: 2 files changed, 10 additions, 1 deletion",
-    });
-    expect(changesButton).toHaveTextContent("+10");
-    expect(changesButton).toHaveTextContent("-1");
-    expect(changesButton).toHaveAttribute("aria-pressed", "false");
-
-    fireEvent.click(changesButton);
-    expect(toggleChangesPanel).toHaveBeenCalledTimes(1);
-  });
-
-  it("marks the compact changed-file action pressed when Changes is open", () => {
-    renderConversation(baseSession(), [], {
-      review: reviewStub({
-        files: [
-          { path: "src/a.ts", status: "modified", additions: 1, deletions: 1, staged: false },
-        ],
-        isPanelOpen: true,
+        isPanelOpen,
         mode: "changes",
       }),
     });
 
-    expect(
-      screen.getByRole("button", {
-        name: "Open changed files in review panel: 1 file changed, 1 addition, 1 deletion",
-      }),
-    ).toHaveAttribute("aria-pressed", "true");
+    const context = screen.getByTestId("composer-chips-context-group");
+    expect(context).not.toHaveTextContent(/800|64/);
+    expect(screen.queryByRole("button", { name: /Open changed files in review/ })).toBeNull();
   });
 
   it("renders repeated Cursor assistant snapshots once while streaming", () => {
@@ -1879,10 +1848,6 @@ describe("SessionConversation — streaming & composer", () => {
   it("shows the cue once a gap in the same turn runs to two seconds", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-05-12T15:00:00.400Z"));
-    // The counterpart to the short-gap case: the adaptive wait raises the bar,
-    // it does not remove it. A turn that actually stalls still needs a sign of
-    // life, and the clamp keeps the bar under a second when the turn's own
-    // rhythm is faster than that.
     renderConversation(baseSession({ provider: "claude", state: "running" }), [
       event("c0-end", "command.completed", "Bash", "2026-05-12T15:00:00.400Z", {
         tool_use_id: "tu_0",
@@ -1907,12 +1872,9 @@ describe("SessionConversation — streaming & composer", () => {
     expect(screen.getByLabelText("Thinking")).toBeInTheDocument();
   });
 
-  it("raises the wait to match a turn whose own beats are slow", () => {
+  it("shows Thinking after exactly 650ms even following a long tool", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-05-12T15:00:00.000Z"));
-    // The clamp floor covers fast turns; this is the other end. Three-second
-    // beats make 1.2 s of silence ordinary for this turn, and the fixed 700 ms
-    // wait called it a stall and put a word in it.
     const turnStartMs = Date.parse("2026-05-12T15:00:00.000Z");
     const at = (ms: number): string => new Date(turnStartMs + ms).toISOString();
     const running = baseSession({ provider: "claude", state: "running" });
@@ -1944,9 +1906,9 @@ describe("SessionConversation — streaming & composer", () => {
       first,
     ]);
 
-    advanceTo(7_200);
+    advanceTo(6_649);
     expect(screen.queryByLabelText("Thinking")).not.toBeInTheDocument();
-    advanceTo(8_500);
+    advanceTo(6_650);
     expect(screen.getByLabelText("Thinking")).toBeInTheDocument();
   });
 
@@ -1959,7 +1921,7 @@ describe("SessionConversation — streaming & composer", () => {
     const view = renderConversation(running, events);
     expect(screen.getByLabelText("Thinking")).toBeInTheDocument();
 
-    // No timer advance: the tool row's own spinner is on screen from this
+    // No timer advance: the tool receipt is on screen from this
     // commit, so the cue stops owning the beat on it. It keeps its pixels for
     // the length of the fade and nothing else — no name, so nothing announces
     // two live lines at once.
@@ -1976,9 +1938,71 @@ describe("SessionConversation — streaming & composer", () => {
     expect(screen.getByTestId("thinking-indicator")).toHaveAttribute("data-leaving", "true");
 
     act(() => {
-      vi.advanceTimersByTime(140);
+      vi.advanceTimersByTime(220);
     });
     expect(screen.queryByTestId("thinking-indicator")).toBeNull();
+  });
+
+  it.each(["cancelled", "waiting", "failed", "complete"] as const)(
+    "cancels pending Thinking on %s",
+    (state) => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date("2026-05-12T15:00:00.000Z"));
+      const events = [event("u1", "user.message", "check this", "2026-05-12T15:00:00.000Z")];
+      const running = baseSession({ state: "running" });
+      const view = renderConversation(running, events);
+      act(() => {
+        vi.advanceTimersByTime(640);
+      });
+      rerenderConversation(view.rerender, { ...running, state }, events);
+      act(() => {
+        vi.advanceTimersByTime(1000);
+      });
+      expect(screen.queryByTestId("thinking-indicator")).toBeNull();
+    },
+  );
+
+  it("cuts the cue on an error before the session row settles", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-05-12T15:00:05.000Z"));
+    const prompt = event("u1", "user.message", "check this", "2026-05-12T15:00:00.000Z");
+    const running = baseSession({ state: "running" });
+    const view = renderConversation(running, [prompt]);
+    expect(screen.getByLabelText("Thinking")).toBeVisible();
+    rerenderConversation(view.rerender, running, [
+      event("err", "error", "Connection failed", "2026-05-12T15:00:05.000Z"),
+      prompt,
+    ]);
+    expect(screen.queryByTestId("thinking-indicator")).toBeNull();
+    expect(screen.getByText(/Connection failed/)).toBeVisible();
+  });
+
+  it("skips the outgoing handoff with Reduce Motion", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-05-12T15:00:05.000Z"));
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query.includes("reduced-motion"),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }));
+    try {
+      const prompt = event("u1", "user.message", "check this", "2026-05-12T15:00:00.000Z");
+      const running = baseSession({ provider: "claude", state: "running" });
+      const view = renderConversation(running, [prompt]);
+      expect(screen.getByLabelText("Thinking")).toBeVisible();
+      rerenderConversation(view.rerender, running, [
+        event("start", "command.started", "Bash", "2026-05-12T15:00:05.000Z", {
+          type: "tool_use",
+          id: "tu",
+          name: "Bash",
+          input: { command: "ls" },
+        }),
+        prompt,
+      ]);
+      expect(screen.queryByTestId("thinking-indicator")).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("shows Thinking at once when a running session is reopened mid-gap", () => {
@@ -2162,7 +2186,7 @@ describe("SessionConversation — streaming & composer", () => {
     // The backend relaunches the agent for a follow-up, so the transcript gets
     // the new user bubble seconds before any provider event (and sometimes
     // before the `running` state) arrives. The pane must not sit blank for
-    // that whole spawn — only for the 600ms floor that keeps a provider which
+    // that whole spawn — only for the 650ms floor that keeps a provider which
     // answers immediately from getting a cue it never needed.
     const previousTurn = [
       event("m1", "message.completed", "Done.", "2026-05-12T15:00:01.000Z"),
@@ -2201,7 +2225,7 @@ describe("SessionConversation — streaming & composer", () => {
 
     expect(screen.queryByLabelText("Thinking")).not.toBeInTheDocument();
     act(() => {
-      vi.advanceTimersByTime(600);
+      vi.advanceTimersByTime(650);
     });
     expect(screen.getByLabelText("Thinking")).toBeInTheDocument();
     expect(screen.getByLabelText("Chat prompt")).toHaveValue("");
@@ -2263,9 +2287,9 @@ describe("SessionConversation — streaming & composer", () => {
     fireEvent.change(prompt, { target: { value: "then run lint" } });
     fireEvent.keyDown(prompt, { key: "Enter" });
 
-    // The send's own 600ms floor, not the answer's 1800ms grace period.
+    // The send's own 650ms floor, not the answer's 1800ms grace period.
     act(() => {
-      vi.advanceTimersByTime(600);
+      vi.advanceTimersByTime(650);
     });
     expect(screen.getByLabelText("Thinking")).toBeInTheDocument();
   });
@@ -2330,7 +2354,7 @@ describe("SessionConversation — streaming & composer", () => {
 
     // Past the cue's reveal delay, so a cue left counting would be on screen.
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(600);
+      await vi.advanceTimersByTimeAsync(650);
     });
     expect(send).toHaveBeenCalledOnce();
     expect(screen.queryByText("all good, thanks")).not.toBeInTheDocument();
@@ -2361,6 +2385,9 @@ describe("SessionConversation — streaming & composer", () => {
       target: { value: "and now the tests" },
     });
     fireEvent.keyDown(screen.getByLabelText("Chat prompt"), { key: "Enter" });
+    act(() => {
+      vi.advanceTimersByTime(650);
+    });
     expect(screen.getByLabelText("Thinking")).toBeInTheDocument();
 
     // The provider takes over: the user bubble lands and the answer streams.
@@ -2411,7 +2438,7 @@ describe("SessionConversation — streaming & composer", () => {
     });
     expect(toastSnapshot()?.message).toBe("Workspace archive is in progress");
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-    // A send that failed inside the 600ms floor never opened a beat, so there
+    // A send that failed inside the 650ms floor never opened a beat, so there
     // is nothing to take down — and nothing to take down later either.
     expect(screen.queryByLabelText("Thinking")).not.toBeInTheDocument();
     await act(async () => {

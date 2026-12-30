@@ -1906,8 +1906,10 @@
   border: 0;
   background: transparent;
   color: var(--muted);
-  font-family: inherit;
-  font-size: var(--text-sm);
+  font-family: var(--font-prose);
+  font-size: var(--text-base);
+  font-weight: var(--weight-prose);
+  font-variant-numeric: tabular-nums;
   line-height: 1.4;
   text-align: left;
   cursor: pointer;

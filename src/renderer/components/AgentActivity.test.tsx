@@ -8,7 +8,6 @@ import type {
   WorkspaceSummary,
 } from "../../shared/types.js";
 import { AgentActivity } from "./AgentActivity.js";
-import { __liveTimerTickForTest } from "../lib/liveTimer.js";
 
 function event(
   id: string,
@@ -75,7 +74,7 @@ const workspace: WorkspaceSummary = {
 };
 
 describe("AgentActivity", () => {
-  it("ticks through a silent reasoning stretch after narration without waiting for trace updates", () => {
+  it("keeps a plain label through a silent reasoning stretch and delays the next gap", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-05-12T15:00:55.000Z"));
     const events = [
@@ -101,17 +100,10 @@ describe("AgentActivity", () => {
       />
     );
     const { rerender } = render(pane(events.slice(0, 2)));
-    expect(screen.getByRole("article", { name: "Thinking" })).toHaveTextContent("53s");
+    expect(screen.getByRole("article", { name: "Thinking" })).toHaveTextContent(/^Thinking$/);
     rerender(pane(events));
     const thinking = screen.getByRole("article", { name: "Thinking" });
-    expect(thinking).toHaveTextContent("45s");
-    for (let second = 46; second <= 61; second += 1) {
-      act(() => {
-        vi.setSystemTime(new Date(Date.parse("2026-05-12T15:00:10.000Z") + second * 1000));
-        __liveTimerTickForTest();
-      });
-      expect(thinking).toHaveTextContent(second < 60 ? `${second}s` : `1m ${second - 60}s`);
-    }
+    expect(thinking).toHaveTextContent(/^Thinking$/);
     const label = thinking.textContent;
     rerender(
       pane([
@@ -132,7 +124,7 @@ describe("AgentActivity", () => {
     rerender(pane([...events, toolStarted]));
     expect(screen.queryByRole("article", { name: "Thinking" })).toBeNull();
     act(() => {
-      vi.setSystemTime(new Date("2026-05-12T15:01:20.000Z"));
+      vi.setSystemTime(new Date("2026-05-12T15:01:16.000Z"));
     });
     rerender(
       pane([
@@ -144,7 +136,14 @@ describe("AgentActivity", () => {
         }),
       ]),
     );
-    expect(screen.getByRole("article", { name: "Thinking" })).toHaveTextContent("4s");
+    act(() => {
+      vi.advanceTimersByTime(649);
+    });
+    expect(screen.queryByLabelText("Thinking")).toBeNull();
+    act(() => {
+      vi.advanceTimersByTime(1);
+    });
+    expect(screen.getByRole("article", { name: "Thinking" })).toHaveTextContent(/^Thinking$/);
     rerender(
       pane([
         ...events,
@@ -225,7 +224,7 @@ describe("AgentActivity", () => {
     // The original invocation is complete. The visible clock belongs to the
     // resumed send_input invocation, not the initial spawn 104 seconds ago.
     expect(screen.getAllByRole("article", { name: "Thinking" })).toHaveLength(1);
-    expect(screen.getByRole("article", { name: "Thinking" })).toHaveTextContent("45s");
+    expect(screen.getByRole("article", { name: "Thinking" })).toHaveTextContent(/^Thinking$/);
 
     const reasoning = [
       ...resumedRun,
@@ -257,12 +256,7 @@ describe("AgentActivity", () => {
     ];
     rerender(pane(reasoning));
     const thinking = screen.getByRole("article", { name: "Thinking" });
-    expect(thinking).toHaveTextContent("35s");
-    act(() => {
-      vi.setSystemTime(new Date("2026-05-12T15:01:46.000Z"));
-      __liveTimerTickForTest();
-    });
-    expect(thinking).toHaveTextContent("36s");
+    expect(thinking).toHaveTextContent(/^Thinking$/);
     const label = thinking.textContent;
     rerender(
       pane([

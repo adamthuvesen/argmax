@@ -295,8 +295,10 @@ await waitFor(() => evaluate(`!!${prompt}`), 20000, "the launcher's prompt");
 await waitFor(() => evaluate(`!!${prompt}?.closest(".cm-editor")`), 20000, "the editor chunk");
 
 await check("the prompt is a CodeMirror textbox", async () => {
+  // Measure layout before the launcher transform. A translated DOMRect can
+  // report 51.99997px for a field laid out at exactly 52px.
   const facts = await evaluate(
-    `(() => { const el = ${prompt}; return { role: el.getAttribute("role"), multiline: el.getAttribute("aria-multiline"), editable: el.getAttribute("contenteditable"), inEditor: !!el.closest(".cm-editor"), height: el.closest(".composer-editor").getBoundingClientRect().height }; })()`,
+    `(() => { const el = ${prompt}; return { role: el.getAttribute("role"), multiline: el.getAttribute("aria-multiline"), editable: el.getAttribute("contenteditable"), inEditor: !!el.closest(".cm-editor"), height: parseFloat(getComputedStyle(el.closest(".composer-editor")).height) }; })()`,
   );
   expect(
     facts.role === "textbox" &&

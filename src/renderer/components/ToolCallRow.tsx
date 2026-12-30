@@ -16,7 +16,6 @@ import type { FileChipOpenOptions } from "./FileChip.js";
 import { ToolCallDetail } from "./ToolCallDetail.js";
 import { toolCallHasExpandableDetail } from "./toolCallDetailLogic.js";
 import { ServerIcon } from "./ServerIcon.js";
-import { useOwnsActivityBeat } from "../lib/activityBeat.js";
 import { ToolActivityIcon } from "./ToolActivityIcon.js";
 
 function verbForChanges(changes: FileChange[]): string | null {
@@ -104,13 +103,6 @@ function ToolCallRowInner({
     tool.status === "error" || tool.cancelled === true || iconKind === "agent-stop";
   const hasLeadingContent = Boolean(childTools && childTools.length > 0);
   const hasDetail = toolCallHasExpandableDetail(tool, { hasLeadingContent });
-  // A backgrounded launch is marked running by inference, not by evidence:
-  // no completion ever arrives for it, so a band would travel its words for
-  // the rest of the session. A background launch stays static.
-  const ownsBeat = useOwnsActivityBeat(useMemo(() => [tool.id], [tool.id]));
-  // A settled row keeps the beat while the cue waits out its gap, which is the
-  // only live line a provider that reports a call atomically ever has.
-  const isRunning = (tool.status === "running" || ownsBeat) && tool.backgroundLaunch !== true;
   const expanded = hasDetail && (expandedOverride ?? localExpanded ?? defaultExpanded ?? false);
   // An agent row exists to open its run in the pane's Agents view. A surface
   // with no dock to host that view — the phone — keeps the row as a record:
@@ -157,20 +149,20 @@ function ToolCallRowInner({
       )}
     </>
   );
-  // Every shape of the row carries the pulse on the element that holds its words.
-  const rowButtonProps = {
-    className: "tool-call-row-button",
-    "data-pulse": isRunning ? "true" : undefined,
-  };
   const rowButton = opensAgentPane ? (
-    <button {...rowButtonProps} type="button" aria-label={action} onClick={() => onOpenAgent(tool)}>
+    <button
+      className="tool-call-row-button"
+      type="button"
+      aria-label={action}
+      onClick={() => onOpenAgent(tool)}
+    >
       {rowContent}
     </button>
   ) : inertAgentRow ? (
-    <div {...rowButtonProps}>{rowContent}</div>
+    <div className="tool-call-row-button">{rowContent}</div>
   ) : hasDetail ? (
     <button
-      {...rowButtonProps}
+      className="tool-call-row-button"
       type="button"
       aria-expanded={expanded}
       aria-label={action}
@@ -179,7 +171,7 @@ function ToolCallRowInner({
       {rowContent}
     </button>
   ) : (
-    <div {...rowButtonProps}>{rowContent}</div>
+    <div className="tool-call-row-button">{rowContent}</div>
   );
 
   return (

@@ -40,7 +40,7 @@ describe("observed activity", () => {
     const { rerender } = render(
       <ToolCallGroupBubble compact group={buildToolCallGroup([read, edit])} />,
     );
-    // Compact names the running call too, on its own line under the headline.
+    // The accessible name includes the exact action.
     const header = screen.getByRole("button", {
       name: "Read a file, editing a file: Editing edit.ts",
     });
@@ -185,7 +185,7 @@ describe("ToolCallGroupBubble", () => {
     expect(screen.getByText("Tests passed")).toBeInTheDocument();
   });
 
-  it("names the running call under a collapsed compact group without opening its row", () => {
+  it("keeps the receipt visible and names the live call for assistive technology", () => {
     const running = tool("second", { status: "running", completedAt: null });
     render(<ToolCallGroupBubble compact group={buildToolCallGroup([tool("first"), running])} />);
 
@@ -193,7 +193,7 @@ describe("ToolCallGroupBubble", () => {
       "aria-expanded",
       "false",
     );
-    expect(screen.getByTestId("tool-call-group-header")).toHaveTextContent(/^Reading second.ts$/);
+    expect(screen.getByTestId("tool-call-group-header")).toHaveTextContent(/^Read files$/);
     expect(screen.queryByRole("button", { name: "Read second.ts" })).toBeNull();
   });
 
@@ -554,24 +554,51 @@ describe("the beat between calls", () => {
   // OpenCode and Grok report a call's start and finish in the same instant
   // (measured medians: 0ms and 4ms), so a rule that only lights a *running*
   // call leaves their tool lines dead and the Thinking cue owning every gap.
-  it("marks a settled group live while it holds the turn's beat", () => {
+  it("coalesces instant calls in place and flushes failure and completion immediately", () => {
+    vi.useFakeTimers();
+    const first = tool("first");
+    const second = tool("second");
+    const third = tool("third");
+    const receipt = (calls: ToolCall[], active = true) => (
+      <ToolCallGroupBubble compact turnActive={active} group={buildToolCallGroup(calls)} />
+    );
+    const { rerender } = render(receipt([first]));
+    const header = screen.getByTestId("tool-call-group-header");
+    rerender(receipt([first, second]));
+    act(() => {
+      vi.advanceTimersByTime(250);
+    });
+    rerender(receipt([first, second, third]));
+    expect(header).toHaveTextContent(/^Read a file$/);
+    act(() => {
+      vi.advanceTimersByTime(200);
+    });
+    expect(header).toHaveTextContent(/^Read 3 files$/);
+    rerender(receipt([first, second, third, tool("bad", { status: "error" })]));
+    expect(header).toHaveTextContent(/Tool failed/);
+    rerender(receipt([first, second], false));
+    expect(screen.getByTestId("tool-call-group-header")).toBe(header);
+    expect(header).toHaveTextContent(/^Read 2 files$/);
+  });
+
+  it("defers counts for a newly settled group until the gap ends", () => {
     const landed = tool("landed", { status: "done" });
     render(
       <ActivityBeatContext.Provider value="landed">
         <ToolCallGroupBubble group={buildToolCallGroup([landed, tool("other")])} />
       </ActivityBeatContext.Provider>,
     );
-    expect(screen.getByTestId("tool-call-group-header")).toHaveAttribute("data-pulse", "true");
+    expect(screen.getByTestId("tool-call-group-eyebrow")).toHaveTextContent(/^Read files$/);
   });
 
-  it("keeps the same pulse when a new clause arrives", () => {
+  it("keeps the header mounted when a new clause arrives", () => {
     vi.useFakeTimers();
     const read = tool("read", { status: "running", completedAt: null });
     const second = tool("second", { status: "running", completedAt: null });
     const { rerender } = render(<ToolCallGroupBubble group={buildToolCallGroup([read])} />);
     rerender(<ToolCallGroupBubble group={buildToolCallGroup([read, second])} />);
     const header = screen.getByTestId("tool-call-group-header");
-    expect(header).toHaveAttribute("data-pulse", "true");
+    expect(header).toHaveAttribute("aria-busy", "true");
     const ran = tool("ran", {
       name: "Bash",
       status: "running",
@@ -587,9 +614,9 @@ describe("the beat between calls", () => {
     });
     expect(screen.getByTestId("tool-call-group-eyebrow")).toHaveTextContent("command");
     expect(screen.getByTestId("tool-call-group-header")).toBe(header);
-    expect(header).toHaveAttribute("data-pulse", "true");
+    expect(header).toHaveAttribute("aria-busy", "true");
     fireEvent.click(header);
-    expect(header).not.toHaveAttribute("data-pulse");
+    expect(header).toHaveAttribute("aria-expanded", "true");
   });
 
   it("leaves a group alone once the beat has moved on", () => {
@@ -598,6 +625,6 @@ describe("the beat between calls", () => {
         <ToolCallGroupBubble group={buildToolCallGroup([tool("landed"), tool("other")])} />
       </ActivityBeatContext.Provider>,
     );
-    expect(screen.getByTestId("tool-call-group-header")).not.toHaveAttribute("data-pulse");
+    expect(screen.getByTestId("tool-call-group-eyebrow")).toHaveTextContent(/^Read 2 files$/);
   });
 });

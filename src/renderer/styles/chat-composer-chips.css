@@ -197,10 +197,6 @@
   font-size: var(--text-2xs);
 }
 
-/* In the session toolbar the model is one of only two labels, so it holds the
-   row's own step and the mono counts drop below it — see the note on
-   --changes in chat-composer.css for why mono has to run smaller to read
-   level with prose. */
 .session-input-toolbar .composer-context-chip {
   font-size: var(--text-xs);
 }
@@ -219,9 +215,6 @@
   overflow: hidden;
 }
 
-/* Branch and changed-file count share a wrapper so the compact layout has one
-   thing to fold. At full width the wrapper is not a box at all: its children
-   are the flex items, exactly as they were before the "…" existed. */
 .session-input-toolbar .composer-chips-context-group {
   display: contents;
 }
@@ -262,19 +255,6 @@
   color: var(--muted-strong);
 }
 
-/* Folded, an uncommitted tree has nothing left on the row to say so — the
-   trigger carries a dot instead, and the panel behind it carries the counts. */
-.session-input-toolbar .composer-compact-context-trigger[data-dirty="true"]::after {
-  content: "";
-  position: absolute;
-  top: 4px;
-  right: 4px;
-  width: 5px;
-  height: 5px;
-  border-radius: 999px;
-  background: var(--accent);
-}
-
 /* A docked chat's way back to the pane: the same 28px quiet square as the
    context trigger, sitting beside Send where the other per-chat actions are. */
 .composer-expand-button {
@@ -295,17 +275,7 @@
   color: var(--muted-strong);
 }
 
-/* The session composer folds its branch and changed-file count behind "…"
-   only once the unfolded row would run out of room. The container is
-   .session-input itself, so this is the composer's own content width (its
-   border box less 30px of padding). Worst case the
-   row holds attach, a long model + effort (~190px), the branch at its 180px
-   cap, the changed-file count, the context ring and send: about 630px, and
-   the branch is the only thing that gives, so at 600px it
-   still shows a dozen characters. Above that the toolbar's spacer collapses
-   first and the branch ellipsizes, which reads better than the fold. CSS
-   container queries do not reliably accept var() in the condition, so
-   accentTokens.test.ts pins this literal. */
+/* Fold the branch into the compact toolbar when the composer narrows. */
 @container (max-width: 600px) {
   .session-input {
     padding: var(--space-2) var(--space-2_5);
@@ -384,7 +354,7 @@
   .session-input-toolbar
     .composer-chips-context-group[data-compact-open="true"]
     > .composer-chips-context
-    > :is(.composer-context-chip, .composer-footer-chip) {
+    > .composer-context-chip {
     width: 100%;
     height: auto;
     min-height: 30px;
@@ -400,14 +370,6 @@
     .composer-chips-context-group[data-compact-open="true"]
     .composer-context-chip-label {
     max-width: none;
-  }
-
-  /* Only the count is clickable — the branch is a label here as it is on the
-     row, so it takes no hover. */
-  .session-input-toolbar
-    .composer-chips-context-group[data-compact-open="true"]
-    .composer-footer-chip--changes:hover {
-    background: var(--row-hover);
   }
 
   .session-input-toolbar .session-toolbar-spacer {

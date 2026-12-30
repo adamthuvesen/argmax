@@ -156,6 +156,7 @@
 }
 
 .turn-block-chip {
+  font-variant-numeric: tabular-nums;
   display: inline-flex;
   align-items: center;
   /* "Working for 1m 33s" is one label, not two. A narrow header column — a
@@ -244,12 +245,11 @@
   gap: var(--space-3);
 }
 
-/* Thinking → answered transition. The first visible child of a freshly
-   populated turn body fades in, marking the moment the agent's indeterminate
-   "thinking" becomes determinate output without moving the answer under the
-   metadata row. */
-.turn-block-body[data-just-revealed="true"] > *:first-child {
-  animation: turn-phase-land 280ms var(--ease);
+/* A first tool can fade in as Thinking leaves. Prose appears immediately. */
+@media (prefers-reduced-motion: no-preference) {
+  .turn-block-body[data-just-revealed="true"] > [data-activity]:first-child {
+    animation: turn-phase-land 220ms var(--ease-out);
+  }
 }
 
 @keyframes turn-phase-land {
@@ -350,9 +350,9 @@
 }
 
 .thought-block-eyebrow-label {
-  font-family: var(--font-ui);
+  font-family: var(--font-prose);
   font-size: var(--text-base);
-  font-weight: calc(400 + var(--font-weight-offset));
+  font-weight: var(--weight-prose);
   letter-spacing: 0;
   text-transform: none;
   color: var(--chip-ink);
@@ -390,32 +390,12 @@
   transform: rotate(90deg);
 }
 
-/* Only the status words change intensity. Inactive and paused turns have
-   no animation, even when a provider leaves a command open. */
-@media (prefers-reduced-motion: no-preference) {
-  .thinking-indicator:not([data-leaving]) .thinking-label,
-  .turn-block[data-running]:not([data-paused]) :is(
-    .thought-block[data-live="true"] .thought-block-eyebrow-label,
-    [data-pulse] > .activity-summary-headline,
-    [data-pulse] > .tool-call-row-verb
-  ),
-  .turn-block[data-running]:not([data-paused]):not(:has(.tool-call-group-header[data-pulse], .thought-block[data-live], + .conversation-tail .thinking-indicator)) .agent-launch-status[data-pulse] {
-    animation: thought-pulse 2600ms ease-in-out infinite;
-    animation-play-state: var(--loop-play-state, running);
-  }
-}
-
 .thought-block[data-live="true"] .thought-block-eyebrow-label {
   color: var(--muted-strong);
 }
 
 .thought-block[data-live="true"] .thought-block-icon {
   color: var(--activity-purple);
-}
-
-@keyframes thought-pulse {
-  0%, 100% { opacity: 0.72; }
-  50%      { opacity: 1; }
 }
 
 /* Expanded reasoning — muted text reads as a quieter, secondary stream. */
@@ -476,8 +456,6 @@
   color: inherit;
 }
 
-/* The stable word carries personality while the shared WorkingNest carries
-   activity. Keeping motion off the text makes long labels as calm as short ones. */
 .thinking-indicator {
   width: auto;
   max-width: 100%;
@@ -489,34 +467,17 @@
   color: var(--muted-strong);
   border-radius: 0;
   overflow: visible;
-  animation: thinking-fade-in 160ms var(--ease-out);
+  animation: thinking-fade-in 220ms var(--ease-out);
 }
 
-/* Which edge the line gets depends on who takes the beat off it, and the two
-   cases are not alike.
-
-   Answer text and a settled turn are the frame the reader has been waiting
-   for, and this line is sized and weighted like the answer that replaces it —
-   so that swap is a substitution, not a departure. A dissolve there would put
-   a fade on exactly the frame being waited for. Those cut, which is why there
-   is no exit animation on `.thinking-indicator` itself.
-
-   A tool line taking over mid-turn is a hand-off between two lines of the same
-   pitch, and cutting it left the word blinking between calls that land a
-   second apart. That one dissolves, over slightly less than it faded in: an
-   exit the eye can follow but not wait for. `THINKING_FADE_OUT_MS` in
-   SessionConversation.tsx keeps the element mounted for the same 140ms.
-
-   Opacity only, both ways. The 1px rise this used to carry was below
-   perception as motion and above it as text blur, since the element is
-   layer-promoted while it animates. */
+/* Only a tool handoff keeps the departing label. Answers cut immediately. */
 @keyframes thinking-fade-in {
   from { opacity: 0; }
   to   { opacity: 1; }
 }
 
 .thinking-indicator[data-leaving="true"] {
-  animation: thinking-fade-out 140ms var(--ease-in-out) forwards;
+  animation: thinking-fade-out 220ms var(--ease-in-out) forwards;
 }
 
 @keyframes thinking-fade-out {
@@ -530,7 +491,7 @@
   }
 
   /* No animation means the element would sit at full opacity for the whole
-     140ms it stays mounted, which is the flash the fade exists to avoid. Take
+     220ms it stays mounted, which is the flash the fade exists to avoid. Take
      it to zero immediately instead. */
   .thinking-indicator[data-leaving="true"] {
     animation: none;
@@ -606,28 +567,13 @@
 /* Sized and weighted like the answer that replaces it, so the label reads as
    the same voice at the same pitch rather than as a smaller status chip. */
 .thinking-label {
+  font-variant-numeric: tabular-nums;
   font-family: var(--font-prose);
   font-size: var(--text-base);
   line-height: 1.2;
   letter-spacing: 0;
   color: var(--muted-strong);
   font-weight: var(--weight-prose);
-}
-
-/* The wait counter. Empty until the gap is worth naming, and `:empty` rather
-   than a conditional render so the flex gap does not reserve a slot for a
-   number that is not there yet. Tabular figures keep the line from twitching
-   as the seconds tick. */
-.thinking-elapsed {
-  font-family: var(--font-ui);
-  font-size: var(--text-base);
-  line-height: 1.2;
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-}
-
-.thinking-elapsed:empty {
-  display: none;
 }
 
 .conversation-empty {
@@ -1038,6 +984,8 @@
 }
 
 .tool-call-group-header {
+  font-family: var(--font-prose);
+  font-weight: var(--weight-prose);
   display: flex;
   flex-wrap: nowrap;
   align-items: center;
@@ -1076,7 +1024,7 @@
 .tool-call-group-eyebrow-label {
   font-family: var(--font-prose);
   font-size: var(--text-base);
-  font-weight: calc(400 + var(--font-weight-offset));
+  font-weight: var(--weight-prose);
   letter-spacing: 0;
   text-transform: none;
   color: var(--tool-row-ink);
@@ -1113,12 +1061,11 @@
   opacity: 0.86;
 }
 
-/* The trailing total arrives when the group stops working. */
+/* Confirmed edits stay aligned through the next call. */
 .tool-call-group-stat {
   margin-left: auto;
   flex: 0 0 auto;
   white-space: nowrap;
-  animation: activity-summary-tick 240ms var(--ease);
 }
 
 .tool-call-group-body {
@@ -1162,17 +1109,7 @@
   to   { opacity: 1; }
 }
 
-@keyframes activity-summary-tick {
-  from {
-    opacity: 0.35;
-  }
-  to {
-    opacity: 1;
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .tool-call-group-stat,
   .tool-call-group-eyebrow-detail[data-arriving="true"] {
     animation: none;
   }
@@ -1211,6 +1148,8 @@
 }
 
 .tool-call-row-button {
+  font-weight: var(--weight-prose);
+  font-variant-numeric: tabular-nums;
   display: flex;
   align-items: baseline;
   gap: var(--space-1_5);
@@ -1272,7 +1211,7 @@ button.tool-call-row-button {
 .tool-call-row-verb {
   flex: 0 0 auto;
   color: var(--tool-row-ink);
-  font-weight: calc(400 + var(--font-weight-offset));
+  font-weight: var(--weight-prose);
 }
 
 /* Brand mark leading an MCP row, in the brand's own colours; black marks
@@ -1370,8 +1309,9 @@ button.tool-call-row-button {
   flex: 0 0 auto;
   display: inline-flex;
   gap: 5px;
-  font-family: var(--font-code);
-  font-size: var(--text-xs);
+  font-family: var(--font-prose);
+  font-size: var(--text-base);
+  font-weight: var(--weight-prose);
   font-variant-numeric: tabular-nums;
   color: var(--muted);
 }
@@ -1392,7 +1332,7 @@ button.tool-call-row-button {
    the full-row tint read as loud, so it's gone; the row uses the normal hover. */
 .tool-call-row[data-tool-type="agent"] .tool-call-row-verb {
   color: var(--path-ink);
-  font-weight: var(--weight-medium);
+  font-weight: var(--weight-prose);
   letter-spacing: 0;
 }
 
@@ -1507,7 +1447,7 @@ button.tool-call-row-button {
   white-space: nowrap;
   color: var(--text);
   font-size: var(--text-base);
-  font-weight: calc(400 + var(--font-weight-offset));
+  font-weight: var(--weight-prose);
 }
 
 /* The codename that also labels this agent's tab and activity pane. Dim, right

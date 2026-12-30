@@ -21,7 +21,7 @@ function tool(overrides: Partial<ToolCall> = {}): ToolCall {
 }
 
 describe("AgentLaunchList", () => {
-  it("marks a running launch on its own words, and names the state in words too", () => {
+  it("names the launch state without animating it", () => {
     render(
       <AgentLaunchList
         tools={[tool({ status: "running", completedAt: null })]}
@@ -32,7 +32,7 @@ describe("AgentLaunchList", () => {
       screen.getByRole("button", { name: startedAgentName("Map the renderer") }),
     ).toBeInTheDocument();
     expect(screen.getByText("Running")).toBeInTheDocument();
-    expect(screen.getByTestId("agent-launch-status")).toHaveAttribute("data-pulse", "true");
+    expect(screen.getByTestId("agent-launch-status")).not.toHaveAttribute("data-pulse");
     expect(screen.queryByTestId("working-nest")).toBeNull();
     // The emblem is this agent's identity, not a prize for finishing, so it is
     // in the slot from the launch.
@@ -78,8 +78,7 @@ describe("AgentLaunchList", () => {
     expect(status).toHaveAttribute("data-arriving", "true");
     expect(status.textContent).toBe("Completed");
     expect(screen.getByTestId("agent-launch-title")).not.toHaveAttribute("data-arriving", "true");
-    // And the band is gone with the work it was marking.
-    expect(screen.getByTestId("agent-launch-status")).not.toHaveAttribute("data-pulse", "true");
+    expect(screen.getByTestId("agent-launch-status")).not.toHaveAttribute("data-pulse");
   });
 
   it("shows the codename instead of the launch prompt", () => {

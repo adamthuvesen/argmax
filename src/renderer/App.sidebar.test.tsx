@@ -687,7 +687,7 @@ describe("App sidebar", () => {
     );
   });
 
-  it("opens a changed file review panel with parsed diff lines", async () => {
+  it("opens parsed diff lines from /changes without a composer count", async () => {
     listChangedFiles.mockResolvedValue([
       { path: "src/renderer/App.tsx", status: "M", additions: 2, deletions: 2, staged: false },
       { path: "src/renderer/styles.css", status: "M", additions: 0, deletions: 15, staged: false },
@@ -715,15 +715,10 @@ describe("App sidebar", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: "Build dashboard" }));
 
-    const changesButton = await screen.findByRole("button", {
-      name: "Open changed files in review panel: 2 files changed, 2 additions, 17 deletions",
-    });
-    expect(changesButton).toHaveTextContent("+2");
-    expect(changesButton).toHaveTextContent("-17");
-    expect(screen.queryByText("2 files changed")).not.toBeInTheDocument();
+    const prompt = await screen.findByLabelText("Chat prompt");
     expect(screen.queryByRole("complementary", { name: "Review panel" })).not.toBeInTheDocument();
-
-    fireEvent.click(changesButton);
+    fireEvent.change(prompt, { target: { value: "/changes" } });
+    fireEvent.mouseDown(await screen.findByRole("option", { name: /^Changes/ }));
 
     const reviewPanel = await screen.findByRole(
       "complementary",

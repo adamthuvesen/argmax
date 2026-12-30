@@ -826,11 +826,11 @@ describe("styles.css startup contract", () => {
     expect(settingsRule?.groups?.body).toMatch(/bottom:\s*auto/i);
   });
 
-  it("keeps the first assistant turn reveal from moving vertically under metadata", () => {
+  it("fades only the first activity row without moving it or delaying assistant text", () => {
     const cssPath = resolve(dirname(fileURLToPath(import.meta.url)), "../styles.css");
     const css = readBundledCss(cssPath);
     const revealRule =
-      /\.turn-block-body\[data-just-revealed="true"\]\s*>\s*\*:first-child\s*\{(?<body>[^}]+)\}/i.exec(
+      /\.turn-block-body\[data-just-revealed="true"\]\s*>\s*\[data-activity\]:first-child\s*\{(?<body>[^}]+)\}/i.exec(
         css,
       );
     const keyframeStart = css.indexOf("@keyframes turn-phase-land");
@@ -840,7 +840,8 @@ describe("styles.css startup contract", () => {
       nextKeyframe > keyframeStart ? nextKeyframe : undefined,
     );
 
-    expect(revealRule?.groups?.body).toContain("turn-phase-land");
+    expect(css).not.toMatch(/\.turn-block-body\[data-just-revealed="true"\]\s*>\s*\*:first-child/);
+    expect(revealRule?.groups?.body).toContain("turn-phase-land 220ms");
     expect(keyframeStart).toBeGreaterThanOrEqual(0);
     expect(keyframe).not.toMatch(/translateY|transform/i);
   });

@@ -90,7 +90,6 @@ import {
 import { chatChipEnvironmentFor } from "../lib/chatChipEnvironment.js";
 import { chatReferencesAsTitles } from "../lib/composerContext.js";
 import { openChat, useChatDirectory } from "../state/chatDirectory.js";
-import { ChangeCount } from "./ChangeCount.js";
 import { ComposerEditor } from "./ComposerEditor.js";
 import { ComposerUsageSlot } from "./ComposerUsageSlot.js";
 import type { ComposerField } from "./composerEditor/composerField.js";
@@ -127,9 +126,6 @@ export interface NewSessionSeed {
 
 interface ComposerChangeSummary {
   fileCount: number;
-  additions: number;
-  deletions: number;
-  isOpen: boolean;
   onOpen: () => void;
 }
 
@@ -569,21 +565,8 @@ export function SessionComposer({
     (name: string): boolean => slashAutocomplete.skillNames.has(name) || dispatchedNames.has(name),
     [dispatchedNames, slashAutocomplete.skillNames],
   );
-  const changeSummaryText = changeSummary
-    ? `${changeSummary.fileCount} ${changeSummary.fileCount === 1 ? "file" : "files"} changed`
-    : null;
-  const changeSummaryAriaLabel = changeSummary
-    ? `Open changed files in review panel: ${changeSummaryText}, ${changeSummary.additions} ` +
-      `${changeSummary.additions === 1 ? "addition" : "additions"}, ${changeSummary.deletions} ` +
-      `${changeSummary.deletions === 1 ? "deletion" : "deletions"}`
-    : undefined;
   const branchLabel = workspace?.kind === "git" ? workspace.branch : null;
-  // Nothing to fold means no trigger: a non-git workspace with a clean tree
-  // would otherwise put a "…" on the row that opens an empty panel.
-  const hasWorkspaceContext = !floating && (branchLabel !== null || changeSummary !== null);
-  const workspaceContextSummary = `Workspace context: ${[branchLabel, changeSummaryText]
-    .filter((part) => part !== null)
-    .join(" · ")}`;
+  const workspaceContextSummary = `Workspace context: ${branchLabel}`;
   useDismissOnOutsideOrEscape(compactContextRef, compactContextOpen, () =>
     setCompactContextOpen(false),
   );
@@ -1362,8 +1345,8 @@ export function SessionComposer({
           {session && !floating && contextIndicatorEnabled ? (
             <ContextRing session={session} />
           ) : null}
-          {hasWorkspaceContext ? (
-            // Wide, the wrapper is `display: contents` and both chips sit on the
+          {!floating && branchLabel !== null ? (
+            // Wide, the wrapper is `display: contents` and the branch sits on the
             // chip floor directly; compact, it becomes the anchor for the "…".
             <div
               className="composer-chips-context-group"
@@ -1374,9 +1357,6 @@ export function SessionComposer({
               <button
                 type="button"
                 className="composer-compact-context-trigger"
-                // The dot is the only trace a folded dirty tree leaves on the
-                // row, so the trigger carries it rather than the panel inside.
-                data-dirty={changeSummary ? "true" : undefined}
                 title={workspaceContextSummary}
                 aria-label={workspaceContextSummary}
                 aria-haspopup="dialog"
@@ -1390,33 +1370,13 @@ export function SessionComposer({
                 role={compactContextOpen ? "dialog" : undefined}
                 aria-label="Workspace context"
               >
-                {branchLabel !== null ? (
-                  <span
-                    className="composer-context-chip branch-chip"
-                    title={`Branch: ${branchLabel}`}
-                  >
-                    <GitBranch size={14} aria-hidden="true" />
-                    <span className="composer-context-chip-label">{branchLabel}</span>
-                  </span>
-                ) : null}
-                {changeSummary ? (
-                  <button
-                    type="button"
-                    className="composer-footer-chip composer-footer-chip--changes"
-                    title={changeSummaryText ?? undefined}
-                    aria-label={changeSummaryAriaLabel}
-                    aria-pressed={changeSummary.isOpen}
-                    onClick={() => {
-                      setCompactContextOpen(false);
-                      changeSummary.onOpen();
-                    }}
-                  >
-                    <ChangeCount
-                      additions={changeSummary.additions}
-                      deletions={changeSummary.deletions}
-                    />
-                  </button>
-                ) : null}
+                <span
+                  className="composer-context-chip branch-chip"
+                  title={`Branch: ${branchLabel}`}
+                >
+                  <GitBranch size={14} aria-hidden="true" />
+                  <span className="composer-context-chip-label">{branchLabel}</span>
+                </span>
               </div>
             </div>
           ) : null}

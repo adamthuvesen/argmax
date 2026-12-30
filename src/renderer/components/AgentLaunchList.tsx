@@ -70,11 +70,6 @@ function AgentLaunchRow({
   const { title, identity } = agentLaunchLabel(tool, agentCodename);
   const action = agentLaunchAriaLabel(tool, agentCodename);
   const emblem = emblemForCodename(agentCodename ?? fallbackCodename(tool.toolUseId));
-  // A launch the turn is blocked on is work the reader is waiting for, and it
-  // already owns the transcript's beat — it is what keeps the Thinking cue
-  // down. A backgrounded one does not vote for the beat, so it does not take
-  // a pulse either.
-  const liveWork = tool.status === "running" && tool.backgroundLaunch !== true;
   // One wording for the whole row, so a codename that resolves a moment after
   // the launch row appeared and a status that flips in the same beat land as a
   // single change rather than two. `kindKey` is the wording itself: unlike a
@@ -121,7 +116,6 @@ function AgentLaunchRow({
         key={shownStatus}
         className="agent-launch-status"
         data-testid="agent-launch-status"
-        data-pulse={liveWork ? "true" : undefined}
         data-arriving={arriving(2, shownStatus)}
       >
         {shownStatus}

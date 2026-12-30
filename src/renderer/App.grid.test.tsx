@@ -2,7 +2,6 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App.js";
 import { MIN_RESIZABLE_CELL_WIDTH_PX } from "./components/SessionMultiGrid.js";
-import { THINKING_WORDS } from "./lib/thinkingWords.js";
 import type { DashboardSnapshot, SessionEventsSinceResult } from "../shared/types.js";
 import {
   archiveWorkspace,
@@ -1326,13 +1325,7 @@ describe("App grid", () => {
     fireEvent.click(await screen.findByRole("button", { name: startedAgentName("Map renderer") }));
 
     const pane = await screen.findByRole("region", { name: /^Agent activity: / });
-    // The elapsed clock (anchored on the run's launch time) shares the testid's
-    // textContent, so match on the leading word.
-    const startsWithThinkingWord = (text: string | null): boolean =>
-      THINKING_WORDS.some((word) => text?.startsWith(word) ?? false);
-    expect(startsWithThinkingWord(within(pane).getByTestId("thinking-label").textContent)).toBe(
-      true,
-    );
+    expect(within(pane).getByTestId("thinking-label")).toHaveTextContent(/^Thinking$/);
     expect(
       within(pane).queryByText(
         "This provider reported the agent launch, but did not stream child activity.",
@@ -1355,9 +1348,7 @@ describe("App grid", () => {
     });
 
     await waitFor(() => {
-      expect(startsWithThinkingWord(within(pane).getByTestId("thinking-label").textContent)).toBe(
-        true,
-      );
+      expect(within(pane).getByTestId("thinking-label")).toHaveTextContent(/^Thinking$/);
     });
     expect(
       within(pane).queryByText(

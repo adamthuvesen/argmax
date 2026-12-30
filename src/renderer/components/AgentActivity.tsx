@@ -510,6 +510,7 @@ function AgentActivityRun({
     toolItems: TurnToolItem[];
     assistantTimestamps: number[];
     silentSinceMs: number | null;
+    thinkingLive: boolean;
   } => {
     const assistantEvents = activity.items.flatMap((item) =>
       item.kind === "message" ? [item.event] : [],
@@ -602,7 +603,7 @@ function AgentActivityRun({
         group,
         thinkingLive: groupLive,
         thoughtExpanded: !summarizeWork && (activityExpandOverride ?? false),
-        autoExpandWhileLive: !compactActivity,
+        autoExpandWhileLive: !compactActivity && !minimalActivity,
         thinkingDisplay,
         // Keyed on the group, not on `groupLive`: the hold has to outlast live
         // so the newest block is still open when the answer lands under it.
@@ -620,7 +621,6 @@ function AgentActivityRun({
           createdAt: group.createdAt,
           sortAt: group.lastActivityAt,
           node,
-          activity: group.thinking,
           ...(compactActivity && group.thinking
             ? {
                 activityMember: {
@@ -700,6 +700,7 @@ function AgentActivityRun({
       })),
       toolItems: folded,
       silentSinceMs,
+      thinkingLive,
       assistantTimestamps: assistantEvents
         .map((event) => Date.parse(event.createdAt))
         .filter((ms) => Number.isFinite(ms)),
@@ -925,8 +926,14 @@ function AgentActivityRun({
               {brief && !hasRun ? (
                 // Before the first child event there is no turn to hang the
                 // brief's control on, so it keeps its own row until one arrives.
-                <section className="agent-activity-summary" aria-label="Agent instructions">
-                  <div className="turn-block-header">{brief.control}</div>
+                <section
+                  className="agent-activity-summary"
+                  data-compact={compactActivity || undefined}
+                  aria-label="Agent instructions"
+                >
+                  <div className="turn-block-header" data-brief="true">
+                    {brief.control}
+                  </div>
                   {brief.quote}
                 </section>
               ) : null}
@@ -952,6 +959,7 @@ function AgentActivityRun({
                 // the same "Worked for Xs" chip: one control over every tool group
                 // and Thought block below it, and the brief's toggle beside it.
                 <TurnBlock
+                  thinkingLive={runBody.thinkingLive}
                   toolItems={toolItems}
                   assistantTimestamps={assistantTimestamps}
                   {...(launchedAtMs !== null ? { turnStartedAtMs: launchedAtMs } : {})}

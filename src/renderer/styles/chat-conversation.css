@@ -927,6 +927,17 @@
   overflow-anchor: none;
 }
 
+.turn-block[data-thinking-only] + .conversation-tail:empty {
+  display: none;
+}
+
+/* A first summary occupies the existing cue slot, including the gap under
+   the prompt or agent instructions. */
+.agent-activity-content .turn-block[data-thinking-only] > :is(.turn-block-header, .agent-activity-brief) + .turn-block-body {
+  margin-top: calc(var(--space-4) - var(--space-2_5));
+}
+
+.conversation-content > .turn-block[data-thinking-only]:not(:first-child),
 .conversation-tail:not(:first-child) {
   margin-top: calc(var(--space-4) - var(--conversation-list-gap));
 }

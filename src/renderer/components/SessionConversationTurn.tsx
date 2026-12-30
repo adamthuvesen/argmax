@@ -359,7 +359,6 @@ function SessionConversationTurnInner({
           kind: "assistant",
           id: group.id,
           node,
-          activity: true,
           ...(compactActivity
             ? {
                 activityMember: {
@@ -604,6 +603,7 @@ function SessionConversationTurnInner({
     ) : null;
   return (
     <TurnBlock
+      thinkingLive={thinkingLive}
       key={item.id}
       toolItems={visibleToolItems}
       assistantTimestamps={item.assistantTimestamps}

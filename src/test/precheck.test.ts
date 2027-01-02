@@ -195,15 +195,21 @@ describe("CI changed paths", () => {
     const repo = fixture();
     const base = repo.head();
     repo.change("src/café.ts");
+    repo.change(".agents/skills/verify-argmax/verify.mjs");
+    repo.git("add", ".agents/skills/verify-argmax/verify.mjs");
     repo.change("unknown\ninput");
     repo.git("add", "unknown\ninput");
     const head = repo.commit("mixed inputs");
     expect(repo.classify(base, head)).toEqual(all);
-    const result = repo.run(base);
-    expect(result.status, result.stderr).toBe(0);
-    expect(result.checks).toContain("cargo test");
-    expect(result.checks).toContain("ios-tests.mjs");
-    expect(result.checks).not.toContain("--changed");
+    for (const result of [
+      repo.run(base),
+      repo.runWithPush(`refs/heads/work ${head} refs/heads/work ${base}\n`),
+    ]) {
+      expect(result.status, result.stderr).toBe(0);
+      expect(result.checks).toContain("cargo test");
+      expect(result.checks).toContain("ios-tests.mjs");
+      expect(result.checks).not.toContain("--changed");
+    }
   });
 
   it("forces all lanes on a renderer change and falls back on an empty diff", () => {
@@ -317,10 +323,16 @@ it("requires the selected native jobs and the dependency audit before a green ve
 });
 
 describe("precheck CLI", () => {
-  it("keeps fast checks on branch pushes and sends both native suites to PR CI", () => {
+  it.each([
+    ".github/workflows/ci.yml",
+    ".agents/skills/verify-argmax/verify",
+    ".agents/skills/verify-argmax/verify.mjs",
+    ".agents/skills/verify-argmax/SKILL.md",
+  ])("keeps fast branch checks and runs both native suites in PR CI for %s", (path) => {
     const repo = fixture();
     const base = repo.head();
-    repo.change(".github/workflows/ci.yml");
+    repo.change(path);
+    repo.git("add", path);
     const head = repo.commit("workflow");
     const result = repo.runWithPush(`refs/heads/work ${head} refs/heads/work ${base}\n`);
     expect(result.status, result.stderr).toBe(0);

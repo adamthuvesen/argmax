@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Drives the real renderer (demo snapshot, no Rust backend) in one headless
-// Chrome against one loopback vite server. Usage: verify [all|list|control|<drive>...]
+// Chrome against one loopback vite server. Usage: verify [all|list|control|ci|<drive>...]
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
@@ -392,14 +392,16 @@ async function main() {
     console.log(`all drives also run on: ${SHARED_PATHS.join(" ")}`);
     return 0;
   }
-  const control = args[0] === "control";
-  const names = control
-    ? [CONTROL]
-    : args[0] === "all"
+  const ci = args[0] === "ci";
+  const control = ci || args[0] === "control";
+  const names =
+    ci || args[0] === "all"
       ? Object.keys(DRIVES)
-      : args.length
-        ? args
-        : changedDrives();
+      : control
+        ? []
+        : args.length
+          ? args
+          : changedDrives();
   const unknown = names.filter((name) => !DRIVES[name]);
   if (unknown.length) throw new Error(`unknown drive ${unknown.join(", ")}. Run verify list`);
 
@@ -515,13 +517,18 @@ async function main() {
     "the vite server",
     20_000,
   );
+  const drives = control ? [...names, CONTROL] : names;
   console.log(
-    `verify-argmax: ${names.join(", ")} against ${baseUrl} (${source.head.slice(0, 7)}${source.dirty ? " dirty" : ""})`,
+    `verify-argmax: ${drives.join(", ")} against ${baseUrl} (${source.head.slice(0, 7)}${source.dirty ? " dirty" : ""})`,
   );
 
-  const ctx = { env, baseUrl, browserWs, runDir, control };
   const results = [];
-  for (const name of names) {
+  for (const [index, name] of drives.entries()) {
+    // The control opens a new browser context, keeping the real launcher's evidence.
+    const negative = control && index === names.length;
+    const directory = negative && ci ? path.join(runDir, "control") : runDir;
+    if (directory !== runDir) mkdirSync(directory);
+    const ctx = { env, baseUrl, browserWs, runDir: directory, control: negative };
     const started = Date.now();
     let result = "PASS";
     let detail;
@@ -534,8 +541,8 @@ async function main() {
     }
     runningDrive = undefined;
     const seconds = Number(((Date.now() - started) / 1000).toFixed(1));
-    results.push({ drive: name, result, seconds, detail });
-    console.log(`${result} ${name} ${seconds}s ${detail}`);
+    results.push({ drive: name, result, seconds, detail, negative });
+    console.log(`${result} ${name}${negative ? " (control)" : ""} ${seconds}s ${detail}`);
   }
 
   const machineCalls = readFileSync(tripwireLog, "utf8").trim();
@@ -554,13 +561,14 @@ async function main() {
       seconds: 0,
       detail: `the checkout changed during the run, so the evidence is stale: ${changed.join(", ")}`,
     });
-  for (const extra of results.slice(names.length))
+  for (const extra of results.slice(drives.length))
     console.log(`FAIL ${extra.drive} ${extra.detail}`);
 
   const failed = results.filter((entry) => entry.result === "FAIL");
   const controlObserved =
     control &&
     failed.length === 1 &&
+    failed[0].negative &&
     failed[0].drive === CONTROL &&
     failed[0].detail === CONTROL_FAILURE;
   writeFileSync(

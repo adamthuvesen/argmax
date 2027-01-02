@@ -297,12 +297,14 @@ mod tests {
     fn a_retina_capture_is_stored_at_the_paste_edge() {
         let dir = tempfile::tempdir().unwrap();
         let store = AttachmentStore::with_base_dir(dir.path().join("attachments"));
-        let tool = tool_writing(dir.path(), &rgba_png(5120, 2880, [9, 9, 9, 255]));
+        let original = rgba_png(5120, 2880, [9, 9, 9, 255]);
+        let tool = tool_writing(dir.path(), &original);
 
         let snapshot = capture_target(&store, &target(), &tool, Path::new(capture::SIPS)).unwrap();
 
         let written = std::fs::read(&snapshot.attachment.file_path).unwrap();
         assert_eq!(capture::verify_png(&written), Ok((1920, 1080)));
+        assert!(written.len() < original.len());
         assert_eq!(written.len() as u32, snapshot.attachment.size_bytes);
     }
 

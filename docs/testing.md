@@ -29,7 +29,11 @@ npm run verify:native   # Extra, slower lane: build and exercise a disposable ap
 ```
 
 `verify` and `verify:native` are local end-to-end loops described in [verification.md](verification.md).
-`verify` runs in CI. `verify:native` stays separate from CI and `push-gate`.
+`npm run verify -- ci` runs all drives and the deliberate launcher failure on
+one Vite server and browser. The control opens a fresh context and writes
+separate evidence under `control/`. Only its exact failure counts as success.
+Other failures, checkout changes and machine-command attempts fail the job.
+`verify:native` stays separate from CI and `push-gate`.
 
 ## Ratchets
 
@@ -75,7 +79,9 @@ renderer with `oxlint-tsgolint` and TypeScript 7 (`typescript`, pinned exactly),
 so `check` runs no separate `tsc` step. `npm run typecheck` still runs
 `tsc --noEmit` for `check:changed`, which filters its diagnostics by file.
 
-Workflow changes run both language lanes. Paths are read from Git without quoting,
+The renderer driver in `.agents/skills/verify-argmax/` (`verify`, `verify.mjs`
+and `SKILL.md`) selects the same lanes as `ci.yml`. Other unrecognized
+files there retain the full fallback. Paths are read from Git without quoting,
 so spaces and non-ASCII filenames cannot hide a change. Documentation-only
 changes run the static checks and skip the language lanes.
 
@@ -159,6 +165,22 @@ The dependency audit runs on every pull request and every push to `main`.
 Advisories can appear without a lockfile change, so limiting the PR audit to
 dependency updates lets an unrelated merge discover a new advisory only after
 it lands.
+
+#### Native timing exception
+
+Full native runs exceed the three-minute goal. Keep their times separate
+from filtered PRs. On [PR #308](https://github.com/adamthuvesen/argmax/actions/runs/53271659847/job/164973519533)
+the iOS job took 424 s with 70/70 compiler hits. Xcode spent 208.5 s
+reaching the first suite after the test command began, then 73.8 s in
+XCTest. Installation, launch and readiness accounted for 139.2 s of that
+startup. The [cold](https://github.com/adamthuvesen/argmax/pull/267) and
+[warm](https://github.com/adamthuvesen/argmax/pull/288) trials that booted
+the simulator during compilation both increased total job time.
+
+Revisit on a faster hosted image or an isolated, clean simulator at the
+same cost. Compare workflow creation through the final verdict and total
+runner time. Keep both simulator architectures, fresh app installation,
+app-hosted WebKit and layout coverage, Cargo, Clippy and the audits.
 
 #### CI timing baseline at 79fbba42
 

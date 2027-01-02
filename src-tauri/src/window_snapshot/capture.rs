@@ -156,7 +156,7 @@ pub(super) mod fixtures {
         encoder.set_color(png::ColorType::Rgba);
         encoder.set_depth(png::BitDepth::Eight);
         let mut writer = encoder.write_header().expect("header");
-        let data: Vec<u8> = (0..width * height).flat_map(|_| pixel).collect();
+        let data = pixel.repeat((width * height) as usize);
         writer.write_image_data(&data).expect("pixels");
         writer.finish().expect("finish");
         out
@@ -202,16 +202,15 @@ mod tests {
         assert_eq!(kept, png);
     }
 
-    /// The real `sips`, on a Retina-sized window: long edge to 1920, aspect and
-    /// opacity kept.
+    /// A width-only check would silently let this portrait capture through.
+    /// The attachment-store test covers a full Retina window and the byte budget.
     #[cfg(target_os = "macos")]
     #[test]
-    fn a_retina_window_is_shrunk_to_the_paste_edge_by_the_system_tool() {
+    fn a_tall_capture_is_scaled_by_its_height() {
         let dir = tempfile::tempdir().unwrap();
-        let big = rgba_png(5120, 2880, [200, 10, 10, 255]);
-        let scaled = prepare_png(big.clone(), dir.path(), Path::new(SIPS)).unwrap();
-        assert_eq!(verify_png(&scaled), Ok((1920, 1080)));
-        assert!(scaled.len() < big.len());
+        let tall = rgba_png(216, 2160, [200, 10, 10, 255]);
+        let scaled = prepare_png(tall, dir.path(), Path::new(SIPS)).unwrap();
+        assert_eq!(verify_png(&scaled), Ok((192, 1920)));
     }
 
     #[cfg(unix)]

@@ -8,7 +8,7 @@ The suites are the first rung of the verification ladder; driving the real app
 ## Commands
 
 ```bash
-npm run push-gate       # The pre-push gate: CI's checks, scoped to the branch's diff
+npm run push-gate       # Run scoped checks including affected native suites
 npm run push-gate -- --all  # Every lane regardless of what changed
 npm test                # Run unit, perf, and Rust test suites
 npm run test:unit       # Vitest unit and component tests
@@ -50,10 +50,17 @@ Do not add a new suppression. Use the fix that the error message names.
 ## The pre-push gate
 
 `git push` runs [scripts/precheck.mjs](../scripts/precheck.mjs) through the
-project-owned hook in [.githooks/pre-push](../.githooks/pre-push); `npm install`
-points `core.hooksPath` there. The script diffs the branch against `main`
-(committed and uncommitted changes alike) and runs only the lanes that diff
-touches:
+[project hook](../.githooks/pre-push). Feature branches run static checks
+and, where affected, Rust formatting, JS type checks, lint, formatting,
+related tests, performance checks and the renderer build and bundle budget.
+PR CI owns Cargo tests, Clippy and simulator XCTest on macOS. A push without
+a PR has no hosted verdict yet. Open a PR and wait for green CI on the latest
+commit before merging.
+
+To run the affected native suites locally too, use `npm run push-gate`.
+This compares your checkout with the merge base of main. The hook instead
+examines the refs being pushed and retains native checks for pushes to main,
+tags and uncertain diffs. The table shows the manual command's scope.
 
 | Touched | Runs |
 |---|---|
@@ -67,8 +74,6 @@ touches:
 renderer with `oxlint-tsgolint` and TypeScript 7 (`typescript`, pinned exactly),
 so `check` runs no separate `tsc` step. `npm run typecheck` still runs
 `tsc --noEmit` for `check:changed`, which filters its diagnostics by file.
-
-`cargo fmt --check` runs first in the Rust lane, because it takes about a second and is the likeliest push-time failure. `git push` re-runs the whole script through the pre-push hook, so a tool call that pushes needs a 600 s timeout.
 
 Workflow changes run both language lanes. Paths are read from Git without quoting,
 so spaces and non-ASCII filenames cannot hide a change. Documentation-only
@@ -96,7 +101,8 @@ every check, so it does not fetch Git history to classify files. Static
 checks share their install with the existing renderer build and bundle
 budget on JS changes. Native work can start before a lint failure, so track
 total runner time along with verdict time. The final job still waits for
-all selected checks, including both dependency audits.
+all selected checks, including both dependency audits. It rejects a skipped
+native job unless the path filter explicitly excluded it.
 
 CI distributes the complete Vitest suite across eight shards. The first shard
 also runs the performance budgets. The js-static job runs `npm run check`
@@ -215,8 +221,8 @@ build from scratch.
 
 `npm run test:ios` ([scripts/ios-tests.mjs](../scripts/ios-tests.mjs)) regenerates
 the Xcode project, builds the `ArgmaxTests` target, and runs it on a simulator
-named "Argmax Test Lane", which it creates when it is missing. The pre-push gate runs it
-when the diff touches the paths in the table above. [precheck.test.ts](../src/test/precheck.test.ts)
+named "Argmax Test Lane", which it creates when it is missing. The manual push gate runs it
+for the paths in the table above. [precheck.test.ts](../src/test/precheck.test.ts)
 checks the external resources in [project.yml](../ios/Argmax/project.yml) against both filters.
 A rename counts as a deletion and an addition. CI runs the same command in
 a path-filtered macOS job, and on every push to `main`. The log goes to

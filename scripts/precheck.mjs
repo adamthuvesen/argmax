@@ -1,7 +1,6 @@
 #!/usr/bin/env node
-// The pre-push gate: the same checks CI runs, scoped to what the branch
-// changed so the whole thing stays under a couple of minutes. `git push`
-// runs it through `.githooks/pre-push`; `npm run push-gate` runs it by hand.
+// Branch pushes run scoped local checks and leave native builds to PR CI.
+// Run npm run push-gate explicitly to include affected native suites.
 //
 //   node scripts/precheck.mjs            # scope from the diff against main
 //   node scripts/precheck.mjs --all      # every lane, whatever changed
@@ -166,7 +165,7 @@ function allLanes(reason) {
   return { rust: true, js: true, bundle: true, ios: true, reason, vitestBase: null };
 }
 
-function scopeForFiles(files, reason, vitestBase) {
+function scopeForFiles(files, reason, vitestBase, deferNative = false) {
   const hasUnclassifiedPath =
     files.size === 0 ||
     [...files].some(
@@ -180,6 +179,7 @@ function scopeForFiles(files, reason, vitestBase) {
     js,
     bundle: js,
     ios: touches(files, IOS_PATHS),
+    deferNative,
     reason,
     vitestBase,
   };
@@ -223,10 +223,16 @@ function decideScope() {
       for (const file of tracked.split("\0").filter(Boolean)) files.add(file);
     }
 
+    // Only ordinary feature branches have a PR gate ahead of them. Preserve
+    // local native checks for tags, main, mixed destinations and uncertain diffs.
+    const branchPush = activeEntries.every(
+      ({ remoteRef }) => remoteRef.startsWith("refs/heads/") && remoteRef !== "refs/heads/main",
+    );
     return scopeForFiles(
       files,
       `${files.size} file(s) differ across ${activeEntries.length} push ref(s)`,
       vitestBase,
+      branchPush,
     );
   }
 
@@ -256,12 +262,15 @@ function step(label, command, commandArgs) {
 const scope = decideScope();
 const lanes = [
   scope.js && "js",
-  scope.rust && "rust",
+  scope.rust && (scope.deferNative ? "rustfmt" : "rust"),
   scope.bundle && "bundle",
-  scope.ios && "ios",
+  scope.ios && !scope.deferNative && "ios",
 ].filter(Boolean);
 console.log(`precheck: ${lanes.length ? lanes.join(" + ") : "docs only"} (${scope.reason})`);
-const vitestBase = runEverything ? null : scope.vitestBase;
+if (scope.deferNative && (scope.rust || scope.ios)) {
+  console.log("precheck: native tests and Clippy run in PR CI. Wait for green CI before merging.");
+}
+const vitestBase = scope.vitestBase;
 
 // Sub-second to seconds, and they run on every push, docs-only included. CI
 // runs the same list.
@@ -293,7 +302,7 @@ if (scope.js) {
   ]);
 }
 
-if (scope.rust) {
+if (scope.rust && !scope.deferNative) {
   step("cargo test", "cargo", [
     "test",
     "--manifest-path",
@@ -318,8 +327,8 @@ if (scope.bundle) {
   step("bundle budget", "node", ["scripts/check-bundle.mjs"]);
 }
 
-if (scope.ios) {
+if (scope.ios && !scope.deferNative) {
   step("iOS tests", "node", ["scripts/ios-tests.mjs"]);
 }
 
-console.log("\nprecheck: all checks passed.");
+console.log("\nprecheck: local checks passed.");

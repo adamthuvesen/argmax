@@ -78,7 +78,7 @@ Native `cancellation` waits past the early-stop window to verify a retained canc
 
 ## Rung 1: suites and checks
 
-`npm run push-gate` runs the CI checks scoped to what the branch changed, and `git push` runs it as a hook ([testing.md](testing.md)). Run them always. Everything above this rung exists for claims these cannot make.
+Feature branch pushes run [scoped local checks](testing.md#the-pre-push-gate). Wait for the PR's native suites and the final CI verdict before merging. Use `npm run push-gate` to include affected native suites locally when debugging.
 
 For the Usage page, `node scripts/check-usage-oracle.mjs --days 7` compares the ledger with external tools ([usage.md](usage.md#checking-the-numbers)).
 

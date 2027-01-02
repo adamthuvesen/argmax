@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Runs the iPhone app's XCTest suite on a simulator. The pre-push gate and CI call this
+// Runs the iPhone app's XCTest suite on a simulator. The manual push gate and CI call this
 // same script, so a test cannot pass in one lane and go unrun in the other.
 //
 //   npm run test:ios

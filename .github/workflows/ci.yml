@@ -335,8 +335,7 @@ jobs:
       # Audit the Tauri crate's lockfile against the RustSec advisory DB.
       - run: cargo audit --file src-tauri/Cargo.lock
 
-  # The one required status check. A lane that was skipped by the path
-  # filter counts as passed; anything else must have succeeded.
+  # A skipped native job is valid only when explicitly excluded by the filter.
   ci:
     name: lint · typecheck · test
     runs-on: ubuntu-latest
@@ -354,6 +353,11 @@ jobs:
       - name: Verify required jobs passed
         env:
           RESULTS: ${{ join(needs.*.result, ' ') }}
+          RUST_SELECTED: ${{ needs.changes.outputs.rust }}
+          RUST_RESULT: ${{ needs.rust.result }}
+          IOS_SELECTED: ${{ needs.changes.outputs.ios }}
+          IOS_RESULT: ${{ needs.ios.result }}
+          AUDIT_RESULT: ${{ needs.dependency-audit.result }}
         run: |
           echo "$RESULTS"
           for result in $RESULTS; do
@@ -362,3 +366,12 @@ jobs:
               *) echo "a required job ended with: $result"; exit 1 ;;
             esac
           done
+          check_native() {
+            case "$2:$3" in
+              true:success|false:skipped|false:success) ;;
+              *) echo "$1 selection=$2 result=$3"; exit 1 ;;
+            esac
+          }
+          check_native rust "$RUST_SELECTED" "$RUST_RESULT"
+          check_native ios "$IOS_SELECTED" "$IOS_RESULT"
+          test "$AUDIT_RESULT" = success

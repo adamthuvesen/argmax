@@ -244,7 +244,7 @@ describe("CI changed paths", () => {
     repo.git("mv", "src/shared/timelineSemanticFixtures.json", "old.md");
     const head = repo.commit("move");
     expect(repo.classify(base, head)).toEqual(all);
-    const result = repo.runWithPush(`refs/heads/pr ${head} refs/heads/pr ${base}\n`);
+    const result = repo.run(base);
     expect(result.status, result.stderr).toBe(0);
     expect(result.checks).toContain("cargo test");
     expect(result.checks).toContain("ios-tests.mjs");
@@ -289,7 +289,66 @@ describe("CI changed paths", () => {
   });
 });
 
+it("requires the selected native jobs and the dependency audit before a green verdict", () => {
+  const script = workflow.match(
+    /- name: Verify required jobs passed[\s\S]*?run: \|\n((?: {10}.*\n|\n)+)/,
+  )?.[1];
+  expect(script).toBeTruthy();
+  const verdict = (overrides: Record<string, string>) =>
+    spawnSync("bash", ["-eo", "pipefail", "-c", script!], {
+      env: {
+        ...process.env,
+        RESULTS: "success skipped",
+        RUST_SELECTED: "true",
+        RUST_RESULT: "success",
+        IOS_SELECTED: "false",
+        IOS_RESULT: "skipped",
+        AUDIT_RESULT: "success",
+        ...overrides,
+      },
+    }).status;
+  expect(verdict({})).toBe(0);
+  expect(verdict({ IOS_SELECTED: "true", IOS_RESULT: "success" })).toBe(0);
+  expect(verdict({ RUST_RESULT: "skipped" })).toBe(1);
+  expect(verdict({ IOS_SELECTED: "true" })).toBe(1);
+  expect(verdict({ RUST_SELECTED: "" })).toBe(1);
+  expect(verdict({ AUDIT_RESULT: "skipped" })).toBe(1);
+  expect(verdict({ RESULTS: "failure success" })).toBe(1);
+});
+
 describe("precheck CLI", () => {
+  it("keeps fast checks on branch pushes and sends both native suites to PR CI", () => {
+    const repo = fixture();
+    const base = repo.head();
+    repo.change(".github/workflows/ci.yml");
+    const head = repo.commit("workflow");
+    const result = repo.runWithPush(`refs/heads/work ${head} refs/heads/work ${base}\n`);
+    expect(result.status, result.stderr).toBe(0);
+    for (const command of [
+      "static-checks.mjs",
+      "cargo fmt",
+      "lint.mjs",
+      "vitest run --changed",
+      "check-bundle.mjs",
+    ])
+      expect(result.checks).toContain(command);
+    expect(result.checks).not.toMatch(/cargo test|cargo clippy|ios-tests\.mjs/);
+    expect(result.stdout).toContain("PR CI");
+    expect(repo.classify(base, head)).toMatchObject({ rust: "true", ios: "true" });
+  });
+
+  it.each(["refs/heads/main", "refs/tags/v1"])("keeps native verification for %s", (ref) => {
+    const repo = fixture();
+    const base = repo.head();
+    repo.change(".github/workflows/ci.yml");
+    const head = repo.commit("workflow");
+    const result = repo.runWithPush(`${ref} ${head} ${ref} ${base}\n`);
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.checks).toContain("cargo test");
+    expect(result.checks).toContain("cargo clippy");
+    expect(result.checks).toContain("ios-tests.mjs");
+  });
+
   it.each([
     ["src/café.ts", ["lint.mjs", "oxfmt --check", "vite build", "check-bundle.mjs"]],
     [".github/workflows/ci.yml", ["lint.mjs", "cargo test", "check-bundle.mjs", "ios-tests.mjs"]],

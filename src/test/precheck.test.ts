@@ -166,6 +166,9 @@ describe("CI changed paths", () => {
   const all = { rust: "true", js: "true", ios: "true", docs: "true" };
 
   it.each([
+    ["scripts/ci-reuse.mjs", true],
+    ["scripts/verification/provider-fixture.mjs", false],
+    ["scripts/check-browser-blocking.swift", false],
     ["src/shared/agentCodenames.json", false],
     ["src/shared/timelineSemanticFixtures.json", true],
     ["src/shared/bindings.d.ts", false],
@@ -304,6 +307,13 @@ it("requires the selected native jobs and the dependency audit before a green ve
     spawnSync("bash", ["-eo", "pipefail", "-c", script!], {
       env: {
         ...process.env,
+        GITHUB_EVENT_NAME: "pull_request",
+        VERIFIED_RUN: "",
+        CHANGES_RESULT: "success",
+        STATIC_RESULT: "success",
+        JS_SELECTED: "true",
+        JS_RESULT: "success",
+        VERIFY_RESULT: "success",
         RESULTS: "success skipped",
         RUST_SELECTED: "true",
         RUST_RESULT: "success",
@@ -314,6 +324,22 @@ it("requires the selected native jobs and the dependency audit before a green ve
       },
     }).status;
   expect(verdict({})).toBe(0);
+  const reused = {
+    GITHUB_EVENT_NAME: "push",
+    VERIFIED_RUN: "123",
+    STATIC_RESULT: "skipped",
+    RUST_SELECTED: "",
+    JS_SELECTED: "",
+  };
+  expect(verdict(reused)).toBe(0);
+  expect(verdict({ ...reused, VERIFIED_RUN: "" })).toBe(1);
+  expect(verdict({ ...reused, VERIFIED_RUN: "invalid" })).toBe(1);
+  expect(verdict({ ...reused, GITHUB_EVENT_NAME: "pull_request" })).toBe(1);
+  expect(verdict({ ...reused, AUDIT_RESULT: "skipped" })).toBe(1);
+  expect(verdict({ ...reused, CHANGES_RESULT: "failure" })).toBe(1);
+  expect(verdict({ STATIC_RESULT: "skipped" })).toBe(1);
+  expect(verdict({ JS_RESULT: "skipped" })).toBe(1);
+  expect(verdict({ VERIFY_RESULT: "skipped" })).toBe(1);
   expect(verdict({ IOS_SELECTED: "true", IOS_RESULT: "success" })).toBe(0);
   expect(verdict({ RUST_RESULT: "skipped" })).toBe(1);
   expect(verdict({ IOS_SELECTED: "true" })).toBe(1);

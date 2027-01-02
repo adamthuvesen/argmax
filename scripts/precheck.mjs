@@ -114,7 +114,10 @@ function changedFiles(base) {
 // These files define the renderer job. Like ci.yml they select every lane,
 // with native work delegated only for an ordinary feature-branch push.
 const VERIFY_DRIVER = /^\.agents\/skills\/verify-argmax\/(?:verify(?:\.mjs)?|SKILL\.md)$/;
+const CI_REUSE = /^scripts\/ci-reuse(\.test)?\.mjs$/;
 const IOS_PATHS = [
+  CI_REUSE,
+  /^package\.json$/,
   VERIFY_DRIVER,
   /^ios\//,
   /^fixtures\/parity\//,
@@ -124,6 +127,8 @@ const IOS_PATHS = [
   /^assets\/visualization-runtime\.json$/,
 ];
 const RUST_PATHS = [
+  CI_REUSE,
+  /^scripts\/(verification\/provider-fixture\.mjs|check-browser-blocking\.swift)$/,
   VERIFY_DRIVER,
   /^src-tauri\/(?!target\/)/,
   /^assets\/browser-blocking\//,

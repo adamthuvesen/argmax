@@ -249,6 +249,22 @@ function reportTimings(log, testStarted, finished) {
   console.log(
     `iOS compiler cache: ${hits(remarks)}/${remarks.length} hits (${hits(packages)}/${packages.length} package hits), ${cached}/${fetches.length} package fetches marked cached`,
   );
+  // The full log stays on the runner. Keep case cost separate from simulator
+  // startup, and limit output to XCTest identifiers and elapsed seconds.
+  const cases = [
+    ...log.matchAll(/^Test Case '-\[([\w.]+) (\w+)\]' (?:passed|failed) \(([\d.]+) seconds?\)/gm),
+  ].map(([, suite, name, elapsed]) => ({ suite, name, seconds: Number(elapsed) }));
+  if (cases.length) {
+    const totals = new Map();
+    for (const test of cases) {
+      totals.set(test.suite, (totals.get(test.suite) ?? 0) + test.seconds);
+    }
+    const slowest = cases.sort((a, b) => b.seconds - a.seconds).slice(0, 10);
+    const suites = [...totals].sort((a, b) => b[1] - a[1]).slice(0, 5);
+    console.log(`iOS slowest suites (sum of ${cases.length} timed cases):`);
+    for (const [suite, total] of suites) console.log(`  ${total.toFixed(3)}s ${suite}`);
+    for (const test of slowest) console.log(`  ${test.seconds}s ${test.suite}/${test.name}`);
+  }
   const suite = log.match(/^Test Suite '.+' started at (\d{4}-\d\d-\d\d) (\d\d:\d\d:\d\d\.\d+)/m);
   const end = log.matchAll(
     /^Test Suite '.+' (?:passed|failed) at (\d{4}-\d\d-\d\d) (\d\d:\d\d:\d\d\.\d+)/gm,

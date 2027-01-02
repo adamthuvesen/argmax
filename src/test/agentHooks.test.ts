@@ -113,16 +113,28 @@ describe("agent hooks", { timeout: 30_000 }, () => {
   });
 
   it("gives the subsystem rule once per session after an edit", () => {
-    const input = {
-      session_id: sessionId,
-      tool_name: "Edit",
-      tool_input: { file_path: path.join(ROOT, "src-tauri/src/routing/table.rs") },
-    };
-    const first = JSON.parse(runHook("post-tool-use", input).stdout) as {
-      hookSpecificOutput: { additionalContext: string };
-    };
-    expect(first.hookSpecificOutput.additionalContext).toContain("docs/routing.md");
-    expect(runHook("post-tool-use", input).stdout).toBe("");
+    // Guidance matches the directory. A Rust source would also bootstrap
+    // rustfmt and scan the real crate twice on this JS runner.
+    const routing = path.join(fixture, "src-tauri/src/routing");
+    mkdirSync(routing, { recursive: true });
+    const file = path.join(routing, "README.md");
+    writeFileSync(file, "# Routing\n");
+    function edit(session: string) {
+      const result = runFixtureHook("post-tool-use", {
+        session_id: session,
+        tool_name: "Edit",
+        tool_input: { file_path: file },
+      });
+      expect(result.status, result.stderr).toBe(0);
+      return result.stdout;
+    }
+    const first = edit(sessionId);
+    expect(JSON.parse(first)).toHaveProperty(
+      "hookSpecificOutput.additionalContext",
+      expect.stringContaining("docs/routing.md"),
+    );
+    expect(edit(sessionId)).toBe("");
+    expect(edit(`${sessionId}-other`)).toBe(first);
   });
 
   it("reports a lint failure at turn end", () => {

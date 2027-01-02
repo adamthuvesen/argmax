@@ -18,13 +18,15 @@ npm ci
 npm run check            # lint, format and static gates
 npm run fix              # apply lint and format fixes
 npm run check:changed    # before finishing, even without agent hooks
-npm run push-gate        # scoped pre-push checks
+npm run push-gate        # manual checks including affected native suites
 npm test                 # Vitest, perf and Cargo
 npm run slow             # perf and Cargo
 npm run bench:latency    # native --compare or --check
 npm run test:ios         # simulator
 npm run install:ios      # physical iPhone
 ```
+
+Feature branch pushes leave Cargo tests, Clippy and XCTest to PR CI. Wait for green CI on the latest head before merging.
 
 Prove changes with [verify-argmax](.agents/skills/verify-argmax/SKILL.md). Run `npm run verify` for affected renderer drives, `npm run verify -- all` for larger changes and `npm run verify -- control` to observe the intended failure. Use `npm run verify:native` for backend claims and the native window for desktop UI claims. Finish edits before verification and keep host credentials inaccessible.
 

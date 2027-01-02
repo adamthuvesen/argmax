@@ -1,7 +1,6 @@
 #!/usr/bin/env node
-// The pre-push gate: the same checks CI runs, scoped to what the branch
-// changed so the whole thing stays under a couple of minutes. `git push`
-// runs it through `.githooks/pre-push`; `npm run push-gate` runs it by hand.
+// Branch pushes run scoped local checks and leave native builds to PR CI.
+// Run npm run push-gate explicitly to include affected native suites.
 //
 //   node scripts/precheck.mjs            # scope from the diff against main
 //   node scripts/precheck.mjs --all      # every lane, whatever changed
@@ -123,6 +122,10 @@ const IOS_PATHS = [
 const RUST_PATHS = [
   /^src-tauri\/(?!target\/)/,
   /^assets\/browser-blocking\//,
+  /^assets\/visualization-runtime\.json$/,
+  /^src\/shared\/(agentCodenames|timelineSemanticFixtures)\.json$/,
+  // The workspace asset protocol test reads every top-level shared .ts file.
+  /^src\/shared\/[^/]+\.ts$/,
   /^\.cargo\//,
   /^rust-toolchain\.toml$/,
   /^\.github\/workflows\//,
@@ -158,28 +161,32 @@ function touches(files, patterns) {
   return false;
 }
 
-function scopeForFiles(files, reason, vitestBase) {
+function allLanes(reason) {
+  return { rust: true, js: true, bundle: true, ios: true, reason, vitestBase: null };
+}
+
+function scopeForFiles(files, reason, vitestBase, deferNative = false) {
   const hasUnclassifiedPath =
     files.size === 0 ||
     [...files].some(
       (file) => !touches([file], [...RUST_PATHS, ...JS_PATHS, ...IOS_PATHS, ...INERT_PATHS]),
     );
-  const rust = hasUnclassifiedPath || touches(files, RUST_PATHS);
-  const js = hasUnclassifiedPath || touches(files, JS_PATHS);
+  if (hasUnclassifiedPath) return allLanes(`${reason}; empty diff or unclassified path`);
+  const rust = touches(files, RUST_PATHS);
+  const js = touches(files, JS_PATHS);
   return {
     rust,
     js,
     bundle: js,
     ios: touches(files, IOS_PATHS),
-    reason: hasUnclassifiedPath ? `${reason}; unclassified path` : reason,
+    deferNative,
+    reason,
     vitestBase,
   };
 }
 
 function decideScope() {
-  if (runEverything) {
-    return { rust: true, js: true, bundle: true, ios: true, reason: "--all", vitestBase: null };
-  }
+  if (runEverything) return allLanes("--all");
 
   const pushEntries = parsePushStdin();
   if (pushEntries !== null) {
@@ -203,50 +210,34 @@ function decideScope() {
       let baseSha = null;
       if (entry.remoteSha && entry.remoteSha !== ZERO_SHA) {
         const common = git("merge-base", entry.localSha, entry.remoteSha);
-        baseSha = common ? common.trim() : entry.remoteSha;
+        baseSha = common?.trim();
       } else {
         const base = mergeBase(entry.localSha, targetRemote);
         baseSha = base?.sha ?? null;
       }
 
-      if (baseSha) {
-        if (!vitestBase) vitestBase = baseSha;
-        const tracked = git("diff", "--name-only", "--no-renames", "-z", baseSha, entry.localSha);
-        if (tracked !== null) {
-          for (const file of tracked.split("\0").filter(Boolean)) {
-            files.add(file);
-          }
-        }
-      } else {
-        return {
-          rust: true,
-          js: true,
-          bundle: true,
-          ios: true,
-          reason: `cannot find merge base for ${entry.localRef}`,
-          vitestBase: null,
-        };
-      }
+      if (!baseSha) return allLanes(`cannot find merge base for ${entry.localRef}`);
+      if (!vitestBase) vitestBase = baseSha;
+      const tracked = git("diff", "--name-only", "--no-renames", "-z", baseSha, entry.localSha);
+      if (!tracked) return allLanes(`missing or empty diff for ${entry.localRef}`);
+      for (const file of tracked.split("\0").filter(Boolean)) files.add(file);
     }
 
+    // Only ordinary feature branches have a PR gate ahead of them. Preserve
+    // local native checks for tags, main, mixed destinations and uncertain diffs.
+    const branchPush = activeEntries.every(
+      ({ remoteRef }) => remoteRef.startsWith("refs/heads/") && remoteRef !== "refs/heads/main",
+    );
     return scopeForFiles(
       files,
       `${files.size} file(s) differ across ${activeEntries.length} push ref(s)`,
       vitestBase,
+      branchPush,
     );
   }
 
   const base = mergeBase("HEAD", targetRemote);
-  if (!base) {
-    return {
-      rust: true,
-      js: true,
-      bundle: true,
-      ios: true,
-      reason: "no main to diff against",
-      vitestBase: null,
-    };
-  }
+  if (!base) return allLanes("no main to diff against");
   const files = changedFiles(base);
   return scopeForFiles(files, `${files.size} file(s) differ from ${base.ref}`, base.sha);
 }
@@ -271,12 +262,15 @@ function step(label, command, commandArgs) {
 const scope = decideScope();
 const lanes = [
   scope.js && "js",
-  scope.rust && "rust",
+  scope.rust && (scope.deferNative ? "rustfmt" : "rust"),
   scope.bundle && "bundle",
-  scope.ios && "ios",
+  scope.ios && !scope.deferNative && "ios",
 ].filter(Boolean);
 console.log(`precheck: ${lanes.length ? lanes.join(" + ") : "docs only"} (${scope.reason})`);
-const vitestBase = runEverything ? null : scope.vitestBase;
+if (scope.deferNative && (scope.rust || scope.ios)) {
+  console.log("precheck: native tests and Clippy run in PR CI. Wait for green CI before merging.");
+}
+const vitestBase = scope.vitestBase;
 
 // Sub-second to seconds, and they run on every push, docs-only included. CI
 // runs the same list.
@@ -308,7 +302,7 @@ if (scope.js) {
   ]);
 }
 
-if (scope.rust) {
+if (scope.rust && !scope.deferNative) {
   step("cargo test", "cargo", [
     "test",
     "--manifest-path",
@@ -333,8 +327,8 @@ if (scope.bundle) {
   step("bundle budget", "node", ["scripts/check-bundle.mjs"]);
 }
 
-if (scope.ios) {
+if (scope.ios && !scope.deferNative) {
   step("iOS tests", "node", ["scripts/ios-tests.mjs"]);
 }
 
-console.log("\nprecheck: all checks passed.");
+console.log("\nprecheck: local checks passed.");

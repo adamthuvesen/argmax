@@ -70,9 +70,9 @@ tags and uncertain diffs. The table shows the manual command's scope.
 |---|---|
 | any path, docs included | `check:static` ([scripts/static-checks.mjs](../scripts/static-checks.mjs)) |
 | `src/**`, `src-tauri/**`, `ios/**`, `fixtures/parity/**`, assets, HTML entrypoints, package or tool config, `scripts/**` | oxlint with type check, oxfmt --check, `vitest run --changed <merge-base>`, perf budgets |
-| `src-tauri/**`, browser-blocking assets, `assets/visualization-runtime.json`, `src/shared/*.ts`, `src/shared/agentCodenames.json`, `src/shared/timelineSemanticFixtures.json`, Cargo or workflow config | `cargo fmt --check`, `cargo test`, `cargo clippy -D warnings` |
+| `src-tauri/**`, browser-blocking assets, `assets/visualization-runtime.json`, `src/shared/*.ts`, `src/shared/agentCodenames.json`, `src/shared/timelineSemanticFixtures.json`, the provider fixture or browser-blocking Swift check, Cargo or workflow config, CI reuse scripts | `cargo fmt --check`, `cargo test`, `cargo clippy -D warnings` |
 | any JS lane change | `vite build` + the bundle budget |
-| `ios/**`, `fixtures/parity/**`, `scripts/ios-tests.mjs`, `.github/workflows/ci.yml`, `src/shared/remoteReadChannels.json`, `src/shared/timelineSemanticFixtures.json`, `assets/visualization-runtime.json` | `npm run test:ios` |
+| `ios/**`, `fixtures/parity/**`, `scripts/ios-tests.mjs`, `package.json`, `.github/workflows/ci.yml`, CI reuse scripts, `src/shared/remoteReadChannels.json`, `src/shared/timelineSemanticFixtures.json`, `assets/visualization-runtime.json` | `npm run test:ios` |
 
 `oxlint --type-aware --type-check` (run by `npm run lint`) type-checks the
 renderer with `oxlint-tsgolint` and TypeScript 7 (`typescript`, pinned exactly),
@@ -94,7 +94,7 @@ before the next push. Editing the description alone does not start a run.
 
 CI compares the pull request event's base and head commits from their merge
 base, so a concurrent push to the target branch cannot change the comparison.
-A missing, ambiguous or empty diff runs every lane, as does a push to main.
+A missing, ambiguous or empty diff runs every lane.
 CI also runs `npm audit` and
 `cargo audit`, because advisories change without a code change and need network.
 Never bypass the hook with `--no-verify`; if a lane is wrong for the change,
@@ -102,13 +102,27 @@ fix the filters in `precheck.mjs` and `.github/workflows/ci.yml`.
 
 ### CI execution
 
-Path detection releases the applicable jobs together. A main push needs
-every check, so it does not fetch Git history to classify files. Static
+The dependency audit starts alongside path detection. Path detection
+releases all applicable jobs together. Static
 checks share their install with the existing renderer build and bundle
 budget on JS changes. Native work can start before a lint failure, so track
 total runner time along with verdict time. The final job still waits for
-all selected checks, including both dependency audits. It rejects a skipped
-native job unless the path filter explicitly excluded it.
+all selected checks, including both dependency audits.
+
+On a push to `main`, [ci-reuse.mjs](../scripts/ci-reuse.mjs) checks the
+latest CI runs for both parents. The first must be the previous main tip
+with green push CI. The second must have green first-attempt PR CI from this
+repository within 24 hours. The required PR job records the temporary merge
+SHA it tested. GitHub must report the same tree and both parents in order,
+even if the final commit message and timestamp differ. Only then can main
+reuse the selected PR checks. The changed paths job links the evidence in
+its summary. The dependency audits and required verdict always run afresh.
+
+Missing evidence, API errors, stale bases, squash merges, forced pushes and
+native build dependency changes run every lane. The last case refreshes
+shared build caches that PRs cannot publish to main. Use **Run workflow**
+on CI or **Re-run all jobs** on the main push to force full verification.
+Track reused merges separately from full native runs.
 
 CI distributes the complete Vitest suite across eight shards. The first shard
 also runs the performance budgets. The js-static job runs `npm run check`
@@ -252,7 +266,7 @@ named "Argmax Test Lane", which it creates when it is missing. The manual push g
 for the paths in the table above. [precheck.test.ts](../src/test/precheck.test.ts)
 checks the external resources in [project.yml](../ios/Argmax/project.yml) against both filters.
 A rename counts as a deletion and an addition. CI runs the same command in
-a path-filtered macOS job, and on every push to `main`. The log goes to
+a path-filtered macOS job and on full `main` runs. The log goes to
 `node_modules/.cache/ios-tests/last-run.log`, and a failed run also prints each
 XCTest assertion line, so a CI log says what failed and not only which test.
 `--only ParityTableTests` narrows a run to one class, or to `Class/testMethod`.

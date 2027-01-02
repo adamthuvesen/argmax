@@ -4,31 +4,59 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  # Decide which lanes a PR needs from the files it touches. A push to main
-  # always runs everything. The fan-in job below treats a skipped lane as
-  # passed, so a renderer-only PR pays for macOS only for renderer verification.
+  # PRs select affected lanes. Main defaults to every lane unless GitHub
+  # proves this exact merge passed PR CI on a verified base.
   changes:
     name: changed paths
     runs-on: ubuntu-latest
     timeout-minutes: 2
+    permissions:
+      contents: read
+      actions: read
     outputs:
+      verified_run: ${{ steps.proof.outputs.verified_run }}
       rust: ${{ steps.filter.outputs.rust }}
       js: ${{ steps.filter.outputs.js }}
       ios: ${{ steps.filter.outputs.ios }}
       docs: ${{ steps.filter.outputs.docs }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
-        if: github.event_name == 'pull_request'
         with:
-          fetch-depth: 0
+          fetch-depth: ${{ github.event_name == 'pull_request' && '0' || '2' }}
+          persist-credentials: false
+
+      - run: node --test scripts/ci-reuse.test.mjs
+
+      - id: proof
+        if: github.event_name == 'push' && github.run_attempt == 1 && !github.event.forced
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BEFORE: ${{ github.event.before }}
+        shell: bash
+        run: |
+          # Refresh main's build caches on native dependency changes. Other
+          # branches cannot restore a cache created inside a pull request.
+          read -r tree base head extra <<< "$(git show -s --format='%T %P' HEAD)"
+          if [[ -z "$extra" ]] &&
+             git diff --quiet --no-renames HEAD^1 HEAD -- src-tauri/Cargo.lock src-tauri/Cargo.toml \
+               'src-tauri/crates/*/Cargo.toml' rust-toolchain.toml .cargo/config.toml ios/Argmax/project.yml &&
+             run_id=$(node scripts/ci-reuse.mjs "$tree" "$base" "$head") &&
+             [[ "$run_id" =~ ^[1-9][0-9]*$ ]]; then
+            echo "verified_run=$run_id" >> "$GITHUB_OUTPUT"
+            echo "Exact merge verified by [PR run $run_id]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$run_id). Running fresh dependency audits." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "No reusable verification. Running every lane." >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       - id: filter
+        if: steps.proof.outputs.verified_run == ''
         env:
           FORCE_FULL: ${{ contains(github.event.pull_request.body, '<!-- ci:full -->') }}
           PR_BASE: ${{ github.event.pull_request.base.sha }}
@@ -48,9 +76,9 @@ jobs:
           fi
 
           # Rust reads shared JSON and scans top-level shared TypeScript for protocol schemes.
-          rust_pattern='^(src-tauri/|assets/browser-blocking/|assets/visualization-runtime\.json$|src/shared/([^/]+\.ts|(agentCodenames|timelineSemanticFixtures)\.json)$|\.cargo/|rust-toolchain\.toml|\.github/workflows/)'
+          rust_pattern='^(scripts/(ci-reuse(\.test)?\.mjs|verification/provider-fixture\.mjs|check-browser-blocking\.swift)$|src-tauri/|assets/browser-blocking/|assets/visualization-runtime\.json$|src/shared/([^/]+\.ts|(agentCodenames|timelineSemanticFixtures)\.json)$|\.cargo/|rust-toolchain\.toml|\.github/workflows/)'
           js_pattern='^(src/|src-tauri/|ios/|fixtures/parity/|assets/|index\.html$|package(-lock)?\.json$|tsconfig\.json$|vite.*\.config\.ts$|\.ox(lint|fmt)rc\.json$|scripts/|\.github/workflows/)'
-          ios_pattern='^(ios/|fixtures/parity/|scripts/ios-tests\.mjs$|\.github/workflows/ci\.yml$|src/shared/(remoteReadChannels|timelineSemanticFixtures)\.json$|assets/visualization-runtime\.json$)'
+          ios_pattern='^(package\.json$|scripts/ci-reuse(\.test)?\.mjs$|ios/|fixtures/parity/|scripts/ios-tests\.mjs$|\.github/workflows/ci\.yml$|src/shared/(remoteReadChannels|timelineSemanticFixtures)\.json$|assets/visualization-runtime\.json$)'
           inert_pattern='^(docs/|\.githooks/|[^/]*\.md$|LICENSE$|\.gitignore$|\.gitattributes$)'
           rust=false
           js=false
@@ -303,10 +331,7 @@ jobs:
 
   dependency-audit:
     name: dependency audit
-    needs: changes
-    if: ${{ !cancelled() && needs.changes.result == 'success' }}
-    # Advisories change on their own clock. Run on every PR so a new advisory
-    # cannot first appear in the full push-to-main build after merge.
+    # Advisories change on their own clock. Start immediately on every run.
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
@@ -333,7 +358,7 @@ jobs:
       # Audit the Tauri crate's lockfile against the RustSec advisory DB.
       - run: cargo audit --file src-tauri/Cargo.lock
 
-  # A skipped native job is valid only when explicitly excluded by the filter.
+  # Preserve the required check name. Record the actual checkout in its step.
   ci:
     name: lint · typecheck · test
     runs-on: ubuntu-latest
@@ -348,8 +373,14 @@ jobs:
       - dependency-audit
     if: ${{ always() }}
     steps:
-      - name: Verify required jobs passed
+      - name: Verify required jobs passed [${{ github.base_ref }} ${{ github.sha }}]
         env:
+          VERIFIED_RUN: ${{ needs.changes.outputs.verified_run }}
+          CHANGES_RESULT: ${{ needs.changes.result }}
+          STATIC_RESULT: ${{ needs.js-static.result }}
+          JS_SELECTED: ${{ needs.changes.outputs.js }}
+          JS_RESULT: ${{ needs.js-tests.result }}
+          VERIFY_RESULT: ${{ needs.verify.result }}
           RESULTS: ${{ join(needs.*.result, ' ') }}
           RUST_SELECTED: ${{ needs.changes.outputs.rust }}
           RUST_RESULT: ${{ needs.rust.result }}
@@ -364,12 +395,20 @@ jobs:
               *) echo "a required job ended with: $result"; exit 1 ;;
             esac
           done
-          check_native() {
+          test "$CHANGES_RESULT" = success
+          test "$AUDIT_RESULT" = success
+          if [[ -n "$VERIFIED_RUN" ]]; then
+            [[ "$GITHUB_EVENT_NAME" == push && "$VERIFIED_RUN" =~ ^[1-9][0-9]*$ ]]
+            exit 0
+          fi
+          test "$STATIC_RESULT" = success
+          check_lane() {
             case "$2:$3" in
               true:success|false:skipped|false:success) ;;
               *) echo "$1 selection=$2 result=$3"; exit 1 ;;
             esac
           }
-          check_native rust "$RUST_SELECTED" "$RUST_RESULT"
-          check_native ios "$IOS_SELECTED" "$IOS_RESULT"
-          test "$AUDIT_RESULT" = success
+          check_lane tests "$JS_SELECTED" "$JS_RESULT"
+          check_lane renderer "$JS_SELECTED" "$VERIFY_RESULT"
+          check_lane rust "$RUST_SELECTED" "$RUST_RESULT"
+          check_lane ios "$IOS_SELECTED" "$IOS_RESULT"

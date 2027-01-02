@@ -247,9 +247,7 @@ jobs:
 
       - run: npm ci
 
-      - run: npm run verify -- all
-
-      - run: npm run verify -- control
+      - run: npm run verify -- ci
 
       - if: ${{ failure() }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

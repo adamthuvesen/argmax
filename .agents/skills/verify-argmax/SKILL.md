@@ -12,6 +12,7 @@ One helper starts one loopback vite server and one headless Chrome. Then it driv
 ```bash
 npm run verify               # drives that cover files changed against main, plus uncommitted and untracked; launcher when none match
 npm run verify -- all        # every drive, about 17 s
+npm run verify -- ci         # all drives, then the control in its own browser context on the same server
 npm run verify -- launcher   # named drives; launcher writes launcher-dark.png and launcher-light.png
 npm run verify -- list       # each drive, what it proves, the paths it covers
 npm run verify -- control    # the launcher with a wrong expected heading; exits 0 only when FAIL is observed

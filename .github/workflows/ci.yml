@@ -30,6 +30,7 @@ jobs:
 
       - id: filter
         env:
+          FORCE_FULL: ${{ contains(github.event.pull_request.body, '<!-- ci:full -->') }}
           PR_BASE: ${{ github.event.pull_request.base.sha }}
           PR_HEAD: ${{ github.event.pull_request.head.sha }}
         shell: bash
@@ -37,16 +38,17 @@ jobs:
           # A depth-one fetch of a moving base branch can cut off the merge
           # base even after a full checkout. Compare only the event commits.
           changed=$(mktemp)
-          if [[ "$GITHUB_EVENT_NAME" != pull_request ]] ||
+          if [[ "$GITHUB_EVENT_NAME" != pull_request || "$FORCE_FULL" == true ]] ||
              [[ ! "$PR_BASE" =~ ^[0-9a-f]{40}$ || ! "$PR_HEAD" =~ ^[0-9a-f]{40}$ ]] ||
              ! git diff --merge-base --name-only --no-renames -z "$PR_BASE" "$PR_HEAD" > "$changed" ||
              [[ ! -s "$changed" ]]; then
-            echo "Push or no reliable PR diff. Running every lane."
+            echo "Full run requested or no reliable PR diff. Running every lane."
             printf '%s\n' rust=true js=true ios=true docs=true >> "$GITHUB_OUTPUT"
             exit 0
           fi
 
-          rust_pattern='^(src-tauri/|assets/browser-blocking/|\.cargo/|rust-toolchain\.toml|\.github/workflows/)'
+          # Rust reads shared JSON and scans top-level shared TypeScript for protocol schemes.
+          rust_pattern='^(src-tauri/|assets/browser-blocking/|assets/visualization-runtime\.json$|src/shared/([^/]+\.ts|(agentCodenames|timelineSemanticFixtures)\.json)$|\.cargo/|rust-toolchain\.toml|\.github/workflows/)'
           js_pattern='^(src/|src-tauri/|ios/|fixtures/parity/|assets/|index\.html$|package(-lock)?\.json$|tsconfig\.json$|vite.*\.config\.ts$|\.ox(lint|fmt)rc\.json$|scripts/|\.github/workflows/)'
           ios_pattern='^(ios/|fixtures/parity/|scripts/ios-tests\.mjs$|\.github/workflows/ci\.yml$|src/shared/(remoteReadChannels|timelineSemanticFixtures)\.json$|assets/visualization-runtime\.json$)'
           inert_pattern='^(docs/|\.githooks/|[^/]*\.md$|LICENSE$|\.gitignore$|\.gitattributes$)'
@@ -63,6 +65,9 @@ jobs:
             if [[ ! "$file" =~ $rust_pattern|$js_pattern|$inert_pattern ]]; then
               rust=true
               js=true
+              ios=true
+              docs=true
+              break
             fi
           done < "$changed"
           {

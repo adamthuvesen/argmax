@@ -59,7 +59,7 @@ touches:
 |---|---|
 | any path, docs included | `check:static` ([scripts/static-checks.mjs](../scripts/static-checks.mjs)) |
 | `src/**`, `src-tauri/**`, `ios/**`, `fixtures/parity/**`, assets, HTML entrypoints, package or tool config, `scripts/**` | oxlint with type check, oxfmt --check, `vitest run --changed <merge-base>`, perf budgets |
-| `src-tauri/**`, browser-blocking assets, Cargo or workflow config | `cargo fmt --check`, `cargo test`, `cargo clippy -D warnings` |
+| `src-tauri/**`, browser-blocking assets, `assets/visualization-runtime.json`, `src/shared/*.ts`, `src/shared/agentCodenames.json`, `src/shared/timelineSemanticFixtures.json`, Cargo or workflow config | `cargo fmt --check`, `cargo test`, `cargo clippy -D warnings` |
 | any JS lane change | `vite build` + the bundle budget |
 | `ios/**`, `fixtures/parity/**`, `scripts/ios-tests.mjs`, `.github/workflows/ci.yml`, `src/shared/remoteReadChannels.json`, `src/shared/timelineSemanticFixtures.json`, `assets/visualization-runtime.json` | `npm run test:ios` |
 
@@ -72,8 +72,14 @@ so `check` runs no separate `tsc` step. `npm run typecheck` still runs
 
 Workflow changes run both language lanes. Paths are read from Git without quoting,
 so spaces and non-ASCII filenames cannot hide a change. Documentation-only
-changes run the static checks and skip the language lanes. An unclassified path runs both language lanes until it is
-deliberately classified.
+changes run the static checks and skip the language lanes.
+
+Rust reads shared JSON, checks generated IPC files and scans every top-level
+`src/shared/*.ts` file for registered protocol schemes. A rename counts both
+paths. An unclassified path or an empty diff runs every lane, including the
+full Vitest suite and XCTest. Force all lanes locally with `npm run push-gate -- --all`.
+For a PR, include `<!-- ci:full -->` in the description when opening it or
+before the next push. Editing the description alone does not start a run.
 
 CI compares the pull request event's base and head commits from their merge
 base, so a concurrent push to the target branch cannot change the comparison.

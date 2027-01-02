@@ -123,6 +123,10 @@ const IOS_PATHS = [
 const RUST_PATHS = [
   /^src-tauri\/(?!target\/)/,
   /^assets\/browser-blocking\//,
+  /^assets\/visualization-runtime\.json$/,
+  /^src\/shared\/(agentCodenames|timelineSemanticFixtures)\.json$/,
+  // The workspace asset protocol test reads every top-level shared .ts file.
+  /^src\/shared\/[^/]+\.ts$/,
   /^\.cargo\//,
   /^rust-toolchain\.toml$/,
   /^\.github\/workflows\//,
@@ -158,28 +162,31 @@ function touches(files, patterns) {
   return false;
 }
 
+function allLanes(reason) {
+  return { rust: true, js: true, bundle: true, ios: true, reason, vitestBase: null };
+}
+
 function scopeForFiles(files, reason, vitestBase) {
   const hasUnclassifiedPath =
     files.size === 0 ||
     [...files].some(
       (file) => !touches([file], [...RUST_PATHS, ...JS_PATHS, ...IOS_PATHS, ...INERT_PATHS]),
     );
-  const rust = hasUnclassifiedPath || touches(files, RUST_PATHS);
-  const js = hasUnclassifiedPath || touches(files, JS_PATHS);
+  if (hasUnclassifiedPath) return allLanes(`${reason}; empty diff or unclassified path`);
+  const rust = touches(files, RUST_PATHS);
+  const js = touches(files, JS_PATHS);
   return {
     rust,
     js,
     bundle: js,
     ios: touches(files, IOS_PATHS),
-    reason: hasUnclassifiedPath ? `${reason}; unclassified path` : reason,
+    reason,
     vitestBase,
   };
 }
 
 function decideScope() {
-  if (runEverything) {
-    return { rust: true, js: true, bundle: true, ios: true, reason: "--all", vitestBase: null };
-  }
+  if (runEverything) return allLanes("--all");
 
   const pushEntries = parsePushStdin();
   if (pushEntries !== null) {
@@ -203,30 +210,17 @@ function decideScope() {
       let baseSha = null;
       if (entry.remoteSha && entry.remoteSha !== ZERO_SHA) {
         const common = git("merge-base", entry.localSha, entry.remoteSha);
-        baseSha = common ? common.trim() : entry.remoteSha;
+        baseSha = common?.trim();
       } else {
         const base = mergeBase(entry.localSha, targetRemote);
         baseSha = base?.sha ?? null;
       }
 
-      if (baseSha) {
-        if (!vitestBase) vitestBase = baseSha;
-        const tracked = git("diff", "--name-only", "--no-renames", "-z", baseSha, entry.localSha);
-        if (tracked !== null) {
-          for (const file of tracked.split("\0").filter(Boolean)) {
-            files.add(file);
-          }
-        }
-      } else {
-        return {
-          rust: true,
-          js: true,
-          bundle: true,
-          ios: true,
-          reason: `cannot find merge base for ${entry.localRef}`,
-          vitestBase: null,
-        };
-      }
+      if (!baseSha) return allLanes(`cannot find merge base for ${entry.localRef}`);
+      if (!vitestBase) vitestBase = baseSha;
+      const tracked = git("diff", "--name-only", "--no-renames", "-z", baseSha, entry.localSha);
+      if (!tracked) return allLanes(`missing or empty diff for ${entry.localRef}`);
+      for (const file of tracked.split("\0").filter(Boolean)) files.add(file);
     }
 
     return scopeForFiles(
@@ -237,16 +231,7 @@ function decideScope() {
   }
 
   const base = mergeBase("HEAD", targetRemote);
-  if (!base) {
-    return {
-      rust: true,
-      js: true,
-      bundle: true,
-      ios: true,
-      reason: "no main to diff against",
-      vitestBase: null,
-    };
-  }
+  if (!base) return allLanes("no main to diff against");
   const files = changedFiles(base);
   return scopeForFiles(files, `${files.size} file(s) differ from ${base.ref}`, base.sha);
 }

@@ -68,7 +68,7 @@ function fixture() {
     shallow(...tips: string[]) {
       writeFileSync(path.join(repository, ".git/shallow"), tips.join("\n") + "\n");
     },
-    classify(base: string, head: string, event = "pull_request") {
+    classify(base: string, head: string, event = "pull_request", forceFull = false) {
       // Exercise the checked-in shell step, including its failure handling.
       const script = workflow.match(/- id: filter[\s\S]*?run: \|\n((?: {10}.*\n|\n)+)/)?.[1];
       expect(script).toBeTruthy();
@@ -81,6 +81,7 @@ function fixture() {
           TMPDIR: directory,
           GITHUB_OUTPUT: output,
           GITHUB_EVENT_NAME: event,
+          FORCE_FULL: String(forceFull),
           PR_BASE: base,
           PR_HEAD: head,
         },
@@ -132,12 +133,17 @@ function fixture() {
         encoding: "utf8",
       }).stdout.trim();
     },
-    run(base = "HEAD") {
-      const result = spawnSync(process.execPath, ["scripts/precheck.mjs", "--base", base], {
-        cwd: repository,
-        env,
-        encoding: "utf8",
-      });
+    run(base = "HEAD", ...flags: string[]) {
+      writeFileSync(log, "");
+      const result = spawnSync(
+        process.execPath,
+        ["scripts/precheck.mjs", "--base", base, ...flags],
+        {
+          cwd: repository,
+          env,
+          encoding: "utf8",
+        },
+      );
       return { ...result, checks: readFileSync(log, "utf8") };
     },
     runWithPush(input: string, remote = "origin") {
@@ -158,6 +164,91 @@ function fixture() {
 
 describe("CI changed paths", () => {
   const all = { rust: "true", js: "true", ios: "true", docs: "true" };
+
+  it.each([
+    ["src/shared/agentCodenames.json", false],
+    ["src/shared/timelineSemanticFixtures.json", true],
+    ["src/shared/bindings.d.ts", false],
+    ["src/shared/ipcSchemas.ts", false],
+    ["src/shared/assetProtocol.ts", false],
+    ["assets/visualization-runtime.json", true],
+  ] as const)("checks Rust consumers of %s locally and on PRs", (name, ios) => {
+    const repo = fixture();
+    const base = repo.head();
+    repo.change(name);
+    repo.git("add", name);
+    const head = repo.commit("shared input");
+    const result = repo.run(base);
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.checks).toContain("cargo test");
+    expect(result.checks).toContain("cargo clippy");
+    expect(result.checks.includes("ios-tests.mjs")).toBe(ios);
+    expect(repo.classify(base, head)).toEqual({
+      rust: "true",
+      js: "true",
+      ios: String(ios),
+      docs: "false",
+    });
+  });
+
+  it("runs every lane for unknown paths even alongside a recognized change", () => {
+    const repo = fixture();
+    const base = repo.head();
+    repo.change("src/café.ts");
+    repo.change("unknown\ninput");
+    repo.git("add", "unknown\ninput");
+    const head = repo.commit("mixed inputs");
+    expect(repo.classify(base, head)).toEqual(all);
+    const result = repo.run(base);
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.checks).toContain("cargo test");
+    expect(result.checks).toContain("ios-tests.mjs");
+    expect(result.checks).not.toContain("--changed");
+  });
+
+  it("forces all lanes on a renderer change and falls back on an empty diff", () => {
+    const repo = fixture();
+    const base = repo.head();
+    repo.change("src/café.ts");
+    const head = repo.commit("renderer");
+    expect(repo.classify(base, head, "pull_request", true)).toEqual(all);
+    expect(repo.classify(head, head)).toEqual(all);
+    for (const result of [repo.run(base, "--all"), repo.run(head)]) {
+      expect(result.status, result.stderr).toBe(0);
+      expect(result.checks).toContain("cargo test");
+      expect(result.checks).toContain("ios-tests.mjs");
+      expect(result.checks).not.toContain("--changed");
+    }
+  });
+
+  it("does not let a valid ref mask a missing push diff", () => {
+    const repo = fixture();
+    const base = repo.head();
+    repo.change("src/café.ts");
+    const head = repo.commit("renderer");
+    const result = repo.runWithPush(
+      `refs/heads/a ${head} refs/heads/a ${base}\n` +
+        `refs/heads/b ${head} refs/heads/b ${"1".repeat(40)}\n`,
+    );
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.checks).toContain("cargo test");
+    expect(result.checks).toContain("ios-tests.mjs");
+    expect(result.checks).not.toContain("--changed");
+  });
+
+  it("retains both native consumers when a shared input moves into docs", () => {
+    const repo = fixture();
+    repo.change("src/shared/timelineSemanticFixtures.json");
+    repo.git("add", "src/shared/timelineSemanticFixtures.json");
+    const base = repo.commit("shared fixture");
+    repo.git("mv", "src/shared/timelineSemanticFixtures.json", "old.md");
+    const head = repo.commit("move");
+    expect(repo.classify(base, head)).toEqual(all);
+    const result = repo.runWithPush(`refs/heads/pr ${head} refs/heads/pr ${base}\n`);
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.checks).toContain("cargo test");
+    expect(result.checks).toContain("ios-tests.mjs");
+  });
 
   it("keeps a renderer PR scoped when a shallow origin/main advances after the event", () => {
     const repo = fixture();

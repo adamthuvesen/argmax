@@ -121,8 +121,13 @@ A fresh checkout makes even unchanged sources newer than a cached build.
 Before compiling, each Rust lane compares tracked inputs with a manifest in
 its restored target directory. Only identical paths, contents and modes get
 their original timestamp. A changed path set or missing manifest keeps the
-checkout times. Cargo still checks fingerprints and runs every test. The
-unit lane checks that an unchanged test reruns and a planted defect fails.
+checkout times. Cargo still checks fingerprints and runs every test. Tauri
+also watches the capabilities directory. Restore its timestamp only when
+both snapshots contain exactly the same tracked regular files with matching
+contents and modes in a flat directory. A missing directory record, new
+entry, subdirectory or symlink leaves the checkout time intact. The unit
+lane uses a tiny offline crate to check that a warm test runs without
+recompilation, a changed test fails and a changed capability fails the build.
 
 On [main #263](https://github.com/adamthuvesen/argmax/actions/runs/52131995561/job/161201168058)
 the unit lane restored a build but recompiled all four workspace crates
@@ -244,7 +249,9 @@ Every run resolves packages, builds the generic simulator destination, links
 and runs the suite. On a warm cache, target hits and misses appear in the log.
 
 The log separates setup, compilation, the simulator check and the test command.
-Where Xcode’s diagnostics are available, CI also reports installation,
+CI lists the ten slowest timed cases and five most expensive classes by
+summed case time when XCTest emits individual timings. These sums exclude
+setup outside the cases. Where Xcode’s diagnostics are available, CI also reports installation,
 launch, first suite and teardown times. Timing never determines pass or fail.
 XCTest elapsed time is part of that command. A failed simulator preflight may
 retry once before any case starts. A missing or empty test count fails the run.

@@ -8,8 +8,36 @@ import stat
 import sys
 
 
+CAPABILITIES = Path("src-tauri/capabilities")
+
+
+def record_capabilities(current, previous, saved_dir):
+    # tauri-build watches this directory recursively. Only reuse a flat directory
+    # whose complete contents are tracked regular files in both snapshots.
+    directory = CAPABILITIES
+    if not directory.is_dir() or directory.is_symlink():
+        return
+    entries = {str(path) for path in directory.iterdir()}
+    tracked = {name for name in current if Path(name).parent == directory}
+    if not entries or entries != tracked:
+        return
+    info = directory.stat()
+    modified = info.st_mtime_ns
+    if (
+        saved_dir
+        and saved_dir[0] == info.st_mode
+        and saved_dir[1] < modified
+        and all(current[name] == previous.get(name) for name in entries)
+    ):
+        modified = saved_dir[1]
+        os.utime(directory, ns=(info.st_atime_ns, modified), follow_symlinks=False)
+        print("Cargo inputs: restored unchanged capabilities directory")
+    current[str(directory)] = [info.st_mode, modified]
+
+
 def refresh(paths, manifest):
     previous = json.loads(manifest.read_bytes()) if manifest.exists() else {}
+    saved_dir = previous.pop(str(CAPABILITIES), None)
     paths = list(paths)
     # A new or removed file can change module discovery.
     if set(paths) != previous.keys():
@@ -30,9 +58,10 @@ def refresh(paths, manifest):
             restored += 1
         current[name] = [digest, info.st_mode, modified]
 
+    print(f"Cargo inputs: {restored} unchanged timestamps restored of {len(current)} files")
+    record_capabilities(current, previous, saved_dir)
     manifest.parent.mkdir(parents=True, exist_ok=True)
     manifest.write_text(json.dumps(current))
-    print(f"Cargo inputs: {restored} unchanged timestamps restored of {len(current)} files")
 
 
 if __name__ == "__main__":

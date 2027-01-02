@@ -79,7 +79,9 @@ renderer with `oxlint-tsgolint` and TypeScript 7 (`typescript`, pinned exactly),
 so `check` runs no separate `tsc` step. `npm run typecheck` still runs
 `tsc --noEmit` for `check:changed`, which filters its diagnostics by file.
 
-Workflow changes run both language lanes. Paths are read from Git without quoting,
+The renderer driver in `.agents/skills/verify-argmax/` (`verify`, `verify.mjs`
+and `SKILL.md`) selects the same lanes as `ci.yml`. Other unrecognized
+files there retain the full fallback. Paths are read from Git without quoting,
 so spaces and non-ASCII filenames cannot hide a change. Documentation-only
 changes run the static checks and skip the language lanes.
 
